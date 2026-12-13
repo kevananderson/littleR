@@ -30,13 +30,48 @@ dynamic = [
     "dependencies",
     ]
 
-[tool.setuptools.dynamic]
-dependencies = {file = "requirements.txt"}
-
 [project.urls]
 Repository = "https://github.com/kevananderson/littleR"
 
-[tool.setuptools.packages.find]
+[project.scripts]
+littleR = "littleR.manageR:cli"
+
+[tool.setuptools.dynamic]
+dependencies = {file = "requirements.txt"}
+
+
+#[tool.setuptools.packages.find]
 # All the following settings are optional:
-include = ["littleR"]
-exclude = ["test","docs","project","reports","customer"]  # empty by default
+#include = ["littleR"]
+#exclude = ["test","docs","project","reports","customer"]  # empty by default
+
+[tool.setuptools.package-data]
+# Add these folders even though they are not modules
+littleR = ["littleR/interface/*", "littleR/templates/*"]
+
+[tool.ruff.lint]
+select = [
+    "D",#docstring
+]
+ignore = [
+    "D105", # Missing docstring in magic method
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pytest.ini_options]
+addopts = "--cov --cov-report html"
+
+[tool.coverage.run]
+source = [
+    "src/littleR",
+    "src/littleR/interface",
+]
+omit = [
+    "./docs/*",
+    "./customer/*",
+    "./project/*",
+    "./reports/*",
+    "./test/*",
+]

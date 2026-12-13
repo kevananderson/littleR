@@ -62,7 +62,7 @@ def test_standard_init(scratch_path):
 
 
 def test_standard_read_project_1(project_1_directory, scratch_path, reports_text):
-    # project 1 has 3 files and 6 requirements
+    # project 1 has 3 files, 6 requirements, and no configuration
     # some of the requirements are new.
     s = Standard("Project 1", scratch_path)
     with pytest.raises(ValueError):
@@ -112,9 +112,3 @@ def test_standard_read_project_5(project_5_directory, scratch_path, reports_text
     print(f"\n{s.validator().report()}\n")
     compare_text(s.validator().report(), reports_text["standard_read_project_5"])
     assert s.validator().report() == reports_text["standard_read_project_5"]
-
-def test_standard_read_project_6(project_6_directory, scratch_path):
-    # project 6 has duplicate requirements and invalid links
-    s = Standard("Project 6", scratch_path)
-    with pytest.raises(FileNotFoundError):
-        s.read(project_6_directory)

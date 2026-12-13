@@ -41,7 +41,7 @@ class Folio:
         if not path.endswith(".yaml") or not os.path.isfile(path):
             raise ValueError("The path must be a file ending in .yaml")
         if not isinstance(validator, Validator):
-            raise TypeError("The validator must be an instance of the Validator class")
+            raise ValueError("The validator must be an instance of the Validator class")
 
         # store the path
         self._path = path
@@ -207,9 +207,6 @@ class Folio:
             test_directory (str): The directory where output
                 will be written to.
 
-        Returns:
-            Folio: The Folio object itself.
-
         Raises:
             ValueError: If the test directory is not a valid
                 directory.
@@ -219,8 +216,6 @@ class Folio:
             raise ValueError("The test directory must be a valid directory")
         self._test_directory = test_directory
 
-        return self
-
     def write_file(self):
         """Write the contents of the Folio to the .yaml file.
 
@@ -228,19 +223,21 @@ class Folio:
         linked to the Folio by calling link_requirement().
 
         If the Folio is not valid, the file is not written.
-
-        Returns:
-            boolean: True if data matches file. Either the file
-                was written or it was unchanged. False otherwise.
         """
         # we don't need to write an invalid file
         if not self.valid():
-            return False
+            return
 
         # create the text to write
         text = ""
         for req in self._requirements:
-            req_text = req.to_yaml()
+            try:
+                req_text = req.to_yaml()
+            except Exception:
+                self._validator.index_note(
+                    req, "Error creating .yaml text from requirement.", problem=True
+                )
+                continue
             text += req_text + "\n\n"
         text = text.strip()
 
@@ -249,13 +246,15 @@ class Folio:
 
         # no need to write if nothing changed
         if text == self._raw_contents:
-            return True
+            return
         
-        # we write with the "path" so that the test directory is used
-        with open(self.path(), "w", encoding="utf-8") as file:
-            file.write(text)
-        
-        return True
+        # write the file
+        try:
+            # we write with the "path" so that the test directory is used
+            with open(self.path(), "w", encoding="utf-8") as file:
+                file.write(text)
+        except Exception:
+            self._validator.file_note(self.path(), "Error writing file.", problem=True)
 
     def clear(self):
         """Clear the contents of the Folio.
@@ -281,7 +280,7 @@ class Folio:
     def __str__(self):
         return f"Folio({self._path})"
 
-    def __repr__(self): # pragma: no cover
+    def __repr__(self):
         file_name = os.path.basename(self._path)
         return f"Folio({file_name})"
 

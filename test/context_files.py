@@ -118,7 +118,3 @@ def project_4_directory():
 @pytest.fixture
 def project_5_directory():
     return os.path.join(os.path.dirname(__file__), "support", "project_5")
-
-@pytest.fixture
-def project_6_directory():
-    return os.path.join(os.path.dirname(__file__), "support", "project_6")

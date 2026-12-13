@@ -1,4 +1,3 @@
-# context.py
 import os
 import sys
 import inspect

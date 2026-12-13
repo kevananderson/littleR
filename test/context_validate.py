@@ -62,7 +62,8 @@ def reports_text():
         + "\t\tNo requirements were able to be created from file.",
         # standard_read_project_1
         "standard_read_project_1": "Validation Report\n"
-        + "Problems: 0",
+        + "Problems: 1\n\n"
+        + "Config file not found. config.yaml should be at project root.",
         # standard_read_project_2
         "standard_read_project_2": "Validation Report\n"
         + "Problems: 2\n\n"
@@ -72,7 +73,8 @@ def reports_text():
         + "Requirements cannot be added if there are no requirement files.",
         # standard_read_project_3
         "standard_read_project_3": "Validation Report\n"
-        + "Problems: 1\n\n"
+        + "Problems: 2\n\n"
+        + "Config file not found. config.yaml should be at project root.\n"
         + "No requirement files found.\n"
         + "Requirements cannot be added if there are no requirement files.",
         # standard_read_project_4

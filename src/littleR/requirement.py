@@ -82,14 +82,8 @@ class Requirement:  # pylint: disable=too-many-instance-attributes
     def set_path(self, file_path):
         """Sets the path where the requirement is defined.
 
-        If the file does not exist, it will be created.
-        The file is created with an empty string.
-
         Args:
             file_path (str): the path to the file defining the requirement
-
-        Returns:
-            Requirement: the requirement object itself.
 
         Raises:
             TypeError: if the file_path is not a string
@@ -107,21 +101,16 @@ class Requirement:  # pylint: disable=too-many-instance-attributes
                 raise ValueError("file_path could not be created.") from e
         self._path = file_path
 
-        return self
-
     def add_label(self, label):
         """Adds a label to the requirement.
 
-        Label must be a string and fewer than 40 characters.
+        Label must be a string and fewer than 100 characters.
         Label is converted to lowercase.
         No duplicate labels are allowed.
         Fails Silently.
 
         Args:
             label (str): the label to add
-
-        Returns:
-            Requirement: the requirement object itself.
         """
         # verify the input
         if not isinstance(label, str):
@@ -133,8 +122,6 @@ class Requirement:  # pylint: disable=too-many-instance-attributes
         label_lower = label.lower()
         if label_lower not in self.label:
             self.label.add(label_lower)
-
-        return self
 
     def labels(self):
         """Returns the sorted labels of the requirement.
@@ -152,9 +139,6 @@ class Requirement:  # pylint: disable=too-many-instance-attributes
 
         Args:
             label (str): the label to delete
-
-        Returns:
-            Requirement: the requirement object itself.
         """
         # verify the input
         if not isinstance(label, str):
@@ -162,8 +146,6 @@ class Requirement:  # pylint: disable=too-many-instance-attributes
         label_lower = label.lower()
         if label_lower in self.label:
             self.label.remove(label_lower)
-        
-        return self
 
     def has_relationship(self, index):
         """Checks if the requirement has a relationship with another requirement.
@@ -370,11 +352,11 @@ class Requirement:  # pylint: disable=too-many-instance-attributes
             req_data (dict): the requirement data to update
 
         Raises:
-            TypeError: if the req_data is not a dictionary
+            ValueError: if the req_data is not a dictionary
         """
         # verify the input
         if not isinstance(req_data, dict):
-            raise TypeError("req_data must be a dictionary")
+            raise ValueError("req_data must be a dictionary")
 
         # update the requirement
         if "path" in req_data:
@@ -437,27 +419,44 @@ class Requirement:  # pylint: disable=too-many-instance-attributes
             ValueError: if the req_data is not a dictionary
         """
         # verify the input
-        if not isinstance(file_path, str) or not os.path.isfile(file_path):
+        if not isinstance(file_path, str) and os.path.isfile(file_path):
             raise TypeError("file_path must be a valid file name")
-        if not isinstance(req_data, (dict, type(None))):
-            raise TypeError("req_dict must be a dictionary")
-        
-        # make the req_data a blank dictionary if it is None
         if req_data is None:
-            req_data = {}
-
-        # add the path to the dictionary
-        req_data["path"] = file_path
+            raise ValueError("req_dict must be a dictionary")
 
         # fill in values from the dictionary
         req = Requirement()
 
-        # index is not handled by the helper method
-        if "index" in req_data and Requirement.valid_index(req_data["index"]):
-            req.index = req_data["index"]
+        # folio
+        req._path = file_path  # pylint: disable=protected-access
 
-        # use the helper method to update a lot of fields
-        req.update_from_dict(req_data)
+        # index
+        if "index" in req_data:
+            req.index = req_data["index"].lower()
+
+        # type
+        if "type" in req_data:
+            req.type = req_data["type"].lower()
+
+        # title
+        if "title" in req_data:
+            req.title = req_data["title"]
+
+        # requirement
+        if "requirement" in req_data:
+            req.requirement = req_data["requirement"]
+
+        # description
+        if "description" in req_data:
+            req.description = req_data["description"]
+
+        # assumptions
+        if "assumptions" in req_data:
+            req.assumptions = req_data["assumptions"]
+
+        # component
+        if "component" in req_data:
+            req.component = req_data["component"].lower()
 
         # label
         if "label" in req_data:
@@ -551,7 +550,7 @@ class Requirement:  # pylint: disable=too-many-instance-attributes
         return f"Requirement({self.index})"
 
     def __repr__(self):
-        return f"{self.index}" # pragma: no cover
+        return f"{self.index}"
 
     def __eq__(self, other):
         if not isinstance(other, Requirement):

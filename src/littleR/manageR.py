@@ -1,15 +1,11 @@
 """Command line interface for the littleR project."""
 
 import os
-import sys
 import shutil
 import subprocess
 import webbrowser
 
-try:
-    from context import littleR  # pylint: disable=import-error
-except ImportError:
-    pass
+from context import littleR
 from littleR.standard import Standard
 
 def main():
@@ -178,16 +174,8 @@ def _validate_project():
 
 def _start_gui():
     """Run administrative tasks."""
-    # get the directory of the current file
-    current_dir = os.path.dirname(__file__)
-
-    # get the absolute path of the manage.py file
-    django_manage_path = os.path.join(current_dir,"interface/manage.py")
-
-    #create process for: the python executable with the manage.py file and the runserver command
-    process = subprocess.Popen([sys.executable, django_manage_path, "runserver"])
-
-    #open the web browser to the local host
+    abs_path = os.path.abspath("./src/littleR/interface/manage.py")
+    process = subprocess.Popen(["./.venv/Scripts/python", abs_path, "runserver"])
     webbrowser.open("http://localhost:8000/viewR")
     try:
         process.wait()

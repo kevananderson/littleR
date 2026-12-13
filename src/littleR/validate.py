@@ -23,11 +23,32 @@ class Validator:
         index_notes (dict): A dictionary of notes for each index
     """
 
-    def __init__(self):
-        """Create a new Validator object."""
+    def __init__(self, path=None):
+        """Create a new Validator object.
+
+        Args:
+            path (str): The path to the directory where the validation report
+                will be saved. If None, the default path is used.
+
+        Raises:
+            TypeError: If the path is not a string.
+            ValueError: If the path is not a valid directory
+        """
+        # verify the input
+        if path is None:
+            path = os.path.join(os.getcwd(), "reports/verification")
+        if not isinstance(path, str):
+            raise TypeError("path must be a string")
+        if not os.path.isdir(path):
+            try:
+                os.makedirs(path, exist_ok=True)
+            except Exception as e:
+                raise ValueError(
+                    "Validator path must be a valid directory. Could not create directory."
+                ) from e
 
         # set the path
-        self._path = None
+        self._path = path
 
         # set the problem count to zero
         self._problem_count = 0
@@ -43,9 +64,6 @@ class Validator:
         Args:
             message (str): The message to add to the report.
             problem (bool): True if the note is a problem, False otherwise.
-
-        Returns:
-            Validator: The Validator object itself.
 
         Raises:
             TypeError: If the message is not a string or the problem is not a boolean
@@ -63,8 +81,6 @@ class Validator:
         if problem:
             self._problem_count += 1
 
-        return self
-
     def file_note(self, file_path, message, problem=False):
         """Add a note to the validation report for a specific file.
 
@@ -73,9 +89,6 @@ class Validator:
             message (str): The message to add to the report.
             problem (bool): True if the note is a problem, False otherwise.
 
-        Returns:
-            Validator: The Validator object itself.
-        
         Raises:
             TypeError: If the file_path is not a string, the message is not a string,
                 or the problem is not a boolean.
@@ -101,8 +114,6 @@ class Validator:
         # count the problem if it is one
         if problem:
             self._problem_count += 1
-        
-        return self
 
     def index_note(self, requirement, message, problem=False):
         """Add a note to the validation report for a specific requirement.
@@ -111,9 +122,6 @@ class Validator:
             requirement (Requirement): The requirement (index) to add the note about.
             message (str): The message to add to the report.
             problem (bool): True if the note is a problem, False otherwise.
-
-        Returns:
-            Validator: The Validator object itself.
 
         Raises:
             TypeError: If the requirement is not a valid instance of Requirement,
@@ -152,8 +160,6 @@ class Validator:
         if problem:
             self._problem_count += 1
 
-        return self
-    
     def problem_count(self):
         """Get the number of problems found during validation.
 
@@ -178,11 +184,8 @@ class Validator:
             report += f.report()
         return report.strip()
 
-    def write_report(self):
+    def write_report(self):  # TODO: test this method
         """Write the validation report to a file.
-
-        Returns:
-            Validator: The Validator object itself.
 
         Raises:
             TypeError: If the path is not a string.
@@ -190,8 +193,7 @@ class Validator:
         """
         # verify the input
         if not isinstance(self._path, str):
-            raise TypeError("The path must be a string."
-                " The path should be set by the Standard().read() method.")
+            raise TypeError("The path must be a string.")
 
         # create the report
         report = self.report()
@@ -204,8 +206,6 @@ class Validator:
                 f.write(report)
         except Exception as e:
             raise ValueError("The report file could not be written.") from e
-        
-        return self
 
     def path(self):
         """Get the path to the directory where the validation report will be saved.
@@ -214,27 +214,6 @@ class Validator:
             str: The path to the directory where the validation report will be saved.
         """
         return self._path
-
-    def set_path(self, path):
-        """Set the path to the directory where validator saves files.
-
-        Args:
-            path (str): The path to the validator directory.
-
-        Returns:
-            Validator: The Validator object itself.
-
-        Raises:
-            TypeError: If the path is not a string.
-        """
-        # verify input
-        if not isinstance(path, str):
-            raise TypeError("path must be a string")
-
-        # set the path
-        self._path = path
-
-        return self
 
     def report_path(self):  # TODO: test this method
         """Get the path to the validation report.
@@ -326,8 +305,6 @@ class FileNote:
             report += index_note.report()
         return report
 
-    def __repr__(self):
-        return f"File Note" # pragma: no cover
 
 class IndexNote:
     """The IndexNote class is stores notes about an index (Requirement).
@@ -382,5 +359,13 @@ class IndexNote:
         report += "\n"
         return report
 
+    def __str__(self):
+        return f"Validator({self.problem_count()} problems)"
+
     def __repr__(self):
-        return f"Index Note" # pragma: no cover
+        return f"Validator"
+
+    def __eq__(self, other):
+        if not isinstance(other, Validator):
+            return False
+        return self._path == other._path

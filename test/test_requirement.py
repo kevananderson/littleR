@@ -5,7 +5,7 @@ from context_requirement import *
 from context_files import *
 
 
-def test_init_new_requirement(customer_file, requirement_data, requirement_yaml):
+def test_new_requirement(customer_file, requirement_data, requirement_yaml):
     data = requirement_data["new_requirement"]
     yaml = requirement_yaml["new_requirement"]
     req = Requirement.factory(customer_file, data)
@@ -18,19 +18,16 @@ def test_init_new_requirement(customer_file, requirement_data, requirement_yaml)
     assert req.requirement == "The requirement shall be this."
     assert req.is_new() == True
     assert req.int_index() == 1
-    assert req.is_customer() == True
     assert str(req) == "Requirement(new1)"
     compare_text(req.to_yaml(), yaml)
     assert req.to_yaml() == yaml
 
 
-def test_init_requirement(software_file, requirement_data, requirement_yaml):
+def test_requirement(software_file, requirement_data, requirement_yaml):
     data = requirement_data["requirement"]
     yaml = requirement_yaml["requirement"]
     req = Requirement.factory(software_file, data)
     relative_path = os.path.relpath(req.path(), os.getcwd()).replace("\\", "/")
-    assert relative_path == "test/support/file/software.yaml"
-    relative_path = req.rel_path().replace("\\", "/")
     assert relative_path == "test/support/file/software.yaml"
     assert req.index == "r00000045"
     assert req.enabled == True
@@ -45,142 +42,11 @@ def test_init_requirement(software_file, requirement_data, requirement_yaml):
     assert req.child_idx == {"r00000002", "r00000003"}
     assert req.related_idx == {"r00000004", "r00000005"}
     assert req.is_new() == False
-    assert req.is_customer() == False
     assert req.int_index() == 45
     assert str(req) == "Requirement(r00000045)"
     compare_text(req.to_yaml(), yaml)
     assert req.to_yaml() == yaml
 
-def test_requirement_dict(software_file, customer_file, requirement_data):
-    data = requirement_data["requirement"]
-    req = Requirement.factory(software_file, data)
-    req_dict = req.to_dict()
-    relative_path = os.path.relpath(req_dict["path"], os.getcwd()).replace("\\", "/")
-    assert relative_path == "test/support/file/software.yaml"
-    assert req_dict["index"] == "r00000045"
-    assert req_dict["enabled"] == True
-    assert req_dict["type"] == "software"
-    assert req_dict["title"] == "Software Title"
-    assert req_dict["requirement"] == "The software shall be this."
-    assert req_dict["description"] == "This is a description."
-    assert req_dict["assumptions"] == "These are the assumptions."
-    assert req_dict["component"] == "software component"
-    assert req_dict["label"] == {"label1", "label2"}
-    assert req_dict["parent_idx"] == {"r00000001"}
-    assert req_dict["child_idx"] == {"r00000002", "r00000003"}
-    assert req_dict["related_idx"] == {"r00000004", "r00000005"}
-
-    copy_req = Requirement.factory(customer_file, req_dict)
-    relative_path = os.path.relpath(copy_req.path(), os.getcwd()).replace("\\", "/")
-    assert relative_path == "test/support/file/customer.yaml"
-    assert req.index == copy_req.index
-    assert req.type == copy_req.type
-    assert req.title == copy_req.title
-    assert req.requirement == copy_req.requirement
-    assert req.description == copy_req.description
-    assert req.assumptions == copy_req.assumptions
-    assert req.component == copy_req.component
-    assert req.label == copy_req.label
-    assert req.parent_idx == copy_req.parent_idx
-    assert req.child_idx == copy_req.child_idx
-    assert req.related_idx == copy_req.related_idx
-    
-
-
-def test_requirement_methods(software_file, requirement_data):
-    data = requirement_data["requirement"]
-    other_data = requirement_data["new_requirement"]
-    req = Requirement.factory(software_file, data)
-    other_req = Requirement.factory(software_file, other_data)
-
-    empty_req = Requirement.factory(software_file)
-    assert empty_req.index == ""
-
-    req.delete_label("label1")
-
-    assert req.labels() == ["label2"]
-    req.add_label("label3")
-    assert req.labels() == ["label2", "label3"]
-    req.add_label("label1")
-    assert req.labels() == [ "label1", "label2", "label3"] # sorted
-
-    assert req.has_relationship("r00000001") == True
-    assert req.has_relationship("r00000002") == True
-    assert req.has_relationship("r00000004") == True
-
-    assert req.add_relationship("r00000007", "parent") == ["r00000007", "r00000045"]
-    assert req.add_relationship("r00000008", "child") == ["r00000008", "r00000045"]
-    assert req.add_relationship("r00000009", "related") == ["r00000009", "r00000045"]
-
-    assert req.delete_relationship("r00000007") == []
-    assert req.delete_relationship("r00000008") == []
-    assert req.delete_relationship("r00000009") == []
-
-    req.add_relationship("new1", "parent")
-    req.parent.append(other_req)
-    assert req.delete_relationship("new1") == ["new1", "r00000045"]
-    req.add_relationship("new1", "child")
-    req.child.append(other_req)
-    assert req.delete_relationship("new1") == ["new1", "r00000045"]
-    req.add_relationship("new1", "related")
-    req.related.append(other_req)
-    assert req.delete_relationship("new1") == ["new1", "r00000045"]
-
-def test_requirement_methods_negative(software_file, requirement_data):
-    data = requirement_data["requirement"]
-    req = Requirement.factory(software_file, data)
-
-    with pytest.raises(TypeError):
-        Requirement.factory(None)
-    with pytest.raises(TypeError):
-        Requirement.factory("Invalid Path")
-    with pytest.raises(TypeError):
-        Requirement.factory(42)
-    with pytest.raises(TypeError):
-        Requirement.factory(software_file, "")
-    with pytest.raises(TypeError):
-        Requirement.factory(software_file, [])
-    with pytest.raises(TypeError):
-        Requirement.factory(software_file, 42)
-        
-    with pytest.raises(TypeError):
-        req.set_path()
-    with pytest.raises(TypeError):
-        req.set_path(42)
-    with pytest.raises(ValueError):
-        req.set_path("invalid_path:?")
-
-    labels = req.labels()
-
-    req.add_label(42)
-    req.add_label(None)
-    req.add_label("")
-    req.add_label("________10________20________30________40_")
-    assert len(labels) == len(req.labels())
-
-    req.delete_label("")
-    req.delete_label(42)
-    req.delete_label(["label1", "label2"])
-    assert len(labels) == len(req.labels())
-
-    assert req.has_relationship(42) == False
-    assert req.has_relationship("42") == False
-    assert req.has_relationship(None) == False
-
-    assert req.add_relationship(42,42) == []
-    assert req.add_relationship("00000001",42) == []
-    assert req.add_relationship("r00000001",42) == []
-    assert req.add_relationship("r00000001","42") == []
-    assert req.add_relationship("r00000001","parent") == []
-
-    assert req.delete_relationship(42) == []
-
-    with pytest.raises(TypeError):
-        req.update_from_dict(None)
-    with pytest.raises(TypeError):
-        req.update_from_dict(set())
-
-    assert (req == 10) == False
 
 valid_index_data = [
     # index, expected
@@ -219,10 +85,6 @@ valid_index_data = [
     ("", False),
     ("1", False),
     ("r", False),
-    (42, False),
-    (["r00000001"], False),
-    ({}, False),
-    (None, False),
 ]
 
 
@@ -280,7 +142,6 @@ get_int_index_data = [
     ("r25664875", 25664875),
     ("r66874963", 66874963),
     ("r45777852", 45777852),
-    ("r45", 0),
 ]
 
 

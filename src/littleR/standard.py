@@ -73,7 +73,10 @@ class Standard:  # pylint: disable=too-many-instance-attributes
         self._test_directory = test_directory
 
         # this is where we create the validator for the whole standard.
-        self._validator = Validator()
+        validator_path = os.path.join(os.getcwd(), "reports/verification")
+        if self._test_directory is not None:
+            validator_path = self._test_directory
+        self._validator = Validator(validator_path)
 
         # project and customer paths
         self._project_path = ""
@@ -97,8 +100,7 @@ class Standard:  # pylint: disable=too-many-instance-attributes
             ValueError: If the directory is not a valid directory.
         """
         # verify the input
-        if directory is None: # pragma: no cover 
-            # tests should not use the working directory.
+        if directory is None:
             directory = os.getcwd()
         if not isinstance(directory, str):
             raise TypeError("The directory must be a string")
@@ -106,13 +108,18 @@ class Standard:  # pylint: disable=too-many-instance-attributes
             raise ValueError("The directory must be a valid directory")
 
         # get the config file
-        directory = self._get_config(directory)
+        self._get_config(directory)
+        if self.config is None:
+            #append example to the directory and try again
+            directory = os.path.join(directory, "example")
+            if os.path.isdir(directory):
+                self._get_config(directory)
+            if self.config is None:
+                raise FileNotFoundError("A config file was not found."
+                " It must be located in the project root or in the example folder.")
 
         # get the paths to read from
         self._get_paths(directory)
-
-        # set the path for the validator
-        self._set_validator_path(directory)
 
         # get all requirement files in the paths
         self._get_folios()
@@ -338,14 +345,6 @@ class Standard:  # pylint: disable=too-many-instance-attributes
     # read methods
 
     def _get_config(self, directory):
-        """Get the configuration file.
-
-        Args:
-            directory (str): The directory to read the configuration from.
-
-        Returns:
-            str: The path to the configuration file.
-        """
         # verify the input
         if not isinstance(directory, str):
             raise TypeError("The directory must be a string")
@@ -354,30 +353,14 @@ class Standard:  # pylint: disable=too-many-instance-attributes
 
         config_path = os.path.join(directory, "config.yaml")
 
-        # if it does not exist, try the example folder
         if not os.path.isfile(config_path):
-            directory = os.path.join(directory, "example")
-            config_path = os.path.join(directory, "config.yaml")
-
-            # try one last time, if it does not exist, we raise an error
-            if not os.path.isfile(config_path):
-                raise FileNotFoundError("A config file was not found."
-                " It must be located in the project root or in the example folder.")
+            self._validator.note(
+                "Config file not found. config.yaml should be at project root.",
+                problem=True,
+            )
+            return
 
         self.config = Configuration(self._validator).read(config_path)
-
-        # we may have modified the directory here, so return it
-        return directory
-
-    def _set_validator_path(self, directory):
-        #verify the input
-        if not isinstance(directory, str):
-            raise TypeError("The directory must be a string")
-        
-        validator_path = os.path.join(directory, "reports/verification")
-        if self._test_directory is not None:
-            validator_path = self._test_directory
-        self._validator.set_path(validator_path)
 
     def _get_paths(self, directory):
         # verify the input
@@ -402,7 +385,7 @@ class Standard:  # pylint: disable=too-many-instance-attributes
 
         # reports folder
         self._reports_path = os.path.join(directory, "reports")
-        # this paths do not have to exist, it will be created if not found
+        #this path does not have to exist, it will be created if not found
 
     def _get_folios(self):
         # verify required input

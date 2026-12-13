@@ -1,4 +1,13 @@
-wheel
-ruamel.yaml
-sphinx
+pytest
+pytest-cov
+asyncio
+ruamel.yaml.string
 Django
+pyppeteer
+wheel
+sphinx
+sphinx-autoapi
+furo
+ruff
+pylint
+black
