@@ -1,0 +1,69 @@
+#Build Package
+[build-system]
+requires = ["setuptools>=64", "setuptools_scm>=8", "wheel"]
+build-backend = "setuptools.build_meta"
+
+#Package Information
+[project]
+name = "littleR"
+#version = "0.0.1"
+authors = [
+    {name = "Kevan Anderson"},
+]
+description = "A full featured requirements management suite: Written in python, stored in yaml, and managed with git."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+classifiers = [
+    "Intended Audience :: Developers",
+    "Development Status :: 2 - Pre-Alpha",
+    "Framework :: Django",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Tools",
+    "Topic :: Software Development :: Documentation",
+]
+keywords = ["requirements", "management", "yaml", "git", "python", "django"]
+dynamic = [
+    "version",
+    "dependencies",
+    ]
+
+[project.urls]
+Repository = "https://github.com/kevananderson/littleR"
+
+[project.scripts]
+littleR = "littleR.manageR:main"
+
+[tool.setuptools.dynamic]
+dependencies = {file = "requirements.txt"}
+
+[tool.setuptools_scm]
+version_file = "./src/littleR/_version.py"
+
+[tool.ruff.lint]
+select = [
+    "D",#docstring
+]
+ignore = [
+    "D105", # Missing docstring in magic method
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pytest.ini_options]
+addopts = "--cov=src/littleR --cov-report html --cov-fail-under=90"
+
+[tool.coverage.run]
+source = [
+    "src/littleR",
+    "src/littleR/interface",
+]
+omit = [
+    "./docs/*",
+    "./customer/*",
+    "./project/*",
+    "./reports/*",
+    "./test/*",
+]

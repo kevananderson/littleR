@@ -1,0 +1,10 @@
+pytest
+pytest-cov
+wheel
+sphinx
+sphinx-autoapi
+furo
+ruff
+pylint
+black
+setuptools-scm

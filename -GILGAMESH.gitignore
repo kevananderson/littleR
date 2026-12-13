@@ -1,0 +1,15 @@
+.venv
+.vscode
+__pycache__
+/config.yaml
+/project
+/reports
+/customer
+docs/build
+dist
+*.egg-info
+.pytest_cache
+.ruff_cache
+*/scratch/*
+test/scratch/scratch.txt
+.coverage
