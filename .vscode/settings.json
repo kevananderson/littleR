@@ -1,0 +1,10 @@
+{
+    "python.testing.pytestArgs": [
+        "./test/",
+        "--cov=./src/littleR",
+        "--cov-report=html",
+        "--cov-fail-under=90",
+    ],
+    "python.testing.unittestEnabled": false,
+    "python.testing.pytestEnabled": true
+}

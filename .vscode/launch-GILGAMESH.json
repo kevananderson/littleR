@@ -1,0 +1,37 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "dbg: manageR.py",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/src/littleR/manageR.py",
+            "console": "integratedTerminal",
+            "justMyCode": false,
+        },
+        {
+            "name": "dbg: validate.py",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/src/littleR/validate.py",
+            "console": "integratedTerminal",
+        },
+        {
+            "name": "django: viewR",
+            "type": "debugpy",
+            "request": "launch",
+            "stopOnEntry": false,
+            "program": "${workspaceFolder}/src/littleR/interface/manage.py",
+            "args": [
+                "runserver",
+                "--no-color",
+                "--noreload"
+            ],
+            "justMyCode": true,
+        }
+
+    ]
+}
