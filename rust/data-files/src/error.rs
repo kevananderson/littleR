@@ -6,7 +6,7 @@ use thiserror::Error as ThisError;
 #[derive(Debug, ThisError)]
 pub enum Error {
     /// No `requirements` folder was found in the start directory or any parent.
-    #[error("no requirements/config/config.toml found in {start} or any parent directory")]
+    #[error("no requirements folder found in {start} or any parent directory")]
     RequirementsNotFound { start: PathBuf },
 
     /// A file could not be read.

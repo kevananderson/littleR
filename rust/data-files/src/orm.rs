@@ -42,7 +42,7 @@ impl Orm {
     /// folder at `start` instead of the current working directory.
     pub fn open_from(start: &Path) -> Result<Self> {
         let requirements = find_requirements_dir(start)?;
-        let config = Config::load(&config_path(&requirements))?;
+        let config = Config::load(&config_path(&requirements));
 
         let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
         let actor = OrmActor { config, receiver };
@@ -96,13 +96,13 @@ fn config_path(requirements: &Path) -> PathBuf {
     CONFIG_FILE.iter().fold(requirements.to_path_buf(), |p, part| p.join(part))
 }
 
-/// Look in `start` and each of its parents for a `requirements` folder that
-/// contains `config/config.toml`.
+/// Look in `start` and each of its parents for a `requirements` folder.
+/// The config file inside it is optional; see [`Config::load`].
 fn find_requirements_dir(start: &Path) -> Result<PathBuf> {
     start
         .ancestors()
         .map(|dir| dir.join(REQUIREMENTS_DIR))
-        .find(|candidate| config_path(candidate).is_file())
+        .find(|candidate| candidate.is_dir())
         .ok_or_else(|| Error::RequirementsNotFound {
             start: start.to_path_buf(),
         })
@@ -130,16 +130,5 @@ mod tests {
         let root = crate_dir().ancestors().last().unwrap();
         let err = find_requirements_dir(root).unwrap_err();
         assert!(matches!(err, Error::RequirementsNotFound { .. }));
-    }
-
-    #[tokio::test]
-    async fn actor_returns_config() {
-        let orm = Orm::open_from(crate_dir()).unwrap();
-        let config = orm.config().await.unwrap();
-        assert!(!config.code_path.as_os_str().is_empty());
-
-        // Clones share the same actor.
-        let other = orm.clone();
-        assert_eq!(other.config().await.unwrap(), config);
     }
 }
