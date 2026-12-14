@@ -1,0 +1,34 @@
+//! Error type for the data-files crate.
+use std::path::PathBuf;
+use thiserror::Error as ThisError;
+
+/// Errors that can occur while reading or accessing data files.
+#[derive(Debug, ThisError)]
+pub enum Error {
+    /// No `requirements` folder was found in the start directory or any parent.
+    #[error("no requirements/config/config.toml found in {start} or any parent directory")]
+    RequirementsNotFound { start: PathBuf },
+
+    /// A file could not be read.
+    #[error("failed to read {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// A TOML file could not be parsed.
+    #[error("failed to parse {path}: {source}")]
+    Toml {
+        path: PathBuf,
+        #[source]
+        source: toml::de::Error,
+    },
+
+    /// The ORM actor has stopped and can no longer answer requests.
+    #[error("the ORM actor has shut down")]
+    ActorClosed,
+}
+
+/// Result type used throughout the crate.
+pub type Result<T> = std::result::Result<T, Error>;
