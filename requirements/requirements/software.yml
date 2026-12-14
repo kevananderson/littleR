@@ -1,0 +1,8 @@
+r00000008:
+  type: software
+  title: Requirements stored in files by type.
+  requirement: The software shall store requirement files grouped by the type of the 
+    requirement and named {type.yml}.
+  description: The user will want to store requirements to file by type. However, the
+    user will want to store all of the requirements in a directory.
+  assumptions: The user will want to configure the types available.

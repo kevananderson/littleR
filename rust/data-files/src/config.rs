@@ -3,6 +3,9 @@
 //! ```toml
 //! [directories]
 //! code-path = "rust"
+//!
+//! [requirements]
+//! types = ["service", "software", "interface"]
 //! ```
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -16,21 +19,42 @@ use serde::Deserialize;
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// The `[directories]` section.
-    pub directories: Directories,
+    pub directories: DirectoriesConfig,
+    /// The `[requirements]` section.
+    pub requirements: RequirementsConfig,
 }
 
 /// The `[directories]` section of `config.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
-pub struct Directories {
+pub struct DirectoriesConfig {
     /// Path to the source code the requirements describe (`code-path` in the file).
     pub code_path: PathBuf,
 }
 
-impl Default for Directories {
+impl Default for DirectoriesConfig {
     fn default() -> Self {
         Self {
             code_path: PathBuf::from("rust"),
+        }
+    }
+}
+
+/// The `[requirements]` section of `config.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct RequirementsConfig {
+    /// The allowed requirement types. Each type is stored in its own file,
+    /// `requirements/requirements/<type>.yml`.
+    pub types: Vec<String>,
+}
+
+impl Default for RequirementsConfig {
+    fn default() -> Self {
+        Self {
+            types: ["service", "software", "interface"]
+                .map(String::from)
+                .to_vec(),
         }
     }
 }
@@ -71,6 +95,12 @@ mod tests {
     fn parses_code_path() {
         let config: Config = toml::from_str("[directories]\ncode-path = \"src\"").unwrap();
         assert_eq!(config.directories.code_path, PathBuf::from("src"));
+    }
+
+    #[test]
+    fn parses_requirement_types() {
+        let config: Config = toml::from_str("[requirements]\ntypes = [\"a\", \"b\"]").unwrap();
+        assert_eq!(config.requirements.types, vec!["a", "b"]);
     }
 
     #[test]

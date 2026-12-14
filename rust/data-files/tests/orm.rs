@@ -2,7 +2,7 @@
 //! `requirements` folder.
 use std::path::Path;
 
-use data_files::{Config, Error, Orm};
+use data_files::{Config, Error, Orm, RIndex};
 
 /// The crate lives in `rust/data-files`; the `requirements` folder is two
 /// levels up, so searching from here finds it.
@@ -33,4 +33,43 @@ async fn reports_missing_requirements_dir() {
     let root = crate_dir().ancestors().last().unwrap();
     let err = Orm::open_from(root).unwrap_err();
     assert!(matches!(err, Error::RequirementsNotFound { .. }));
+}
+
+#[tokio::test]
+async fn actor_returns_requirements_from_files() {
+    let orm = Orm::open_from(crate_dir()).unwrap();
+    let all = orm.requirements().await.unwrap();
+    let r1: RIndex = "r00000001".parse().unwrap();
+    let r8: RIndex = "r00000008".parse().unwrap();
+    assert_eq!(all[&r1].kind, "service");
+    assert_eq!(all[&r8].kind, "software");
+}
+
+#[tokio::test]
+async fn actor_returns_one_requirement_by_index() {
+    let orm = Orm::open_from(crate_dir()).unwrap();
+    let r5: RIndex = "r00000005".parse().unwrap();
+    let req = orm.requirement(r5).await.unwrap().unwrap();
+    assert_eq!(req.title, "CLI Tasks.");
+
+    let missing = RIndex::new(RIndex::MAX).unwrap();
+    assert_eq!(orm.requirement(missing).await.unwrap(), None);
+}
+
+/// Every entry in the repository's requirement files loads; none is skipped.
+#[tokio::test]
+async fn actor_loads_every_entry_in_the_project_files() {
+    let orm = Orm::open_from(crate_dir()).unwrap();
+    let dir = crate_dir().join("../../requirements/requirements");
+    let in_files = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .map(|text| {
+            // Top-level keys look like `r00000001:` in the first column.
+            text.lines()
+                .filter(|line| line.starts_with('r') && line.ends_with(':'))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(orm.requirements().await.unwrap().len(), in_files);
 }

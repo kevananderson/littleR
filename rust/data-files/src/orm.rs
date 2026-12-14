@@ -11,11 +11,14 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::config::Config;
 use crate::error::{Error, Result};
+use crate::requirement::{self, RIndex, Requirement, Requirements};
 
 /// Name of the folder that holds all data files.
 const REQUIREMENTS_DIR: &str = "requirements";
 /// Location of the config file inside the requirements folder.
 const CONFIG_FILE: &[&str] = &["config", "config.toml"];
+/// Folder inside the requirements folder that holds the `<type>.yml` files.
+const REQUIREMENT_FILES_DIR: &str = "requirements";
 /// How many requests may wait in the actor's queue.
 const CHANNEL_CAPACITY: usize = 32;
 
@@ -41,11 +44,17 @@ impl Orm {
     /// Like [`Orm::new`], but starts the search for the `requirements`
     /// folder at `start` instead of the current working directory.
     pub fn open_from(start: &Path) -> Result<Self> {
-        let requirements = find_requirements_dir(start)?;
-        let config = Config::load(&config_path(&requirements));
+        let root = find_requirements_dir(start)?;
+        let config = Config::load(&config_path(&root));
+        let requirements =
+            requirement::load_all(&root.join(REQUIREMENT_FILES_DIR), &config.requirements.types);
 
         let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
-        let actor = OrmActor { config, receiver };
+        let actor = OrmActor {
+            config,
+            requirements,
+            receiver,
+        };
         tokio::spawn(actor.run());
 
         Ok(Self { sender })
@@ -53,9 +62,24 @@ impl Orm {
 
     /// Get a copy of the current configuration.
     pub async fn config(&self) -> Result<Config> {
+        self.ask(|reply| Request::GetConfig { reply }).await
+    }
+
+    /// Get a copy of all requirements, keyed by r index.
+    pub async fn requirements(&self) -> Result<Requirements> {
+        self.ask(|reply| Request::GetRequirements { reply }).await
+    }
+
+    /// Get a copy of one requirement, or `None` if there is none with index `r`.
+    pub async fn requirement(&self, r: RIndex) -> Result<Option<Requirement>> {
+        self.ask(|reply| Request::GetRequirement { r, reply }).await
+    }
+
+    /// Send a request to the actor and wait for its reply.
+    async fn ask<T>(&self, make: impl FnOnce(oneshot::Sender<T>) -> Request) -> Result<T> {
         let (reply, response) = oneshot::channel();
         self.sender
-            .send(Request::GetConfig { reply })
+            .send(make(reply))
             .await
             .map_err(|_| Error::ActorClosed)?;
         response.await.map_err(|_| Error::ActorClosed)
@@ -63,14 +87,26 @@ impl Orm {
 }
 
 /// Messages the actor understands. Each carries a channel for the reply.
+// Only read requests exist so far; write requests will follow.
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug)]
 enum Request {
-    GetConfig { reply: oneshot::Sender<Config> },
+    GetConfig {
+        reply: oneshot::Sender<Config>,
+    },
+    GetRequirements {
+        reply: oneshot::Sender<Requirements>,
+    },
+    GetRequirement {
+        r: RIndex,
+        reply: oneshot::Sender<Option<Requirement>>,
+    },
 }
 
 /// Owns the data. Runs as a tokio task until every [`Orm`] handle is dropped.
 struct OrmActor {
     config: Config,
+    requirements: Requirements,
     receiver: mpsc::Receiver<Request>,
 }
 
@@ -82,10 +118,16 @@ impl OrmActor {
     }
 
     fn handle(&mut self, request: Request) {
+        // A failed send means the caller stopped waiting; that is not an error here.
         match request {
             Request::GetConfig { reply } => {
-                // The caller may have stopped waiting; that is not an error here.
                 let _ = reply.send(self.config.clone());
+            }
+            Request::GetRequirements { reply } => {
+                let _ = reply.send(self.requirements.clone());
+            }
+            Request::GetRequirement { r, reply } => {
+                let _ = reply.send(self.requirements.get(&r).cloned());
             }
         }
     }

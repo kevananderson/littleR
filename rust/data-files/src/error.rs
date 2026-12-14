@@ -25,6 +25,14 @@ pub enum Error {
         source: toml::de::Error,
     },
 
+    /// Data could not be converted to YML.
+    #[error("failed to write YML for {path}: {source}")]
+    Yaml {
+        path: PathBuf,
+        #[source]
+        source: serde_yaml_ng::Error,
+    },
+
     /// The ORM actor has stopped and can no longer answer requests.
     #[error("the ORM actor has shut down")]
     ActorClosed,

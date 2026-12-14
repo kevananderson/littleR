@@ -12,6 +12,7 @@ edition = "2021"
 # and may add extra features locally.
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
+serde_yaml_ng = "0.10"
 log = "0.4"
 thiserror = "2"
 tokio = { version = "1", features = ["sync", "rt"] }

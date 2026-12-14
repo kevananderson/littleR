@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 log.workspace = true
 serde.workspace = true
+serde_yaml_ng.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 toml.workspace = true

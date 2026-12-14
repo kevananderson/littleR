@@ -1,2 +1,5 @@
 [directories]
 code-path = "rust"
+
+[requirements]
+types = ["service", "software", "interface"]

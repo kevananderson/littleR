@@ -1,0 +1,60 @@
+r00000001:
+  type: service
+  title: Requirements captured in human readable format.
+  requirement: The requirements shall be captured in the human readable format YML.
+  description: Considered JSON, YML, and XML. YML was chosen for its ease of reading.
+  assumptions: There is an established serde library for parsing YAML.
+  label:
+  - data storage
+
+r00000002:
+  type: service
+  title: Configuration management by GIT version control.
+  requirement: The requirements shall be managed using GIT.
+  description: This will have a similar workflow to software development.
+  assumptions: The tool is for software development. Future development could make
+    it easy for non-developers to use.
+  label:
+  - configuration management
+  - git
+
+r00000003:
+  type: service
+  title: User Interface.
+  requirement: There shall be a web based user interface.
+  description: This will be in axum, tao, and wry.
+  component: gui
+  label:
+  - gui
+
+r00000004:
+  type: service
+  title: Project Verification.
+  requirement: There shall be command line interface for project verification. The
+    results will be pass or fail.
+  description: This will allow the user to verify changes to the repository before commit.
+  label:
+  - verification
+
+r00000005:
+  type: service
+  title: CLI Tasks.
+  requirement: There shall be a command line interface to help setup the project and
+    start the GUI.
+  description: This will allow the user perform important tasks related to requirements.
+  label:
+  - cli
+
+r00000006:
+  type: service
+  title: Easy Setup
+  requirement: The task of setting up a project shall be easy. This includes a few
+    simple steps and good documentation.
+  description: This will allow the user to use the project quickly and easily.
+
+r00000007:
+  type: service
+  title: New Project Template
+  requirement: A starting template shall be easily available for new projects.
+  description: This will allow the user to start from a good place.
+
