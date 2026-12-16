@@ -2,7 +2,8 @@
 //! `requirements` folder.
 use std::path::Path;
 
-use data_files::{Config, Error, Orm, RIndex};
+use data_files::requirement::load_all;
+use data_files::{Config, Error, Orm, RIndex, Requirements};
 
 /// The crate lives in `rust/data-files`; the `requirements` folder is two
 /// levels up, so searching from here finds it.
@@ -35,22 +36,25 @@ async fn reports_missing_requirements_dir() {
     assert!(matches!(err, Error::RequirementsNotFound { .. }));
 }
 
+/// The project's requirements, read directly from its files.
+fn project_requirements() -> Requirements {
+    let dir = crate_dir().join("../../requirements/requirements");
+    load_all(&dir, &Config::load(&project_config_file()).requirements.types)
+}
+
 #[tokio::test]
 async fn actor_returns_requirements_from_files() {
     let orm = Orm::open_from(crate_dir()).unwrap();
     let all = orm.requirements().await.unwrap();
-    let r1: RIndex = "r00000001".parse().unwrap();
-    let r8: RIndex = "r00000008".parse().unwrap();
-    assert_eq!(all[&r1].kind, "service");
-    assert_eq!(all[&r8].kind, "software");
+    assert!(!all.is_empty());
+    assert_eq!(all, project_requirements());
 }
 
 #[tokio::test]
 async fn actor_returns_one_requirement_by_index() {
     let orm = Orm::open_from(crate_dir()).unwrap();
-    let r5: RIndex = "r00000005".parse().unwrap();
-    let req = orm.requirement(r5).await.unwrap().unwrap();
-    assert_eq!(req.title, "CLI Tasks.");
+    let (r, expected) = project_requirements().into_iter().next().unwrap();
+    assert_eq!(orm.requirement(r).await.unwrap(), Some(expected));
 
     let missing = RIndex::new(RIndex::MAX).unwrap();
     assert_eq!(orm.requirement(missing).await.unwrap(), None);

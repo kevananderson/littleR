@@ -1,0 +1,87 @@
+r00000008:
+  type: interface
+  title: Requirements stored in files by type.
+  requirement: The software shall store requirement files grouped by the type of the 
+    requirement and named {type.yml}.
+  description: The user will want to store requirements to file by type. However, the
+    user will want to store all of the requirements in a directory.
+  assumptions: The user will want to configure the types available.
+
+r00000017:
+  type: interface
+  title: Configuration file location.
+  requirement: The configuration shall be read from requirements/config/config.toml.
+  description: The file is TOML and is read with serde.
+  label:
+  - configuration
+
+r00000018:
+  type: interface
+  title: Code path setting.
+  requirement: The configuration file shall have a [directories] section with a code-path value, the path to the source code the requirements describe.
+  label:
+  - configuration
+
+r00000019:
+  type: interface
+  title: Requirement types setting.
+  requirement: The configuration file shall list the allowed requirement types in the types value of the [requirements] section.
+  description: The current types are service, software, interface and environment. A requirement whose type is not listed is still loaded, and a warning is logged.
+  label:
+  - configuration
+  - requirement type
+
+r00000022:
+  type: interface
+  title: Unknown configuration values rejected.
+  requirement: A configuration file containing an unknown section or value shall be treated as invalid.
+  description: This catches spelling mistakes instead of silently ignoring them. The default configuration is used and an error is logged.
+  label:
+  - configuration
+
+r00000024:
+  type: interface
+  title: Requirement file location and file ending.
+  requirement: Requirements shall be stored in YAML files in requirements/requirements, using the .yml file ending.
+  label:
+  - data storage
+
+r00000025:
+  type: interface
+  title: R index format.
+  requirement: Each requirement shall be identified by an r index, the letter r followed by exactly 8 digits, such as r00000001, and shall always be written in that form.
+  description: The r index is the key each requirement is stored under in its file.
+  label:
+  - index
+
+r00000026:
+  type: interface
+  title: No placeholder indexes.
+  requirement: Requirement files shall contain only valid r indexes; placeholder indexes are not supported.
+  description: Users are discouraged from creating new requirements.
+  label:
+  - index
+
+r00000029:
+  type: interface
+  title: Requirement fields.
+  requirement: A requirement shall have the fields type, title, requirement, description, assumptions, component, and label. Type and requirement are required.
+  description: Required fields must not be empty. Any other field makes the entry invalid.
+  label:
+  - data storage
+
+r00000030:
+  type: interface
+  title: No links between requirements.
+  requirement: Requirements shall not link to other requirements; there are no parent, child or related indexes.
+  label:
+  - data storage
+  - index
+
+r00000033:
+  type: interface
+  title: Requirement file layout.
+  requirement: Requirement files shall be written sorted by r index, with a blank line between entries, and with empty optional fields left out.
+  description: Labels are written sorted, without duplicates.
+  label:
+  - data storage

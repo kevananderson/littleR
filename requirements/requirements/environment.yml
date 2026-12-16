@@ -1,0 +1,51 @@
+r00000011:
+  type: environment
+  title: Rust implementation.
+  requirement: littleR shall be implemented in Rust, as a Cargo workspace in the rust folder.
+  description: The Python version is being re-implemented in Rust. Each part of the tool is a crate in the workspace.
+  label:
+  - rust
+  - workspace
+
+r00000013:
+  type: environment
+  title: Shared dependency versions.
+  requirement: Dependency versions shall be defined once in the workspace Cargo.toml, and every crate shall use the workspace definitions.
+  description: Crates opt in with name.workspace = true and may add extra features locally. This keeps all crates on the same versions.
+  label:
+  - dependencies
+  - rust
+  - workspace
+
+r00000037:
+  type: environment
+  title: Test layout.
+  requirement: Integration tests shall be placed in each crate's tests folder, and unit tests shall stay in their modules.
+  label:
+  - testing
+
+r00000038:
+  type: environment
+  title: List available commands.
+  requirement: Running just with no arguments shall list the available commands.
+  label:
+  - just
+  - tooling
+
+r00000039:
+  type: environment
+  title: Run all tests.
+  requirement: Running just run-tests shall run all the tests in the project.
+  description: This currently runs the Rust tests with cargo test in the rust folder.
+  label:
+  - just
+  - testing
+
+r00000040:
+  type: environment
+  title: Just task runner.
+  requirement: The project shall use the just task runner to run common project tasks.
+  description: The tasks are defined in a justfile in the repository root.
+  label:
+  - just
+  - tooling

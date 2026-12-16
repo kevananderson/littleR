@@ -89,18 +89,22 @@ impl<'de> Deserialize<'de> for RIndex {
 }
 
 /// One requirement. Its r index is the key it is stored under.
+///
+/// `type` and `requirement` are required and must not be empty, both when
+/// reading and when writing. The other fields are optional and are left out of
+/// the file when empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Requirement {
     /// The requirement's type; also the name of the file it is stored in.
-    /// Must be one of the types listed in the config.
-    #[serde(rename = "type")]
+    /// Should be one of the types listed in the config, but is loaded anyway.
+    #[serde(rename = "type", with = "non_empty")]
     pub kind: String,
     /// Short summary.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
     /// What the system must do.
-    #[serde(default)]
+    #[serde(with = "non_empty")]
     pub requirement: String,
     /// Extra information.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -116,22 +120,48 @@ pub struct Requirement {
     pub label: BTreeSet<String>,
 }
 
+/// Serde support for required text: empty or blank text is an error.
+mod non_empty {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    const MESSAGE: &str = "`type` and `requirement` must not be empty";
+
+    pub fn serialize<S: Serializer>(text: &str, serializer: S) -> Result<S::Ok, S::Error> {
+        if text.trim().is_empty() {
+            return Err(serde::ser::Error::custom(MESSAGE));
+        }
+        serializer.serialize_str(text)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        if text.trim().is_empty() {
+            return Err(serde::de::Error::custom(MESSAGE));
+        }
+        Ok(text)
+    }
+}
+
 /// Path of the file that holds requirements of type `kind`.
 pub fn file_path(dir: &Path, kind: &str) -> PathBuf {
     dir.join(format!("{kind}.{FILE_EXTENSION}"))
 }
 
-/// Load the requirements of every type in `types` from `dir`.
+/// Load the requirements from every `.yml` file in `dir`.
 ///
-/// Problems are logged and the affected file or entry is skipped:
-/// - a type's file is missing: warning;
+/// Every entry that parses is loaded, whatever its type. Problems are logged:
+/// - the file of a type in `types` is missing: warning;
+/// - an entry's type is not in `types` or does not match its file: warning,
+///   entry still loaded;
 /// - a file cannot be read or is not valid YAML: error, file skipped;
-/// - an entry has an invalid r index, bad fields, a type not in `types`,
-///   a type that does not match its file, or an r index already loaded
-///   from another file: error, entry skipped.
+/// - an entry has an invalid r index, bad fields, or an r index already
+///   loaded from another file: error, entry skipped.
 pub fn load_all(dir: &Path, types: &[String]) -> Requirements {
+    let mut kinds = types.to_vec();
+    kinds.extend(unlisted_kinds(dir, types));
+
     let mut all = Requirements::new();
-    for kind in types {
+    for kind in &kinds {
         for (r, req) in read_file(&file_path(dir, kind), kind, types) {
             if all.contains_key(&r) {
                 log::error!("{r} in {kind}.{FILE_EXTENSION} is already defined in another file; skipping");
@@ -143,8 +173,30 @@ pub fn load_all(dir: &Path, types: &[String]) -> Requirements {
     all
 }
 
+/// Names (without the ending) of the `.yml` files in `dir` that do not belong
+/// to a type in `types`, sorted so files always load in the same order.
+fn unlisted_kinds(dir: &Path, types: &[String]) -> Vec<String> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Vec::new(),
+        Err(e) => {
+            log::error!("cannot list requirement folder {}: {e}", dir.display());
+            return Vec::new();
+        }
+    };
+    let mut kinds: Vec<String> = entries
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == FILE_EXTENSION))
+        .filter_map(|path| Some(path.file_stem()?.to_str()?.to_string()))
+        .filter(|kind| !types.contains(kind))
+        .collect();
+    kinds.sort();
+    kinds
+}
+
 /// Read one requirement file. `kind` is the type the file holds; `types`
-/// are all allowed types. Problems are logged as described in [`load_all`].
+/// are the types in the config. Problems are logged as described in
+/// [`load_all`].
 pub fn read_file(path: &Path, kind: &str, types: &[String]) -> Requirements {
     let shown = path.display();
     let text = match std::fs::read_to_string(path) {
@@ -190,12 +242,10 @@ pub fn read_file(path: &Path, kind: &str, types: &[String]) -> Requirements {
             }
         };
         if !types.contains(&req.kind) {
-            log::error!("{shown}: {r}: type {:?} is not in the config; skipping entry", req.kind);
-            continue;
+            log::warn!("{shown}: {r}: type {:?} is not in the config", req.kind);
         }
         if req.kind != kind {
-            log::error!("{shown}: {r}: type {:?} does not match the file; skipping entry", req.kind);
-            continue;
+            log::warn!("{shown}: {r}: type {:?} does not match the file", req.kind);
         }
         requirements.insert(r, req);
     }
@@ -278,27 +328,42 @@ mod tests {
         let req = Requirement {
             kind: "service".into(),
             title: "Title".into(),
-            requirement: String::new(),
+            requirement: "Text".into(),
             description: String::new(),
             assumptions: String::new(),
             component: String::new(),
             label: BTreeSet::from(["b".to_string(), "a".to_string()]),
         };
         let yaml = to_yml(&Requirements::from([(r(10), req.clone()), (r(2), req)])).unwrap();
-        let entry = "  type: service\n  title: Title\n  requirement: ''\n  label:\n  - a\n  - b\n";
+        let entry = "  type: service\n  title: Title\n  requirement: Text\n  label:\n  - a\n  - b\n";
         assert_eq!(yaml, format!("r00000002:\n{entry}\nr00000010:\n{entry}"));
     }
 
     #[test]
     fn requirement_defaults_missing_fields() {
-        let req: Requirement = serde_yaml_ng::from_str("type: service").unwrap();
+        let req: Requirement = serde_yaml_ng::from_str("type: service\nrequirement: x").unwrap();
         assert!(req.title.is_empty() && req.label.is_empty());
+        // Empty optional fields, including the title, are not written.
+        assert_eq!(serde_yaml_ng::to_string(&req).unwrap(), "type: service\nrequirement: x\n");
     }
 
     #[test]
-    fn requirement_rejects_unknown_fields_and_missing_type() {
-        assert!(serde_yaml_ng::from_str::<Requirement>("type: service\nextra: 1").is_err());
-        assert!(serde_yaml_ng::from_str::<Requirement>("title: x").is_err());
+    fn requirement_rejects_unknown_fields() {
+        let yaml = "type: service\nrequirement: x\nextra: 1";
+        assert!(serde_yaml_ng::from_str::<Requirement>(yaml).is_err());
+    }
+
+    #[test]
+    fn requirement_needs_type_and_requirement() {
+        assert!(serde_yaml_ng::from_str::<Requirement>("requirement: x").is_err());
+        assert!(serde_yaml_ng::from_str::<Requirement>("type: service").is_err());
+        // Present but empty or blank is not enough.
+        for empty in ["''", "'  '"] {
+            let yaml = format!("type: service\nrequirement: {empty}");
+            assert!(serde_yaml_ng::from_str::<Requirement>(&yaml).is_err());
+            let yaml = format!("type: {empty}\nrequirement: x");
+            assert!(serde_yaml_ng::from_str::<Requirement>(&yaml).is_err());
+        }
     }
 
     #[test]
@@ -311,7 +376,7 @@ mod tests {
             "related_idx:\n- r00000001",
             "enabled: true",
         ] {
-            let yaml = format!("type: service\n{extra}");
+            let yaml = format!("type: service\nrequirement: x\n{extra}");
             assert!(serde_yaml_ng::from_str::<Requirement>(&yaml).is_err(), "{extra:?} should be rejected");
         }
     }

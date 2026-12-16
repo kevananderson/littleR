@@ -1,8 +1,108 @@
-r00000008:
+r00000012:
   type: software
-  title: Requirements stored in files by type.
-  requirement: The software shall store requirement files grouped by the type of the 
-    requirement and named {type.yml}.
-  description: The user will want to store requirements to file by type. However, the
-    user will want to store all of the requirements in a directory.
-  assumptions: The user will want to configure the types available.
+  title: Data files crate.
+  requirement: All reading and writing of the project data files shall be done by the data-files crate.
+  description: The data files include the configuration and the requirements; projects will follow.
+  label:
+  - data storage
+  - rust
+
+r00000014:
+  type: software
+  title: Single owner of the data.
+  requirement: All data read from the data files shall be owned by a single actor task, which is the only reader and writer of that data.
+  description: Requests are sent to the actor over tokio channels. This avoids locks and conflicting writes.
+  label:
+  - actor
+  - concurrency
+  - orm
+
+r00000015:
+  type: software
+  title: Data access through the ORM handle.
+  requirement: Callers shall access the data through async methods on a cloneable Orm handle; each method sends a request to the actor and waits for its reply.
+  description: All clones of the handle talk to the same actor. The actor stops when the last handle is dropped.
+  label:
+  - actor
+  - orm
+
+r00000016:
+  type: software
+  title: Find the requirements folder.
+  requirement: The software shall find the requirements folder by looking in the working directory and then in each of its parent directories.
+  description: This lets the tool run from anywhere inside the project, such as the repository root or the rust folder.
+  label:
+  - configuration
+  - data storage
+
+r00000020:
+  type: software
+  title: Configuration defaults.
+  requirement: Every configuration value shall have a default, used when the value, its section or the whole configuration file is missing or cannot be read.
+  description: The tool can always start, even without a configuration file.
+  label:
+  - configuration
+
+r00000021:
+  type: software
+  title: Configuration problems logged.
+  requirement: A missing configuration file shall be logged as a warning, and a configuration file that cannot be opened or decoded shall be logged as an error.
+  description: In every case the default configuration is used.
+  label:
+  - configuration
+  - logging
+
+r00000023:
+  type: software
+  title: Logging through the log crate.
+  requirement: All libraries in the project shall write log messages through the log crate, and the application using the library shall choose where the messages go.
+  description: Nothing is written until the application sets up a logger.
+  label:
+  - logging
+
+r00000027:
+  type: software
+  title: Unique r indexes.
+  requirement: Each r index shall be unique across all requirement files.
+  description: When an r index is found in more than one file, the later entry is logged as an error and skipped.
+  label:
+  - index
+
+r00000028:
+  type: software
+  title: New r index allocation.
+  requirement: A new r index shall be one larger than the largest r index ever used; indexes of deleted requirements shall not be reused.
+  label:
+  - index
+
+r00000032:
+  type: software
+  title: Invalid requirement entries skipped.
+  requirement: When reading a requirement file, an invalid entry shall be logged as an error and skipped, and the rest of the file shall still load.
+  description: An entry is invalid if it does not parse, meaning its r index or its fields are invalid. Every entry that parses is loaded; a type that is not in the configuration or does not match the file is only logged as a warning. A file that cannot be read or decoded is logged as an error and skipped; a missing file is logged as a warning.
+  label:
+  - data storage
+  - logging
+
+r00000034:
+  type: software
+  title: Requirements held in a hash map.
+  requirement: Requirements held in memory shall be stored in a hash map keyed by r index.
+  label:
+  - data storage
+  - index
+
+r00000035:
+  type: software
+  title: Requirements loaded by the ORM.
+  requirement: The ORM shall load all requirement files at startup and provide all requirements, or one requirement by its r index.
+  label:
+  - orm
+
+r00000036:
+  type: software
+  title: Typed errors.
+  requirement: The all library shall report errors with a typed error enum.
+  label:
+  - errors
+  - rust

@@ -2,4 +2,4 @@
 code-path = "rust"
 
 [requirements]
-types = ["service", "software", "interface"]
+types = ["service", "software", "interface", "environment"]
