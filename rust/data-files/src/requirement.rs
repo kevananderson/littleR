@@ -12,20 +12,17 @@
 //! ```
 //!
 //! Requirements do not link to one another: there are no parent, child or
-//! related indexes.
+//! related indexes. Projects arrange them; see [`crate::project`].
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_yaml_ng::{Mapping, Value};
 
-use crate::error::{Error, Result};
-
-/// File extension of requirement files.
-pub const FILE_EXTENSION: &str = "yml";
+use crate::error::Result;
+use crate::yml::{self, non_empty};
 
 /// Requirements keyed by r index. Not ordered; files are written sorted.
 pub type Requirements = HashMap<RIndex, Requirement>;
@@ -120,31 +117,9 @@ pub struct Requirement {
     pub label: BTreeSet<String>,
 }
 
-/// Serde support for required text: empty or blank text is an error.
-mod non_empty {
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    const MESSAGE: &str = "`type` and `requirement` must not be empty";
-
-    pub fn serialize<S: Serializer>(text: &str, serializer: S) -> Result<S::Ok, S::Error> {
-        if text.trim().is_empty() {
-            return Err(serde::ser::Error::custom(MESSAGE));
-        }
-        serializer.serialize_str(text)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        if text.trim().is_empty() {
-            return Err(serde::de::Error::custom(MESSAGE));
-        }
-        Ok(text)
-    }
-}
-
 /// Path of the file that holds requirements of type `kind`.
 pub fn file_path(dir: &Path, kind: &str) -> PathBuf {
-    dir.join(format!("{kind}.{FILE_EXTENSION}"))
+    yml::file_path(dir, kind)
 }
 
 /// Load the requirements from every `.yml` file in `dir`.
@@ -158,13 +133,13 @@ pub fn file_path(dir: &Path, kind: &str) -> PathBuf {
 ///   loaded from another file: error, entry skipped.
 pub fn load_all(dir: &Path, types: &[String]) -> Requirements {
     let mut kinds = types.to_vec();
-    kinds.extend(unlisted_kinds(dir, types));
+    kinds.extend(yml::file_names(dir).into_iter().filter(|name| !types.contains(name)));
 
     let mut all = Requirements::new();
     for kind in &kinds {
         for (r, req) in read_file(&file_path(dir, kind), kind, types) {
             if all.contains_key(&r) {
-                log::error!("{r} in {kind}.{FILE_EXTENSION} is already defined in another file; skipping");
+                log::error!("{r} in {kind}.yml is already defined in another file; skipping");
                 continue;
             }
             all.insert(r, req);
@@ -173,53 +148,14 @@ pub fn load_all(dir: &Path, types: &[String]) -> Requirements {
     all
 }
 
-/// Names (without the ending) of the `.yml` files in `dir` that do not belong
-/// to a type in `types`, sorted so files always load in the same order.
-fn unlisted_kinds(dir: &Path, types: &[String]) -> Vec<String> {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Vec::new(),
-        Err(e) => {
-            log::error!("cannot list requirement folder {}: {e}", dir.display());
-            return Vec::new();
-        }
-    };
-    let mut kinds: Vec<String> = entries
-        .filter_map(|entry| Some(entry.ok()?.path()))
-        .filter(|path| path.extension().is_some_and(|ext| ext == FILE_EXTENSION))
-        .filter_map(|path| Some(path.file_stem()?.to_str()?.to_string()))
-        .filter(|kind| !types.contains(kind))
-        .collect();
-    kinds.sort();
-    kinds
-}
-
 /// Read one requirement file. `kind` is the type the file holds; `types`
 /// are the types in the config. Problems are logged as described in
 /// [`load_all`].
 pub fn read_file(path: &Path, kind: &str, types: &[String]) -> Requirements {
     let shown = path.display();
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            log::warn!("requirement file {shown} not found");
-            return Requirements::new();
-        }
-        Err(e) => {
-            log::error!("cannot read requirement file {shown}: {e}");
-            return Requirements::new();
-        }
-    };
-
     // Parse loosely first, so one bad entry does not lose the whole file.
-    let entries: Mapping = match serde_yaml_ng::from_str::<Option<Mapping>>(&text) {
-        Ok(Some(entries)) => entries,
-        Ok(None) => return Requirements::new(), // empty file
-        Err(e) => {
-            log::error!("cannot decode requirement file {shown}: {e}");
-            return Requirements::new();
-        }
-    };
+    // An empty file decodes to `None`.
+    let entries = yml::read::<Option<Mapping>>(path).flatten().unwrap_or_default();
 
     let mut requirements = Requirements::new();
     for (key, value) in entries {
@@ -255,22 +191,11 @@ pub fn read_file(path: &Path, kind: &str, types: &[String]) -> Requirements {
 /// Write requirements to a file, sorted by r index, with a blank line
 /// between entries. Creates the folder if needed.
 pub fn write_file(path: &Path, requirements: &Requirements) -> Result<()> {
-    let io_error = |source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    };
-    let text = to_yml(requirements).map_err(|source| Error::Yaml {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(io_error)?;
-    }
-    std::fs::write(path, text).map_err(io_error)
+    yml::write(path, to_yml(requirements))
 }
 
 /// Format requirements as YAML, with a blank line between entries.
-fn to_yml(requirements: &Requirements) -> std::result::Result<String, serde_yaml_ng::Error> {
+fn to_yml(requirements: &Requirements) -> serde_yaml_ng::Result<String> {
     if requirements.is_empty() {
         return Ok(String::new());
     }

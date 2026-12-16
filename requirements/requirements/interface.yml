@@ -85,3 +85,46 @@ r00000033:
   description: Labels are written sorted, without duplicates.
   label:
   - data storage
+
+r00000044:
+  type: interface
+  title: Project file location and name.
+  requirement: Each project shall be stored in its own YAML file in requirements/projects, named after its p index with the .yml file ending, such as p000001.yml.
+  label:
+  - data storage
+  - project
+
+r00000045:
+  type: interface
+  title: P index format.
+  requirement: Each project shall be identified by a p index, the letter p followed by exactly 6 digits, such as p000001, and shall always be written in that form.
+  label:
+  - index
+  - project
+
+r00000046:
+  type: interface
+  title: Project file sections.
+  requirement: A project file shall have two sections, config and organization.
+  description: A project without an organization section has no requirements. Any other section makes the file invalid.
+  label:
+  - data storage
+  - project
+
+r00000047:
+  type: interface
+  title: Project config section.
+  requirement: The config section of a project file shall hold the parameters specific to the project. The name is required.
+  description: The name is the only parameter so far and must not be empty. Any other parameter is ignored and logged as a warning.
+  label:
+  - configuration
+  - project
+
+r00000048:
+  type: interface
+  title: Project organization section.
+  requirement: The organization section of a project file shall be a nested list of r indexes, in which the requirements listed below another requirement are its children.
+  description: Requirements at the same level are siblings. Requirements listed directly under organization are top level requirements. The order of the list is kept.
+  label:
+  - data storage
+  - project

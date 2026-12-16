@@ -57,3 +57,19 @@ r00000007:
   title: New Project Template
   requirement: A starting template shall be easily available for new projects.
   description: This will allow the user to start from a good place.
+
+r00000041:
+  type: service
+  title: Projects.
+  requirement: The user shall be able to organize requirements into projects.
+  description: A project selects requirements and arranges them in a tree. The arrangement defines how the requirements relate to each other.
+  label:
+  - project
+
+r00000042:
+  type: service
+  title: Requirements shared between projects.
+  requirement: A requirement shall be able to be part of more than one project.
+  description: Each project can arrange the same requirements differently.
+  label:
+  - project

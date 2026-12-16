@@ -2,7 +2,7 @@ r00000012:
   type: software
   title: Data files crate.
   requirement: All reading and writing of the project data files shall be done by the data-files crate.
-  description: The data files include the configuration and the requirements; projects will follow.
+  description: The data files are the configuration, the requirements and the projects.
   label:
   - data storage
   - rust
@@ -106,3 +106,37 @@ r00000036:
   label:
   - errors
   - rust
+
+r00000049:
+  type: software
+  title: Missing requirements dropped from projects.
+  requirement: A requirement listed in a project that does not exist shall be logged as an error and dropped from the project.
+  description: The requirements below a dropped item take its place, moving up one level. An item that is not a valid r index is handled the same way.
+  label:
+  - logging
+  - project
+
+r00000050:
+  type: software
+  title: Requirement listed once per project.
+  requirement: A requirement shall appear at most once in a project; any later repeat shall be logged as an error and dropped.
+  description: This gives each requirement a single parent in a project and prevents loops. The requirements below a dropped repeat move up one level.
+  label:
+  - logging
+  - project
+
+r00000051:
+  type: software
+  title: Invalid project files skipped.
+  requirement: A project file that cannot be read or decoded, or whose name is not a valid p index, shall be logged as an error and skipped, and the other projects shall still load.
+  label:
+  - logging
+  - project
+
+r00000052:
+  type: software
+  title: Projects loaded by the ORM.
+  requirement: The ORM shall load all project files at startup and provide all projects, or one project by its p index.
+  label:
+  - orm
+  - project

@@ -49,3 +49,11 @@ r00000040:
   label:
   - just
   - tooling
+
+r00000043:
+  type: environment
+  title: The littleR project.
+  requirement: The requirements of littleR itself shall be organized in a littleR project, stored as p000001.
+  description: littleR is using itself to organize its requirements.
+  label:
+  - project

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use data_files::requirement::load_all;
-use data_files::{Config, Error, Orm, RIndex, Requirements};
+use data_files::{project, Config, Error, Orm, PIndex, RIndex, Requirements};
 
 /// The crate lives in `rust/data-files`; the `requirements` folder is two
 /// levels up, so searching from here finds it.
@@ -76,4 +76,18 @@ async fn actor_loads_every_entry_in_the_project_files() {
         })
         .sum::<usize>();
     assert_eq!(orm.requirements().await.unwrap().len(), in_files);
+}
+
+#[tokio::test]
+async fn actor_returns_projects_from_files() {
+    let orm = Orm::open_from(crate_dir()).unwrap();
+    let dir = crate_dir().join("../../requirements/projects");
+    let expected = project::load_all(&dir, &project_requirements());
+    assert!(!expected.is_empty());
+    assert_eq!(orm.projects().await.unwrap(), expected);
+
+    let (p, project) = expected.into_iter().next().unwrap();
+    assert_eq!(orm.project(p).await.unwrap(), Some(project));
+    let missing = PIndex::new(PIndex::MAX).unwrap();
+    assert_eq!(orm.project(missing).await.unwrap(), None);
 }

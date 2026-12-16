@@ -11,6 +11,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::config::Config;
 use crate::error::{Error, Result};
+use crate::project::{self, PIndex, Project, Projects};
 use crate::requirement::{self, RIndex, Requirement, Requirements};
 
 /// Name of the folder that holds all data files.
@@ -19,6 +20,8 @@ const REQUIREMENTS_DIR: &str = "requirements";
 const CONFIG_FILE: &[&str] = &["config", "config.toml"];
 /// Folder inside the requirements folder that holds the `<type>.yml` files.
 const REQUIREMENT_FILES_DIR: &str = "requirements";
+/// Folder inside the requirements folder that holds the project files.
+const PROJECT_FILES_DIR: &str = "projects";
 /// How many requests may wait in the actor's queue.
 const CHANNEL_CAPACITY: usize = 32;
 
@@ -48,11 +51,13 @@ impl Orm {
         let config = Config::load(&config_path(&root));
         let requirements =
             requirement::load_all(&root.join(REQUIREMENT_FILES_DIR), &config.requirements.types);
+        let projects = project::load_all(&root.join(PROJECT_FILES_DIR), &requirements);
 
         let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
         let actor = OrmActor {
             config,
             requirements,
+            projects,
             receiver,
         };
         tokio::spawn(actor.run());
@@ -73,6 +78,16 @@ impl Orm {
     /// Get a copy of one requirement, or `None` if there is none with index `r`.
     pub async fn requirement(&self, r: RIndex) -> Result<Option<Requirement>> {
         self.ask(|reply| Request::GetRequirement { r, reply }).await
+    }
+
+    /// Get a copy of all projects, keyed by p index.
+    pub async fn projects(&self) -> Result<Projects> {
+        self.ask(|reply| Request::GetProjects { reply }).await
+    }
+
+    /// Get a copy of one project, or `None` if there is none with index `p`.
+    pub async fn project(&self, p: PIndex) -> Result<Option<Project>> {
+        self.ask(|reply| Request::GetProject { p, reply }).await
     }
 
     /// Send a request to the actor and wait for its reply.
@@ -101,12 +116,20 @@ enum Request {
         r: RIndex,
         reply: oneshot::Sender<Option<Requirement>>,
     },
+    GetProjects {
+        reply: oneshot::Sender<Projects>,
+    },
+    GetProject {
+        p: PIndex,
+        reply: oneshot::Sender<Option<Project>>,
+    },
 }
 
 /// Owns the data. Runs as a tokio task until every [`Orm`] handle is dropped.
 struct OrmActor {
     config: Config,
     requirements: Requirements,
+    projects: Projects,
     receiver: mpsc::Receiver<Request>,
 }
 
@@ -128,6 +151,12 @@ impl OrmActor {
             }
             Request::GetRequirement { r, reply } => {
                 let _ = reply.send(self.requirements.get(&r).cloned());
+            }
+            Request::GetProjects { reply } => {
+                let _ = reply.send(self.projects.clone());
+            }
+            Request::GetProject { p, reply } => {
+                let _ = reply.send(self.projects.get(&p).cloned());
             }
         }
     }
