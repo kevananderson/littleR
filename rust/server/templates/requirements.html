@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Requirements - littleR{% endblock %}
+{% block requirements_active %} active{% endblock %}
+{% block content %}
+<h1>Requirements</h1>
+<table class="table table-striped table-hover">
+  <thead>
+    <tr>
+      <th scope="col">Index</th>
+      <th scope="col">Type</th>
+      <th scope="col">Title</th>
+      <th scope="col">Component</th>
+      <th scope="col">Labels</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for (r, requirement) in requirements %}
+    <tr>
+      <td>{{ r }}</td>
+      <td>{{ requirement.kind }}</td>
+      <td>{{ requirement.title }}</td>
+      <td>{{ requirement.component }}</td>
+      <td>{% for label in requirement.label %}<span class="badge text-bg-secondary me-1">{{ label }}</span>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

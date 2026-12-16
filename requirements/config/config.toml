@@ -3,3 +3,6 @@ code-path = "rust"
 
 [requirements]
 types = ["service", "software", "interface", "environment"]
+
+[server]
+port = 3000

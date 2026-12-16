@@ -14,3 +14,8 @@ run-tests: rust-tests
 [working-directory: 'rust']
 rust-tests:
     cargo test
+
+# Start the user interface server and open it in the browser
+[working-directory: 'rust']
+server-only:
+    cargo run -p server --bin server-only

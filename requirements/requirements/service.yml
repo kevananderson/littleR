@@ -73,3 +73,12 @@ r00000042:
   description: Each project can arrange the same requirements differently.
   label:
   - project
+
+r00000066:
+  type: service
+  title: Server-only program.
+  requirement: A program named server-only shall create an ORM, pass it to a new server and run the server.
+  description: It writes the log to the console and opens the index page in the default browser. This tests only the server.
+  label:
+  - server
+  - testing

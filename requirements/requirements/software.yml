@@ -140,3 +140,55 @@ r00000052:
   label:
   - orm
   - project
+
+r00000059:
+  type: software
+  title: Server crate.
+  requirement: The user interface shall be served by an axum server in the server crate.
+  description: It is used from a web browser for now. It will later be shown in its own window with tao and wry.
+  label:
+  - gui
+  - server
+
+r00000060:
+  type: software
+  title: Server data from the ORM.
+  requirement: The server shall be given an ORM handle when it is created and shall get all of its data through that handle.
+  description: The ORM reads the files once, so changes to the files are shown after a restart.
+  label:
+  - orm
+  - server
+
+r00000062:
+  type: software
+  title: Port in use.
+  requirement: If the configured port is not available, the server shall fail to start with an error naming the address.
+  label:
+  - errors
+  - server
+
+r00000063:
+  type: software
+  title: Page templates.
+  requirement: Pages shall be made from askama templates that share one base template.
+  description: The base template holds the menu. Templates are checked when the program is built, and text from the data files is escaped.
+  label:
+  - gui
+
+r00000064:
+  type: software
+  title: Works offline.
+  requirement: The user interface shall be styled with Bootstrap and shall not need an internet connection.
+  description: The Bootstrap stylesheet is built into the program.
+  label:
+  - gui
+
+r00000065:
+  type: software
+  title: Error pages.
+  requirement: An unknown address, or a failure while making a page, shall show an error page that keeps the menu.
+  description: The details of a failure are logged.
+  label:
+  - errors
+  - gui
+  - logging

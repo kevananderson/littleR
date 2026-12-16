@@ -1,0 +1,18 @@
+[package]
+name = "server"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+askama.workspace = true
+axum.workspace = true
+data-files.workspace = true
+env_logger.workspace = true
+log.workspace = true
+open.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util"] }
+tower = { workspace = true, features = ["util"] }

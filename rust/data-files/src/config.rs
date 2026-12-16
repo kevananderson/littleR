@@ -6,6 +6,9 @@
 //!
 //! [requirements]
 //! types = ["service", "software", "interface"]
+//!
+//! [server]
+//! port = 3000
 //! ```
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -22,6 +25,8 @@ pub struct Config {
     pub directories: DirectoriesConfig,
     /// The `[requirements]` section.
     pub requirements: RequirementsConfig,
+    /// The `[server]` section.
+    pub server: ServerConfig,
 }
 
 /// The `[directories]` section of `config.toml`.
@@ -56,6 +61,20 @@ impl Default for RequirementsConfig {
                 .map(String::from)
                 .to_vec(),
         }
+    }
+}
+
+/// The `[server]` section of `config.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct ServerConfig {
+    /// The port the user interface is served on. 0 means any free port.
+    pub port: u16,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self { port: 3000 }
     }
 }
 
@@ -101,6 +120,14 @@ mod tests {
     fn parses_requirement_types() {
         let config: Config = toml::from_str("[requirements]\ntypes = [\"a\", \"b\"]").unwrap();
         assert_eq!(config.requirements.types, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn parses_server_port() {
+        let config: Config = toml::from_str("[server]\nport = 8080").unwrap();
+        assert_eq!(config.server.port, 8080);
+        assert_eq!(Config::default().server.port, 3000);
+        assert!(toml::from_str::<Config>("[server]\nport = 70000").is_err());
     }
 
     #[test]

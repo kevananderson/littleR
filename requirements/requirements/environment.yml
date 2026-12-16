@@ -57,3 +57,11 @@ r00000043:
   description: littleR is using itself to organize its requirements.
   label:
   - project
+
+r00000067:
+  type: environment
+  title: Start the server-only program.
+  requirement: Running just server-only shall build and start the server-only program.
+  label:
+  - just
+  - server

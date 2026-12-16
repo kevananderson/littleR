@@ -128,3 +128,67 @@ r00000048:
   label:
   - data storage
   - project
+
+r00000053:
+  type: interface
+  title: Menu on every page.
+  requirement: Every page of the user interface shall have the same menu at the top, showing the program name littleR.
+  description: The name links to the index page. Requirements is the only menu item so far.
+  label:
+  - gui
+
+r00000054:
+  type: interface
+  title: Index page.
+  requirement: The index page shall show the program name and the number of requirements and projects.
+  label:
+  - gui
+
+r00000055:
+  type: interface
+  title: Requirements page.
+  requirement: The Requirements menu item shall open a page with a table listing all the requirements.
+  description: The table is read only. Sorting, filtering and a page for each requirement can be added later.
+  label:
+  - gui
+
+r00000056:
+  type: interface
+  title: Requirements table columns.
+  requirement: The requirements table shall show the index, type, title, component and labels of each requirement, sorted by r index.
+  label:
+  - gui
+
+r00000057:
+  type: interface
+  title: Index page address.
+  requirement: The index page shall be served at /.
+  label:
+  - gui
+  - server
+
+r00000058:
+  type: interface
+  title: Server port setting.
+  requirement: The configuration file shall set the port of the user interface server in the port value of the [server] section.
+  description: The default is 3000. A value of 0 uses any free port.
+  label:
+  - configuration
+  - server
+
+r00000061:
+  type: interface
+  title: Local connections only.
+  requirement: The server shall only accept connections from the computer it runs on.
+  description: It listens on 127.0.0.1, which other computers cannot reach.
+  label:
+  - security
+  - server
+
+r00000068:
+  type: interface
+  title: Requirements page address.
+  requirement: The requirements page shall be served at /requirements.
+  label:
+  - gui
+  - server
