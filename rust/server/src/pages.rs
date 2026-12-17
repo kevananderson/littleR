@@ -5,7 +5,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
-use data_files::{Orm, RIndex, Requirement};
+use data_files::{Orm, PIndex, Project, RIndex, Requirement};
 
 /// Bootstrap, built into the program so that pages work offline.
 const BOOTSTRAP_CSS: &str = include_str!("../static/bootstrap.min.css");
@@ -15,6 +15,7 @@ pub fn router(orm: Orm) -> Router {
     Router::new()
         .route("/", get(index))
         .route("/requirements", get(requirements))
+        .route("/projects", get(projects))
         .route("/static/bootstrap.min.css", get(bootstrap_css))
         .fallback(not_found)
         .with_state(orm)
@@ -45,6 +46,19 @@ async fn requirements(State(orm): State<Orm>) -> Result<Response, PageError> {
     let mut requirements: Vec<_> = orm.requirements().await?.into_iter().collect();
     requirements.sort_by_key(|(r, _)| *r);
     render(&RequirementsPage { requirements })
+}
+
+#[derive(Template)]
+#[template(path = "projects.html")]
+struct ProjectsPage {
+    /// Sorted by p index.
+    projects: Vec<(PIndex, Project)>,
+}
+
+async fn projects(State(orm): State<Orm>) -> Result<Response, PageError> {
+    let mut projects: Vec<_> = orm.projects().await?.into_iter().collect();
+    projects.sort_by_key(|(p, _)| *p);
+    render(&ProjectsPage { projects })
 }
 
 async fn bootstrap_css() -> impl IntoResponse {

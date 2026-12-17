@@ -133,7 +133,7 @@ r00000053:
   type: interface
   title: Menu on every page.
   requirement: Every page of the user interface shall have the same menu at the top, showing the program name littleR.
-  description: The name links to the index page. Requirements is the only menu item so far.
+  description: The name links to the index page. The menu items are Requirements and Projects, in that order.
   label:
   - gui
 
@@ -228,3 +228,37 @@ r00000074:
   label:
   - cli
   - verification
+
+r00000086:
+  type: interface
+  title: Projects page.
+  requirement: The Projects menu item shall open a page with a table listing all the projects.
+  description: The table is read only. A page for each project can be added later.
+  label:
+  - gui
+  - project
+
+r00000087:
+  type: interface
+  title: Projects table columns.
+  requirement: The projects table shall show the index and name of each project, sorted by p index.
+  description: The index tells apart projects that have the same name.
+  label:
+  - gui
+  - project
+
+r00000088:
+  type: interface
+  title: No projects message.
+  requirement: When there are no projects, the projects page shall show a message saying so instead of the table.
+  label:
+  - gui
+  - project
+
+r00000089:
+  type: interface
+  title: Projects page address.
+  requirement: The projects page shall be served at /projects.
+  label:
+  - gui
+  - server

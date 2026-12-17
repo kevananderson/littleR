@@ -9,10 +9,22 @@ use server::{router, Error, Server};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower::ServiceExt;
 
-/// An ORM on a fresh project folder holding three requirements, one project
-/// and the given config. The folder is removed again, since the ORM reads its
-/// files only once.
+/// Three projects, whose names are not in the same order as their p indexes.
+const PROJECTS: [(&str, &str); 3] = [
+    ("projects/p000010.yml", "config:\n  name: Beta\n"),
+    ("projects/p000002.yml", "config:\n  name: <i>Alpha</i>\n"),
+    ("projects/p000001.yml", "config:\n  name: Gamma\n"),
+];
+
+/// An ORM on a fresh project folder holding three requirements, the
+/// [`PROJECTS`] and the given config.
 fn orm(test: &str, config: &str) -> Orm {
+    orm_with(test, config, &PROJECTS)
+}
+
+/// Like [`orm`], with the given project files. The folder is removed again,
+/// since the ORM reads its files only once.
+fn orm_with(test: &str, config: &str, projects: &[(&str, &str)]) -> Orm {
     let root: PathBuf =
         std::env::temp_dir().join(format!("server-{}-{test}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -38,8 +50,10 @@ r00000002:
             "requirements/software.yml",
             "r00000001:\n  type: software\n  title: First\n  requirement: The first.\n",
         ),
-        ("projects/p000001.yml", "config:\n  name: Test\n"),
-    ] {
+    ]
+    .iter()
+    .chain(projects)
+    {
         let path = root.join("requirements").join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -51,8 +65,13 @@ r00000002:
 
 /// Request a page without using the network.
 async fn get(test: &str, path: &str) -> (StatusCode, String, String) {
+    get_from(orm(test, ""), path).await
+}
+
+/// Like [`get`], with the given ORM.
+async fn get_from(orm: Orm, path: &str) -> (StatusCode, String, String) {
     let request = Request::get(path).body(Body::empty()).unwrap();
-    let response = router(orm(test, "")).oneshot(request).await.unwrap();
+    let response = router(orm).oneshot(request).await.unwrap();
     let status = response.status();
     let content_type = response.headers()[header::CONTENT_TYPE].to_str().unwrap().to_string();
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
@@ -65,7 +84,7 @@ async fn index_shows_the_name_and_counts() {
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("<h1>littleR</h1>"));
     assert!(page.contains("Requirements: 3"));
-    assert!(page.contains("Projects: 1"));
+    assert!(page.contains("Projects: 3"));
 }
 
 #[tokio::test]
@@ -81,10 +100,34 @@ async fn requirements_are_listed_in_index_order() {
 }
 
 #[tokio::test]
+async fn projects_are_listed_in_index_order() {
+    let (status, _, page) = get("projects", "/projects").await;
+    assert_eq!(status, StatusCode::OK);
+    let place = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text} not found"));
+    assert!(place("<td>p000001</td>") < place("<td>Gamma</td>"));
+    assert!(place("<td>Gamma</td>") < place("<td>p000002</td>"));
+    assert!(place("<td>p000002</td>") < place("<td>p000010</td>"));
+    assert!(place("<td>p000010</td>") < place("<td>Beta</td>"));
+    assert!(!page.contains("There are no projects."));
+}
+
+#[tokio::test]
+async fn projects_page_says_when_there_are_none() {
+    let (status, _, page) = get_from(orm_with("no-projects", "", &[]), "/projects").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("There are no projects."));
+    assert!(!page.contains("<table"));
+}
+
+#[tokio::test]
 async fn text_from_the_files_is_not_treated_as_html() {
     let (_, _, page) = get("escape", "/requirements").await;
     assert!(page.contains("Second"));
     assert!(!page.contains("<b>Second</b>"));
+
+    let (_, _, page) = get("escape-project", "/projects").await;
+    assert!(page.contains("Alpha"));
+    assert!(!page.contains("<i>Alpha</i>"));
 }
 
 #[tokio::test]
@@ -92,12 +135,14 @@ async fn every_page_has_the_menu() {
     for (path, expected) in [
         ("/", StatusCode::OK),
         ("/requirements", StatusCode::OK),
+        ("/projects", StatusCode::OK),
         ("/no/such/page", StatusCode::NOT_FOUND),
     ] {
         let (status, _, page) = get("menu", path).await;
         assert_eq!(status, expected, "{path}");
         assert!(page.contains(r#"href="/">littleR</a>"#), "{path}");
         assert!(page.contains(r#"href="/requirements">Requirements</a>"#), "{path}");
+        assert!(page.contains(r#"href="/projects">Projects</a>"#), "{path}");
     }
 }
 
