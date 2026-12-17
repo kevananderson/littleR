@@ -11,6 +11,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::config::Config;
 use crate::error::{Error, Result};
+use crate::problem::{self, Problem};
 use crate::project::{self, PIndex, Project, Projects};
 use crate::requirement::{self, RIndex, Requirement, Requirements};
 
@@ -25,6 +26,14 @@ const PROJECT_FILES_DIR: &str = "projects";
 /// How many requests may wait in the actor's queue.
 const CHANNEL_CAPACITY: usize = 32;
 
+/// How to open the data files.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Options {
+    /// Print every problem found to the standard output, in the style of the
+    /// Rust compiler, followed by a summary.
+    pub lint: bool,
+}
+
 /// Handle to the data files. Clone it freely; all clones talk to the same actor.
 #[derive(Clone, Debug)]
 pub struct Orm {
@@ -37,32 +46,62 @@ impl Orm {
     ///
     /// Must be called from inside a tokio runtime.
     pub fn new() -> Result<Self> {
-        let cwd = std::env::current_dir().map_err(|source| Error::Io {
-            path: PathBuf::from("."),
-            source,
-        })?;
-        Self::open_from(&cwd)
+        Self::open_from(Path::new("."))
     }
 
     /// Like [`Orm::new`], but starts the search for the `requirements`
     /// folder at `start` instead of the current working directory.
     pub fn open_from(start: &Path) -> Result<Self> {
+        Self::open_with(start, Options::default())
+    }
+
+    /// Like [`Orm::open_from`], with options.
+    ///
+    /// Problems found in the files do not stop them from being opened. They
+    /// are written to the log; see also [`Orm::check`] and [`Options::lint`].
+    pub fn open_with(start: &Path, options: Options) -> Result<Self> {
         let root = find_requirements_dir(start)?;
-        let config = Config::load(&config_path(&root));
-        let requirements =
-            requirement::load_all(&root.join(REQUIREMENT_FILES_DIR), &config.requirements.types);
-        let projects = project::load_all(&root.join(PROJECT_FILES_DIR), &requirements);
+        let mut problems = Vec::new();
+        let config = Config::load(&config_path(&root), &mut problems);
+        let requirements = requirement::load_all(
+            &root.join(REQUIREMENT_FILES_DIR),
+            &config.requirements.types,
+            &mut problems,
+        );
+        let projects =
+            project::load_all(&root.join(PROJECT_FILES_DIR), &requirements, &mut problems);
+
+        // Report them file by file, in the order they are in each file.
+        problems.sort_by_key(|p| {
+            (p.path.clone(), p.location.as_ref().map(|at| (at.line, at.column)))
+        });
+        problems.iter().for_each(Problem::log);
+        if options.lint {
+            problem::print_report(&problems);
+        }
 
         let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
         let actor = OrmActor {
             config,
             requirements,
             projects,
+            problems,
             receiver,
         };
         tokio::spawn(actor.run());
 
         Ok(Self { sender })
+    }
+
+    /// Whether the files were opened without finding any problem, neither
+    /// errors nor warnings.
+    pub async fn check(&self) -> Result<bool> {
+        Ok(self.problems().await?.is_empty())
+    }
+
+    /// Get a copy of the problems found when the files were opened.
+    pub async fn problems(&self) -> Result<Vec<Problem>> {
+        self.ask(|reply| Request::GetProblems { reply }).await
     }
 
     /// Get a copy of the current configuration.
@@ -123,6 +162,9 @@ enum Request {
         p: PIndex,
         reply: oneshot::Sender<Option<Project>>,
     },
+    GetProblems {
+        reply: oneshot::Sender<Vec<Problem>>,
+    },
 }
 
 /// Owns the data. Runs as a tokio task until every [`Orm`] handle is dropped.
@@ -130,6 +172,8 @@ struct OrmActor {
     config: Config,
     requirements: Requirements,
     projects: Projects,
+    /// The problems found when the files were opened.
+    problems: Vec<Problem>,
     receiver: mpsc::Receiver<Request>,
 }
 
@@ -158,6 +202,9 @@ impl OrmActor {
             Request::GetProject { p, reply } => {
                 let _ = reply.send(self.projects.get(&p).cloned());
             }
+            Request::GetProblems { reply } => {
+                let _ = reply.send(self.problems.clone());
+            }
         }
     }
 }
@@ -169,13 +216,25 @@ fn config_path(requirements: &Path) -> PathBuf {
 
 /// Look in `start` and each of its parents for a `requirements` folder.
 /// The config file inside it is optional; see [`Config::load`].
+///
+/// The folder has a `requirements` folder of its own, for the `<type>.yml`
+/// files. That one is passed over when searching from inside the outer one.
 fn find_requirements_dir(start: &Path) -> Result<PathBuf> {
+    // A relative path has no parents to search, and links need the full path.
+    let start = std::path::absolute(start).map_err(|source| Error::Io {
+        path: start.to_path_buf(),
+        source,
+    })?;
     start
         .ancestors()
-        .map(|dir| dir.join(REQUIREMENTS_DIR))
-        .find(|candidate| candidate.is_dir())
+        .map(|dir| (dir, dir.join(REQUIREMENTS_DIR)))
+        .filter(|(dir, found)| {
+            !dir.ends_with(REQUIREMENTS_DIR) || found.join(REQUIREMENT_FILES_DIR).is_dir()
+        })
+        .map(|(_, found)| found)
+        .find(|found| found.is_dir())
         .ok_or_else(|| Error::RequirementsNotFound {
-            start: start.to_path_buf(),
+            start: start.clone(),
         })
 }
 
@@ -194,6 +253,14 @@ mod tests {
         let found = find_requirements_dir(crate_dir()).unwrap();
         assert!(found.ends_with(REQUIREMENTS_DIR));
         assert!(config_path(&found).is_file());
+    }
+
+    #[test]
+    fn finds_the_outer_folder_from_inside_it() {
+        let outer = find_requirements_dir(crate_dir()).unwrap();
+        for inside in ["", "config", "projects", "requirements"] {
+            assert_eq!(find_requirements_dir(&outer.join(inside)).unwrap(), outer, "{inside:?}");
+        }
     }
 
     #[test]

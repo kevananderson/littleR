@@ -1,25 +1,9 @@
 //! Integration tests for reading and writing project `.yml` files.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use data_files::project::{load_all, read_file, write_file, Node, ProjectConfig};
-use data_files::{Error, PIndex, Project, RIndex, Requirement, Requirements};
-
-/// Collects log messages so tests can check them.
-struct TestLogger(Mutex<Vec<(log::Level, String)>>);
-
-static LOGGER: TestLogger = TestLogger(Mutex::new(Vec::new()));
-
-impl log::Log for TestLogger {
-    fn enabled(&self, _: &log::Metadata) -> bool {
-        true
-    }
-    fn log(&self, record: &log::Record) {
-        self.0.lock().unwrap().push((record.level(), record.args().to_string()));
-    }
-    fn flush(&self) {}
-}
+use data_files::{Error, PIndex, Project, RIndex, Requirement, Requirements, Severity};
 
 /// A fresh, empty folder in the system temp folder for one test.
 fn temp_dir(name: &str) -> PathBuf {
@@ -69,7 +53,7 @@ fn read_tree(test: &str, organization: &str) -> Vec<Node> {
     let path = dir.join("p000001.yml");
     let text = format!("config:\n  name: Test\norganization:\n{organization}");
     std::fs::write(&path, text).unwrap();
-    let project = read_file(&path, &requirements()).unwrap();
+    let project = read_file(&path, &requirements(), &mut Vec::new()).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     project.organization
 }
@@ -80,11 +64,11 @@ fn write_then_read_round_trips() {
     let path = dir.join("p000001.yml");
     let written = project(vec![leaf(3), node(1, vec![node(5, vec![leaf(4)]), leaf(2)])]);
     write_file(&path, &written).unwrap();
-    assert_eq!(read_file(&path, &requirements()), Some(written));
+    assert_eq!(read_file(&path, &requirements(), &mut Vec::new()), Some(written));
 
     // A project without requirements is valid too.
     write_file(&path, &project(vec![])).unwrap();
-    assert_eq!(read_file(&path, &requirements()), Some(project(vec![])));
+    assert_eq!(read_file(&path, &requirements(), &mut Vec::new()), Some(project(vec![])));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -98,28 +82,24 @@ fn writing_an_empty_name_fails_and_keeps_the_file() {
     let mut unnamed = good.clone();
     unnamed.config.name.clear();
     assert!(matches!(write_file(&path, &unnamed), Err(Error::Yaml { .. })));
-    assert_eq!(read_file(&path, &requirements()), Some(good));
+    assert_eq!(read_file(&path, &requirements(), &mut Vec::new()), Some(good));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn unknown_config_parameters_are_ignored_with_a_warning() {
-    log::set_logger(&LOGGER).unwrap();
-    log::set_max_level(log::LevelFilter::Trace);
-
     let dir = temp_dir("project-unknown-config");
     let path = dir.join("p000001.yml");
     let text = "config:\n  owner: someone\n  name: Test\n  5: x\norganization:\n- r00000001\n";
     std::fs::write(&path, text).unwrap();
-    assert_eq!(read_file(&path, &requirements()), Some(project(vec![leaf(1)])));
-
-    // Other tests log at the same time, so look only at this file's messages.
-    let shown = path.display().to_string();
-    let logged = LOGGER.0.lock().unwrap().clone();
-    let logged: Vec<_> = logged.iter().filter(|(_, text)| text.contains(&shown)).collect();
-    assert_eq!(logged.len(), 2, "{logged:?}");
-    assert!(logged.iter().all(|(level, _)| *level == log::Level::Warn));
-    assert!(logged[0].1.contains("\"owner\""));
+    let mut problems = Vec::new();
+    assert_eq!(
+        read_file(&path, &requirements(), &mut problems),
+        Some(project(vec![leaf(1)]))
+    );
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(problems.iter().all(|p| p.severity == Severity::Warning));
+    assert!(problems[0].title.contains("`owner`"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -182,7 +162,7 @@ fn load_all_shares_requirements_and_skips_bad_files() {
         std::fs::write(dir.join(name), text).unwrap();
     }
 
-    let projects = load_all(&dir, &requirements());
+    let projects = load_all(&dir, &requirements(), &mut Vec::new());
     let keys: BTreeSet<PIndex> = projects.keys().copied().collect();
     assert_eq!(keys, BTreeSet::from([1, 2].map(|n| PIndex::new(n).unwrap())));
     assert!(projects.values().all(|p| p.organization == vec![leaf(1)]));
@@ -191,5 +171,5 @@ fn load_all_shares_requirements_and_skips_bad_files() {
 
 #[test]
 fn missing_folder_loads_nothing() {
-    assert!(load_all(Path::new("this/folder/does/not/exist"), &requirements()).is_empty());
+    assert!(load_all(Path::new("this/folder/does/not/exist"), &requirements(), &mut Vec::new()).is_empty());
 }

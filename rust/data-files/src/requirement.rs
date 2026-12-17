@@ -13,16 +13,16 @@
 //!
 //! Requirements do not link to one another: there are no parent, child or
 //! related indexes. Projects arrange them; see [`crate::project`].
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_yaml_ng::{Mapping, Value};
 
 use crate::error::Result;
-use crate::yml::{self, non_empty};
+use crate::problem::Problem;
+use crate::yml::{self, non_empty, Content, Document, Node, Span};
 
 /// Requirements keyed by r index. Not ordered; files are written sorted.
 pub type Requirements = HashMap<RIndex, Requirement>;
@@ -90,30 +90,29 @@ impl<'de> Deserialize<'de> for RIndex {
 /// `type` and `requirement` are required and must not be empty, both when
 /// reading and when writing. The other fields are optional and are left out of
 /// the file when empty.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Requirement {
     /// The requirement's type; also the name of the file it is stored in.
     /// Should be one of the types listed in the config, but is loaded anyway.
-    #[serde(rename = "type", with = "non_empty")]
+    #[serde(rename = "type", serialize_with = "non_empty")]
     pub kind: String,
     /// Short summary.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub title: String,
     /// What the system must do.
-    #[serde(with = "non_empty")]
+    #[serde(serialize_with = "non_empty")]
     pub requirement: String,
     /// Extra information.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
     /// Assumptions made when writing the requirement.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub assumptions: String,
     /// The part of the system the requirement applies to.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub component: String,
     /// Labels for sorting and filtering.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub label: BTreeSet<String>,
 }
 
@@ -124,68 +123,299 @@ pub fn file_path(dir: &Path, kind: &str) -> PathBuf {
 
 /// Load the requirements from every `.yml` file in `dir`.
 ///
-/// Every entry that parses is loaded, whatever its type. Problems are logged:
+/// Every entry that parses is loaded, whatever its type. Problems are added to
+/// `problems`:
 /// - the file of a type in `types` is missing: warning;
-/// - an entry's type is not in `types` or does not match its file: warning,
-///   entry still loaded;
-/// - a file cannot be read or is not valid YAML: error, file skipped;
+/// - an entry's type is not in `types` or does not match its file, or the
+///   entry is not laid out as [`write_file`] does it: warning, entry still
+///   loaded;
+/// - an entry has a field more than once: warning, the first one is used;
+/// - a file cannot be read or is not valid YML: error, file skipped;
 /// - an entry has an invalid r index, bad fields, or an r index already
-///   loaded from another file: error, entry skipped.
-pub fn load_all(dir: &Path, types: &[String]) -> Requirements {
+///   loaded: error, entry skipped.
+pub fn load_all(dir: &Path, types: &[String], problems: &mut Vec<Problem>) -> Requirements {
     let mut kinds = types.to_vec();
-    kinds.extend(yml::file_names(dir).into_iter().filter(|name| !types.contains(name)));
+    let names = yml::file_names(dir, problems);
+    kinds.extend(names.into_iter().filter(|name| !types.contains(name)));
 
-    let mut all = Requirements::new();
+    let mut loaded = Loaded::default();
     for kind in &kinds {
-        for (r, req) in read_file(&file_path(dir, kind), kind, types) {
-            if all.contains_key(&r) {
-                log::error!("{r} in {kind}.yml is already defined in another file; skipping");
-                continue;
-            }
-            all.insert(r, req);
-        }
+        loaded.read_file(&file_path(dir, kind), kind, types, problems);
     }
-    all
+    loaded.requirements
 }
 
 /// Read one requirement file. `kind` is the type the file holds; `types`
-/// are the types in the config. Problems are logged as described in
+/// are the types in the config. Problems are handled as described in
 /// [`load_all`].
-pub fn read_file(path: &Path, kind: &str, types: &[String]) -> Requirements {
-    let shown = path.display();
-    // Parse loosely first, so one bad entry does not lose the whole file.
-    // An empty file decodes to `None`.
-    let entries = yml::read::<Option<Mapping>>(path).flatten().unwrap_or_default();
+pub fn read_file(
+    path: &Path,
+    kind: &str,
+    types: &[String],
+    problems: &mut Vec<Problem>,
+) -> Requirements {
+    let mut loaded = Loaded::default();
+    loaded.read_file(path, kind, types, problems);
+    loaded.requirements
+}
 
-    let mut requirements = Requirements::new();
-    for (key, value) in entries {
-        let key = match key {
-            Value::String(key) => key,
-            other => format!("{other:?}"),
+/// The requirements loaded so far, and where each was found.
+#[derive(Default)]
+struct Loaded {
+    requirements: Requirements,
+    /// The place of each requirement, as a link.
+    places: HashMap<RIndex, String>,
+}
+
+impl Loaded {
+    fn read_file(&mut self, path: &Path, kind: &str, types: &[String], problems: &mut Vec<Problem>) {
+        let Some(doc) = Document::read(path, problems) else {
+            return;
         };
-        let r: RIndex = match key.parse() {
-            Ok(r) => r,
-            Err(e) => {
-                log::error!("{shown}: {e}; skipping entry");
-                continue;
+        let entries = match &doc.root.content {
+            Content::Null => return,
+            Content::Map(entries) => entries,
+            _ => {
+                problems.push(doc.error(
+                    doc.root.span,
+                    "expected requirements stored under r indexes".into(),
+                    "the file is skipped; each requirement starts with its r index, such as `r00000001:`",
+                ));
+                return;
             }
         };
-        let req: Requirement = match serde_yaml_ng::from_value(value) {
-            Ok(req) => req,
-            Err(e) => {
-                log::error!("{shown}: {r}: {e}; skipping entry");
-                continue;
+
+        let mut previous: Option<RIndex> = None;
+        for (i, (key, value)) in entries.iter().enumerate() {
+            if i > 0 && !doc.blank_line_above(key.span.start.0) {
+                problems.push(doc.warning(
+                    key.span,
+                    format!("no blank line before {}", key.as_written()),
+                    "requirement files have a blank line between entries",
+                ));
             }
-        };
-        if !types.contains(&req.kind) {
-            log::warn!("{shown}: {r}: type {:?} is not in the config", req.kind);
+            let r: RIndex = match key.as_written().parse() {
+                Ok(r) => r,
+                Err(InvalidRIndex(text)) => {
+                    problems.push(doc.error(
+                        key.span,
+                        format!("invalid r index `{text}`"),
+                        "the entry is skipped; an r index is `r` followed by 8 digits, such as r00000001",
+                    ));
+                    continue;
+                }
+            };
+            if let Some(previous) = previous.filter(|previous| r < *previous) {
+                problems.push(doc.warning(
+                    key.span,
+                    format!("{r} is not in order"),
+                    format!("it comes after {previous}; requirement files are sorted by r index"),
+                ));
+            }
+            previous = Some(r);
+
+            let requirement = EntryReader { doc: &doc, r, kind, types, problems }.read(key, value);
+            if let Some(first) = self.places.get(&r) {
+                problems.push(doc.error(
+                    key.span,
+                    format!("{r} is already defined"),
+                    format!("the entry is skipped; {r} is first defined at {first}"),
+                ));
+            } else if let Some(requirement) = requirement {
+                self.places.insert(r, doc.link(key.span));
+                self.requirements.insert(r, requirement);
+            }
         }
-        if req.kind != kind {
-            log::warn!("{shown}: {r}: type {:?} does not match the file", req.kind);
-        }
-        requirements.insert(r, req);
     }
-    requirements
+}
+
+const FIELDS_NOTE: &str = "the entry is skipped; a requirement can have the fields type, title, \
+    requirement, description, assumptions, component and label";
+const REQUIRED_NOTE: &str =
+    "the entry is skipped; `type` and `requirement` are required and must not be empty";
+const QUOTES_NOTE: &str =
+    "the entry is skipped; put quotes around a number, `true` or `false` to use it as text";
+
+/// Reads one entry of a requirement file, reporting every problem in it.
+struct EntryReader<'a> {
+    doc: &'a Document,
+    r: RIndex,
+    /// The type the file holds.
+    kind: &'a str,
+    /// The types in the config.
+    types: &'a [String],
+    problems: &'a mut Vec<Problem>,
+}
+
+impl EntryReader<'_> {
+    /// The requirement, or `None` if it has an error.
+    fn read(&mut self, key: &Node, value: &Node) -> Option<Requirement> {
+        let r = self.r;
+        let no_fields = Vec::new();
+        let fields = match &value.content {
+            Content::Null => &no_fields,
+            Content::Map(fields) => fields,
+            _ => {
+                self.error(value.span, format!("{r} has no fields"), FIELDS_NOTE);
+                return None;
+            }
+        };
+
+        let mut requirement = Requirement::default();
+        let mut valid = true;
+        let mut found = HashSet::new();
+        for (name_node, value) in fields {
+            let name = name_node.as_written();
+            if !found.insert(name) {
+                self.warn(
+                    name_node.span,
+                    format!("{r} has more than one `{name}` field"),
+                    "this field is dropped and the first one is used; each field can be given once",
+                );
+                continue;
+            }
+            let (field, required) = match name {
+                "type" => (&mut requirement.kind, true),
+                "title" => (&mut requirement.title, false),
+                "requirement" => (&mut requirement.requirement, true),
+                "description" => (&mut requirement.description, false),
+                "assumptions" => (&mut requirement.assumptions, false),
+                "component" => (&mut requirement.component, false),
+                "label" => {
+                    valid &= self.read_labels(name_node, value, &mut requirement.label);
+                    continue;
+                }
+                _ => {
+                    let title = format!("{r} has an unknown field `{name}`");
+                    self.error(name_node.span, title, FIELDS_NOTE);
+                    valid = false;
+                    continue;
+                }
+            };
+            valid &= self.read_text(name_node, value, field, required);
+            if name == "type" && !requirement.kind.is_empty() {
+                self.check_type(value.span, &requirement.kind);
+            }
+        }
+        for name in ["type", "requirement"] {
+            if !found.contains(name) {
+                self.error(key.span, format!("{r} has no `{name}` field"), REQUIRED_NOTE);
+                valid = false;
+            }
+        }
+        valid.then_some(requirement)
+    }
+
+    /// Read a text field into `field`. Returns whether it is valid.
+    fn read_text(&mut self, name: &Node, value: &Node, field: &mut String, required: bool) -> bool {
+        let title = format!("the `{}` field of {} is not text", name.as_written(), self.r);
+        match &value.content {
+            Content::Text(text) if !text.trim().is_empty() => {
+                field.clone_from(text);
+                true
+            }
+            Content::Text(_) | Content::Null if required => {
+                let title = format!("the `{}` field of {} is empty", name.as_written(), self.r);
+                self.error(name.span, title, REQUIRED_NOTE);
+                false
+            }
+            Content::Text(_) | Content::Null => {
+                self.warn_empty(name);
+                true
+            }
+            Content::NotText(_) => {
+                self.error(value.span, title, QUOTES_NOTE);
+                false
+            }
+            Content::List(_) | Content::Map(_) => {
+                self.error(
+                    value.span,
+                    title,
+                    "the entry is skipped; a list or nested fields cannot be used here",
+                );
+                false
+            }
+        }
+    }
+
+    /// Read the labels into `labels`. Returns whether they are valid.
+    fn read_labels(&mut self, name: &Node, value: &Node, labels: &mut BTreeSet<String>) -> bool {
+        let r = self.r;
+        let no_items = Vec::new();
+        let items = match &value.content {
+            Content::Null => &no_items,
+            Content::List(items) => items,
+            _ => {
+                self.error(
+                    value.span,
+                    format!("the `label` field of {r} is not a list"),
+                    "the entry is skipped; write each label on its own line, starting with `- `",
+                );
+                return false;
+            }
+        };
+        if items.is_empty() {
+            self.warn_empty(name);
+        }
+        let mut valid = true;
+        let mut previous: Option<&String> = None;
+        for item in items {
+            let Content::Text(label) = &item.content else {
+                self.error(item.span, format!("a label of {r} is not text"), QUOTES_NOTE);
+                valid = false;
+                continue;
+            };
+            if !labels.insert(label.clone()) {
+                self.warn(
+                    item.span,
+                    format!("{r} has the label `{label}` more than once"),
+                    "the repeated label is ignored",
+                );
+            } else if let Some(previous) = previous.filter(|previous| label < *previous) {
+                self.warn(
+                    item.span,
+                    format!("the label `{label}` of {r} is not in order"),
+                    format!("it comes after `{previous}`; labels are sorted"),
+                );
+            }
+            previous = Some(label);
+        }
+        valid
+    }
+
+    fn check_type(&mut self, span: Span, found: &str) {
+        let r = self.r;
+        if !self.types.iter().any(|kind| kind == found) {
+            self.warn(
+                span,
+                format!("the type `{found}` of {r} is not in the configuration"),
+                format!("the configured types are: {}", self.types.join(", ")),
+            );
+        }
+        if found != self.kind {
+            self.warn(
+                span,
+                format!("the type `{found}` of {r} does not match its file"),
+                format!("requirements of this type are stored in {found}.yml"),
+            );
+        }
+    }
+
+    fn warn_empty(&mut self, name: &Node) {
+        self.warn(
+            name.span,
+            format!("the `{}` field of {} is empty", name.as_written(), self.r),
+            "optional fields are left out when they are empty",
+        );
+    }
+
+    fn error(&mut self, span: Span, title: String, note: &str) {
+        self.problems.push(self.doc.error(span, title, note));
+    }
+
+    fn warn(&mut self, span: Span, title: String, note: impl Into<String>) {
+        self.problems.push(self.doc.warning(span, title, note));
+    }
 }
 
 /// Write requirements to a file, sorted by r index, with a blank line
@@ -202,9 +432,12 @@ fn to_yml(requirements: &Requirements) -> serde_yaml_ng::Result<String> {
     let sorted: BTreeMap<&RIndex, &Requirement> = requirements.iter().collect();
     let text = serde_yaml_ng::to_string(&sorted)?;
     let mut out = String::with_capacity(text.len() + requirements.len());
-    for (i, line) in text.lines().enumerate() {
-        // Top-level keys (the r indexes) start in the first column.
-        if i > 0 && !line.starts_with([' ', '-']) {
+    for line in text.lines() {
+        // Top-level keys (the r indexes) start in the first column. Empty
+        // lines are part of a text; after one, adding another would change
+        // the text.
+        let is_key = !line.is_empty() && !line.starts_with([' ', '-']);
+        if is_key && !out.is_empty() && !out.ends_with("\n\n") {
             out.push('\n');
         }
         out.push_str(line);
@@ -265,44 +498,12 @@ mod tests {
     }
 
     #[test]
-    fn requirement_defaults_missing_fields() {
-        let req: Requirement = serde_yaml_ng::from_str("type: service\nrequirement: x").unwrap();
-        assert!(req.title.is_empty() && req.label.is_empty());
-        // Empty optional fields, including the title, are not written.
+    fn requirement_leaves_out_empty_fields_when_written() {
+        let req = Requirement {
+            kind: "service".into(),
+            requirement: "x".into(),
+            ..Requirement::default()
+        };
         assert_eq!(serde_yaml_ng::to_string(&req).unwrap(), "type: service\nrequirement: x\n");
-    }
-
-    #[test]
-    fn requirement_rejects_unknown_fields() {
-        let yaml = "type: service\nrequirement: x\nextra: 1";
-        assert!(serde_yaml_ng::from_str::<Requirement>(yaml).is_err());
-    }
-
-    #[test]
-    fn requirement_needs_type_and_requirement() {
-        assert!(serde_yaml_ng::from_str::<Requirement>("requirement: x").is_err());
-        assert!(serde_yaml_ng::from_str::<Requirement>("type: service").is_err());
-        // Present but empty or blank is not enough.
-        for empty in ["''", "'  '"] {
-            let yaml = format!("type: service\nrequirement: {empty}");
-            assert!(serde_yaml_ng::from_str::<Requirement>(&yaml).is_err());
-            let yaml = format!("type: {empty}\nrequirement: x");
-            assert!(serde_yaml_ng::from_str::<Requirement>(&yaml).is_err());
-        }
-    }
-
-    #[test]
-    fn requirement_rejects_removed_fields() {
-        // No links to other requirements, and no `enabled` flag.
-        // Each value would have been valid when the field existed.
-        for extra in [
-            "parent_idx:\n- r00000001",
-            "child_idx:\n- r00000001",
-            "related_idx:\n- r00000001",
-            "enabled: true",
-        ] {
-            let yaml = format!("type: service\nrequirement: x\n{extra}");
-            assert!(serde_yaml_ng::from_str::<Requirement>(&yaml).is_err(), "{extra:?} should be rejected");
-        }
     }
 }

@@ -19,7 +19,7 @@ fn project_config_file() -> std::path::PathBuf {
 async fn actor_returns_config_from_file() {
     let orm = Orm::open_from(crate_dir()).unwrap();
     let config = orm.config().await.unwrap();
-    assert_eq!(config, Config::load(&project_config_file()));
+    assert_eq!(config, Config::load(&project_config_file(), &mut Vec::new()));
 }
 
 #[tokio::test]
@@ -39,7 +39,8 @@ async fn reports_missing_requirements_dir() {
 /// The project's requirements, read directly from its files.
 fn project_requirements() -> Requirements {
     let dir = crate_dir().join("../../requirements/requirements");
-    load_all(&dir, &Config::load(&project_config_file()).requirements.types)
+    let config = Config::load(&project_config_file(), &mut Vec::new());
+    load_all(&dir, &config.requirements.types, &mut Vec::new())
 }
 
 #[tokio::test]
@@ -82,7 +83,7 @@ async fn actor_loads_every_entry_in_the_project_files() {
 async fn actor_returns_projects_from_files() {
     let orm = Orm::open_from(crate_dir()).unwrap();
     let dir = crate_dir().join("../../requirements/projects");
-    let expected = project::load_all(&dir, &project_requirements());
+    let expected = project::load_all(&dir, &project_requirements(), &mut Vec::new());
     assert!(!expected.is_empty());
     assert_eq!(orm.projects().await.unwrap(), expected);
 

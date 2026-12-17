@@ -64,7 +64,7 @@ r00000027:
   type: software
   title: Unique r indexes.
   requirement: Each r index shall be unique across all requirement files.
-  description: When an r index is found in more than one file, the later entry is logged as an error and skipped.
+  description: When an r index is found more than once, in one file or in several, the later entry is logged as an error and skipped.
   label:
   - index
 
@@ -79,7 +79,7 @@ r00000032:
   type: software
   title: Invalid requirement entries skipped.
   requirement: When reading a requirement file, an invalid entry shall be logged as an error and skipped, and the rest of the file shall still load.
-  description: An entry is invalid if it does not parse, meaning its r index or its fields are invalid. Every entry that parses is loaded; a type that is not in the configuration or does not match the file is only logged as a warning. A file that cannot be read or decoded is logged as an error and skipped; a missing file is logged as a warning.
+  description: An entry is invalid if it does not parse, meaning its r index or its fields are invalid. Every entry that parses is loaded; a type that is not in the configuration or does not match the file, or an empty optional field, is only logged as a warning. A file that cannot be read or decoded is logged as an error and skipped; a missing file is logged as a warning.
   label:
   - data storage
   - logging
@@ -191,4 +191,74 @@ r00000065:
   label:
   - errors
   - gui
+  - logging
+
+r00000075:
+  type: software
+  title: Check function.
+  requirement: The ORM shall have a check function that returns true if no problems were found when the files were opened, and false otherwise.
+  description: Both errors and warnings are problems. A requirement that is not in any project is not a problem.
+  label:
+  - orm
+  - verification
+
+r00000076:
+  type: software
+  title: Lint option.
+  requirement: The ORM shall have an option to print every problem found to the standard output when it opens the files.
+  label:
+  - lint
+  - orm
+
+r00000077:
+  type: software
+  title: Problems found while loading.
+  requirement: The problems shall be found by the same code that loads the data files.
+  description: The rules are defined once, so checking and loading cannot disagree.
+  label:
+  - verification
+
+r00000078:
+  type: software
+  title: Every problem reported.
+  requirement: All the problems in a file shall be reported, not only the first one.
+  description: A file that is not valid YML, and an invalid configuration file, report only the first problem, because the rest of the file cannot be read reliably.
+  label:
+  - verification
+
+r00000079:
+  type: software
+  title: Requirement file layout checked.
+  requirement: A requirement file that is not laid out the way it would be written shall be reported as a warning.
+  description: This covers entries and labels that are not sorted, a missing blank line between entries, empty optional fields and repeated labels. The requirements are still loaded.
+  label:
+  - data storage
+  - verification
+
+r00000080:
+  type: software
+  title: Problems kept by the ORM.
+  requirement: The ORM shall keep the problems found when the files were opened, write them to the log, and provide them on request.
+  description: Problems are listed file by file, in the order they are in each file.
+  label:
+  - logging
+  - orm
+  - verification
+
+r00000084:
+  type: software
+  title: Repeated sections and parameters dropped from projects.
+  requirement: When a section or a config parameter is given more than once in a project file, the first shall be used and any later repeat shall be dropped and logged as a warning.
+  description: The rest of the project still loads. For example, if the name is given twice, the project has the first name.
+  label:
+  - logging
+  - project
+
+r00000085:
+  type: software
+  title: Repeated fields dropped from requirements.
+  requirement: When a field is given more than once in a requirement, the first shall be used and any later repeat shall be dropped and logged as a warning.
+  description: The requirement still loads. For example, if the title is given twice, the requirement has the first title.
+  label:
+  - data storage
   - logging

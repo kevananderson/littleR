@@ -82,3 +82,21 @@ r00000066:
   label:
   - server
   - testing
+
+r00000069:
+  type: service
+  title: Check program.
+  requirement: A program named check_only shall check the requirements of the project in the working directory and print whether they pass.
+  description: It only gives the result. The lint_only program shows the problems. In the future, this requirement will refer to the program "littler check".
+  label:
+  - cli
+  - verification
+
+r00000070:
+  type: service
+  title: Lint program.
+  requirement: A program named lint_only shall print every problem found in the requirements of the project in the working directory.
+  description: This helps the user find and correct the problems. In the future, this requirement will refer to the program "littler lint".
+  label:
+  - cli
+  - verification

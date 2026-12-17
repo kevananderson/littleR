@@ -10,10 +10,14 @@
 //! [server]
 //! port = 3000
 //! ```
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+
+use crate::file::read_text;
+use crate::problem::{Location, Problem, Severity};
+
+const DEFAULTS_NOTE: &str = "the default configuration is used instead of this file";
 
 /// The contents of `config.toml`.
 ///
@@ -81,29 +85,33 @@ impl Default for ServerConfig {
 impl Config {
     /// Read and parse a config file, falling back to the default config.
     ///
-    /// - File missing: logs a warning and returns the default.
-    /// - File cannot be opened, or is not valid config TOML: logs an error
-    ///   and returns the default.
-    pub fn load(path: &Path) -> Self {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                log::warn!("config file {} not found; using defaults", path.display());
-                return Self::default();
-            }
-            Err(e) => {
-                log::error!("cannot read config file {}: {e}; using defaults", path.display());
-                return Self::default();
-            }
+    /// Problems are added to `problems`:
+    /// - file missing: warning;
+    /// - file cannot be opened, or is not valid config TOML: error.
+    pub fn load(path: &Path, problems: &mut Vec<Problem>) -> Self {
+        let Some(text) = read_text(path, DEFAULTS_NOTE, problems) else {
+            return Self::default();
         };
-        match toml::from_str(&text) {
-            Ok(config) => config,
-            Err(e) => {
-                log::error!("cannot decode config file {}: {e}; using defaults", path.display());
-                Self::default()
-            }
-        }
+        toml::from_str(&text).unwrap_or_else(|e| {
+            problems.push(Problem {
+                severity: Severity::Error,
+                title: format!("invalid configuration: {}", e.message().replace('\n', ", ")),
+                note: DEFAULTS_NOTE.into(),
+                path: path.to_path_buf(),
+                location: e.span().map(|span| {
+                    Location::new(&text, position(&text, span.start), position(&text, span.end))
+                }),
+            });
+            Self::default()
+        })
     }
+}
+
+/// The line and column, both starting at 1, of a byte in `text`.
+fn position(text: &str, byte: usize) -> (usize, usize) {
+    let before = text.get(..byte).unwrap_or(text);
+    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+    (before.matches('\n').count() + 1, before[line_start..].chars().count() + 1)
 }
 
 #[cfg(test)]

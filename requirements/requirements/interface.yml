@@ -192,3 +192,39 @@ r00000068:
   label:
   - gui
   - server
+
+r00000071:
+  type: interface
+  title: Problem format.
+  requirement: Each printed problem shall show its severity, what is wrong, a link to its place, the line of the file with the place underlined, and an explanation.
+  description: The format is modeled on the output of the Rust compiler. The explanation also says what happens because of the problem, such as an entry being skipped. A problem with a whole file or folder has no line.
+  label:
+  - lint
+  - verification
+
+r00000072:
+  type: interface
+  title: Links to problems.
+  requirement: The place of a problem shall be written as path:line:column, using the full path of the file.
+  description: Editors such as VS Code turn this into a link, whatever folder the program runs in. Lines and columns start at 1.
+  label:
+  - lint
+  - verification
+
+r00000073:
+  type: interface
+  title: Lint summary.
+  requirement: After the problems, linting shall print a summary with the number of errors and warnings.
+  description: If there are none, it prints that no problems were found.
+  label:
+  - lint
+  - verification
+
+r00000074:
+  type: interface
+  title: Exit codes.
+  requirement: The check_only and lint_only programs shall exit with 0 if no problems were found, and with 1 otherwise.
+  description: A requirements folder that cannot be found also exits with 1. This lets scripts use the result.
+  label:
+  - cli
+  - verification

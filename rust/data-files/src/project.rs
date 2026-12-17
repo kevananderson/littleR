@@ -21,12 +21,12 @@ use std::fmt;
 use std::path::Path;
 use std::str::FromStr;
 
-use serde::{Deserialize, Serialize, Serializer};
-use serde_yaml_ng::{Mapping, Value};
+use serde::{Serialize, Serializer};
 
 use crate::error::Result;
-use crate::requirement::{RIndex, Requirements};
-use crate::yml::{self, non_empty};
+use crate::problem::{Problem, Severity};
+use crate::requirement::{InvalidRIndex, RIndex, Requirements};
+use crate::yml::{self, non_empty, Content, Document, Node as YmlNode, Span};
 
 /// Projects keyed by p index.
 pub type Projects = HashMap<PIndex, Project>;
@@ -87,10 +87,10 @@ pub struct Project {
 /// The `config` section of a project file.
 ///
 /// Unknown parameters in the file are ignored, with a warning.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ProjectConfig {
     /// The project's name. Required, and must not be empty.
-    #[serde(with = "non_empty")]
+    #[serde(serialize_with = "non_empty")]
     pub name: String,
 }
 
@@ -113,65 +113,162 @@ impl Serialize for Node {
     }
 }
 
-/// A project file before its tree is checked, so that one bad item does not
-/// lose the whole project.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ProjectFile {
-    config: ConfigSection,
-    #[serde(default)]
-    organization: Option<Vec<Value>>,
-}
-
-/// The `config` section with any parameters [`ProjectConfig`] does not know.
-#[derive(Deserialize)]
-struct ConfigSection {
-    #[serde(flatten)]
-    known: ProjectConfig,
-    #[serde(flatten)]
-    unknown: Mapping,
-}
-
 /// Load the project from every `.yml` file in `dir`.
 ///
-/// A file whose name is not a p index is logged as an error and skipped, as
-/// is a file that [`read_file`] cannot read.
-pub fn load_all(dir: &Path, requirements: &Requirements) -> Projects {
+/// A file whose name is not a p index is an error and is skipped, as is a
+/// file that [`read_file`] cannot read.
+pub fn load_all(dir: &Path, requirements: &Requirements, problems: &mut Vec<Problem>) -> Projects {
     let mut projects = Projects::new();
-    for name in yml::file_names(dir) {
+    for name in yml::file_names(dir, problems) {
         let path = yml::file_path(dir, &name);
         match name.parse::<PIndex>() {
-            Ok(p) => projects.extend(read_file(&path, requirements).map(|project| (p, project))),
-            Err(e) => log::error!("{}: {e}; skipping file", path.display()),
+            Ok(p) => {
+                let project = read_file(&path, requirements, problems);
+                projects.extend(project.map(|project| (p, project)));
+            }
+            Err(InvalidPIndex(name)) => problems.push(Problem {
+                severity: Severity::Error,
+                title: format!("invalid p index `{name}`"),
+                note: "the file is skipped; a project file is named `p` followed by 6 digits, such as p000001.yml"
+                    .into(),
+                path,
+                location: None,
+            }),
         }
     }
     projects
 }
 
-/// Read one project file. `None` if it cannot be read or decoded, which is
-/// logged.
+const SECTIONS_NOTE: &str =
+    "the file is skipped; a project file has a `config` section and an `organization` section";
+const NAME_NOTE: &str =
+    "the file is skipped; the `config` section needs the project's `name`, which must not be empty";
+
+/// Read one project file. `None` if it cannot be read or is invalid.
 ///
-/// An item in the tree is logged as an error and dropped if it is not a valid
-/// r index, is not in `requirements`, or is already in the project. The items
-/// below a dropped item take its place.
+/// Problems are added to `problems`. An item in the tree is an error and is
+/// dropped if it is not a valid r index, is not in `requirements`, or is
+/// already in the project. The items below a dropped item take its place.
 ///
-/// Unknown parameters in the config section are logged as a warning and
-/// ignored.
-pub fn read_file(path: &Path, requirements: &Requirements) -> Option<Project> {
-    let file: ProjectFile = yml::read(path)?;
-    for key in file.config.unknown.keys() {
-        let key = key.as_str().map_or_else(|| format!("{key:?}"), String::from);
-        log::warn!("{}: unknown config parameter {key:?}; ignoring it", path.display());
-    }
-    let mut tree = TreeReader {
-        path,
-        requirements,
-        seen: HashSet::new(),
+/// Unknown parameters in the config section are a warning and are ignored.
+/// A repeated section or parameter is a warning; the first one is used.
+pub fn read_file(
+    path: &Path,
+    requirements: &Requirements,
+    problems: &mut Vec<Problem>,
+) -> Option<Project> {
+    let doc = Document::read(path, problems)?;
+    let no_sections = Vec::new();
+    let sections = match &doc.root.content {
+        Content::Null => &no_sections,
+        Content::Map(sections) => sections,
+        _ => {
+            let title = "expected the sections of a project";
+            problems.push(doc.error(doc.root.span, title.into(), SECTIONS_NOTE));
+            return None;
+        }
     };
-    Some(Project {
-        config: file.config.known,
-        organization: tree.read_items(file.organization.unwrap_or_default()),
-    })
+
+    let mut config = None;
+    let mut organization = Vec::new();
+    let mut valid = true;
+    let mut found = HashSet::new();
+    for (key, value) in sections {
+        let name = key.as_written();
+        if !found.insert(name) {
+            problems.push(doc.warning(
+                key.span,
+                format!("more than one `{name}` section"),
+                "this section is dropped and the first one is used; each section can be given once",
+            ));
+            continue;
+        }
+        match (name, &value.content) {
+            ("config", _) => config = read_config(&doc, key, value, problems),
+            ("organization", Content::Null) => {}
+            ("organization", Content::List(items)) => {
+                let mut tree = TreeReader {
+                    doc: &doc,
+                    requirements,
+                    seen: HashMap::new(),
+                    problems,
+                };
+                organization = tree.read_items(items);
+            }
+            ("organization", _) => {
+                problems.push(doc.error(
+                    value.span,
+                    "the `organization` section is not a list".into(),
+                    "the file is skipped; write each r index on its own line, starting with `- `",
+                ));
+                valid = false;
+            }
+            _ => {
+                problems.push(doc.error(key.span, format!("unknown section `{name}`"), SECTIONS_NOTE));
+                valid = false;
+            }
+        }
+    }
+    if !found.contains("config") {
+        problems.push(doc.error(Span::FILE_START, "no `config` section".into(), SECTIONS_NOTE));
+    }
+    let config = config.filter(|_| valid)?;
+    Some(Project { config, organization })
+}
+
+/// Read the config section. `None` if it is invalid.
+fn read_config(
+    doc: &Document,
+    section: &YmlNode,
+    value: &YmlNode,
+    problems: &mut Vec<Problem>,
+) -> Option<ProjectConfig> {
+    let no_parameters = Vec::new();
+    let parameters = match &value.content {
+        Content::Null => &no_parameters,
+        Content::Map(parameters) => parameters,
+        _ => {
+            let title = "the `config` section has no parameters";
+            problems.push(doc.error(value.span, title.into(), NAME_NOTE));
+            return None;
+        }
+    };
+    let mut name = None;
+    let mut names = 0;
+    for (key, value) in parameters {
+        if key.as_written() != "name" {
+            problems.push(doc.warning(
+                key.span,
+                format!("unknown config parameter `{}`", key.as_written()),
+                "parameters not specifically defined are ignored.",
+            ));
+            continue;
+        }
+        names += 1;
+        if names > 1 {
+            problems.push(doc.warning(
+                key.span,
+                "more than one `name` parameter".into(),
+                "this name is dropped and the first one is used; each parameter can be given once",
+            ));
+            continue;
+        }
+        match &value.content {
+            Content::Text(text) if !text.trim().is_empty() => name = Some(text.clone()),
+            Content::Text(_) | Content::Null => {
+                problems.push(doc.error(key.span, "the project's name is empty".into(), NAME_NOTE));
+            }
+            _ => problems.push(doc.error(
+                value.span,
+                "the project's name is not text".into(),
+                "the file is skipped; put quotes around the name to use it as text",
+            )),
+        }
+    }
+    if names == 0 {
+        problems.push(doc.error(section.span, "the project has no name".into(), NAME_NOTE));
+    }
+    name.map(|name| ProjectConfig { name })
 }
 
 /// Write a project to a file. Creates the folder if needed.
@@ -187,38 +284,44 @@ fn to_yml(project: &Project) -> serde_yaml_ng::Result<String> {
 
 /// Builds a project's tree, dropping items that are not allowed.
 struct TreeReader<'a> {
-    path: &'a Path,
+    doc: &'a Document,
     requirements: &'a Requirements,
-    seen: HashSet<RIndex>,
+    /// The requirements in the tree so far, and where each is listed.
+    seen: HashMap<RIndex, Span>,
+    problems: &'a mut Vec<Problem>,
 }
 
 impl TreeReader<'_> {
     /// Read the items of one list.
-    fn read_items(&mut self, items: Vec<Value>) -> Vec<Node> {
+    fn read_items(&mut self, items: &[YmlNode]) -> Vec<Node> {
         let mut nodes = Vec::new();
         for item in items {
-            match item {
+            match &item.content {
                 // `- r00000001:` with children listed below it.
-                Value::Mapping(entries) => {
+                Content::Map(entries) => {
                     for (key, children) in entries {
-                        nodes.extend(self.read_item(key, children));
+                        nodes.extend(self.read_item(key, Some(children)));
                     }
                 }
-                key => nodes.extend(self.read_item(key, Value::Null)),
+                _ => nodes.extend(self.read_item(item, None)),
             }
         }
         nodes
     }
 
     /// Read one item: its node or, if it is dropped, the nodes below it.
-    fn read_item(&mut self, key: Value, children: Value) -> Vec<Node> {
+    fn read_item(&mut self, key: &YmlNode, children: Option<&YmlNode>) -> Vec<Node> {
         // Check the item before its children, so the first mention is kept.
         let r = self.check(key);
-        let children = match children {
-            Value::Null => Vec::new(),
-            Value::Sequence(items) => self.read_items(items),
-            other => {
-                self.log_dropped(format_args!("expected a list of r indexes, found {other:?}"));
+        let children = match children.map(|node| (node.span, &node.content)) {
+            None | Some((_, Content::Null)) => Vec::new(),
+            Some((_, Content::List(items))) => self.read_items(items),
+            Some((span, _)) => {
+                self.error(
+                    span,
+                    "expected a list of r indexes".into(),
+                    "this is dropped; write each child on its own line, starting with `- `",
+                );
                 Vec::new()
             }
         };
@@ -229,31 +332,44 @@ impl TreeReader<'_> {
     }
 
     /// The item's r index, or `None` if the item must be dropped.
-    fn check(&mut self, key: Value) -> Option<RIndex> {
-        let text = match key {
-            Value::String(text) => text,
-            other => format!("{other:?}"),
-        };
-        let r: RIndex = match text.parse() {
+    fn check(&mut self, key: &YmlNode) -> Option<RIndex> {
+        let r: RIndex = match key.as_written().parse() {
             Ok(r) => r,
-            Err(e) => {
-                self.log_dropped(format_args!("{e}"));
+            Err(InvalidRIndex(text)) => {
+                // `- r00000001` without a colon, followed by its children, is
+                // read as one text.
+                let note = if text.contains(" - ") {
+                    "these are dropped; an item with others below it must end in a colon, such as `- r00000001:`"
+                } else {
+                    "the item is dropped; an r index is `r` followed by 8 digits, such as r00000001"
+                };
+                self.error(key.span, format!("invalid r index `{text}`"), note);
                 return None;
             }
         };
         if !self.requirements.contains_key(&r) {
-            self.log_dropped(format_args!("requirement {r} does not exist"));
+            self.error(
+                key.span,
+                format!("requirement {r} does not exist"),
+                "the item is dropped and those below it move up; the requirement is not in any \
+                 requirement file, or was skipped because of an error",
+            );
             return None;
         }
-        if !self.seen.insert(r) {
-            self.log_dropped(format_args!("{r} is already in this project"));
+        if let Some(first) = self.seen.get(&r) {
+            let note = format!(
+                "the item is dropped and those below it move up; {r} is first listed at {}",
+                self.doc.link(*first)
+            );
+            self.error(key.span, format!("{r} is already in this project"), note);
             return None;
         }
+        self.seen.insert(r, key.span);
         Some(r)
     }
 
-    fn log_dropped(&self, reason: fmt::Arguments<'_>) {
-        log::error!("{}: {reason}; dropping item", self.path.display());
+    fn error(&mut self, span: Span, title: String, note: impl Into<String>) {
+        self.problems.push(self.doc.error(span, title, note));
     }
 }
 
@@ -300,12 +416,5 @@ organization:
     - r00000007
 ";
         assert_eq!(to_yml(&project).unwrap(), expected);
-    }
-
-    #[test]
-    fn config_needs_a_name() {
-        for bad in ["{}", "name: ''"] {
-            assert!(serde_yaml_ng::from_str::<ProjectConfig>(bad).is_err(), "{bad:?}");
-        }
     }
 }

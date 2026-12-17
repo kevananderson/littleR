@@ -65,3 +65,28 @@ r00000067:
   label:
   - just
   - server
+
+r00000081:
+  type: environment
+  title: Run the check program.
+  requirement: Running just check-only shall build and run the check_only program on the requirements of littleR.
+  label:
+  - just
+  - verification
+
+r00000082:
+  type: environment
+  title: Run the lint program.
+  requirement: Running just lint-only shall build and run the lint_only program on the requirements of littleR.
+  label:
+  - just
+  - verification
+
+r00000083:
+  type: environment
+  title: No test problems in the project requirements.
+  requirement: Tests shall not introduce problems in the requirements folder of the repository; a test that needs problems shall create its own files.
+  description: The folder holds the real requirements of littleR. A test checks that they have no problems.
+  label:
+  - testing
+  - verification

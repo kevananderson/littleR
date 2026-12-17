@@ -19,3 +19,13 @@ rust-tests:
 [working-directory: 'rust']
 server-only:
     cargo run -p server --bin server-only
+
+# Check the project's requirements: pass or fail
+[working-directory: 'rust']
+check-only:
+    cargo run -q -p data-files --bin check_only
+
+# Show every problem in the project's requirements
+[working-directory: 'rust']
+lint-only:
+    cargo run -q -p data-files --bin lint_only

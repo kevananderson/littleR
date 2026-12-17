@@ -1,0 +1,492 @@
+//! Integration tests for finding problems in the data files, and for the
+//! check_only and lint_only programs.
+//!
+//! Every test makes its own project in the system temp folder. The
+//! repository's `requirements` folder must stay free of problems.
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+
+use data_files::{Orm, Problem, Severity};
+
+const CONFIG: &str = "requirements/config/config.toml";
+const SERVICE: &str = "requirements/requirements/service.yml";
+const SOFTWARE: &str = "requirements/requirements/software.yml";
+const PROJECT: &str = "requirements/projects/p000001.yml";
+
+/// A project without problems: each file and its contents.
+const GOOD: [(&str, &str); 4] = [
+    (CONFIG, "[requirements]\ntypes = [\"service\", \"software\"]\n"),
+    (
+        SERVICE,
+        "\
+r00000001:
+  type: service
+  title: One
+  requirement: The first.
+  label:
+  - a
+  - b
+
+# A comment belongs to the entry below it.
+r00000002:
+  type: service
+  requirement: The second.
+",
+    ),
+    (SOFTWARE, "r00000003:\n  type: software\n  requirement: In no project.\n"),
+    (PROJECT, "config:\n  name: Test\n\norganization:\n- r00000001:\n  - r00000002\n"),
+];
+
+/// A project in the temp folder, deleted at the end of the test.
+struct TestProject(PathBuf);
+
+impl TestProject {
+    /// Make a good project.
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("data-files-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let project = Self(dir);
+        for (file, text) in GOOD {
+            project.write(file, text);
+        }
+        project
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        let path = self.0.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn delete(&self, file: &str) {
+        std::fs::remove_file(self.0.join(file)).unwrap();
+    }
+
+    async fn problems(&self) -> Vec<Problem> {
+        Orm::open_from(&self.0).unwrap().problems().await.unwrap()
+    }
+
+    /// Run a program in a folder of this project. Returns its exit code and
+    /// what it wrote to the standard output.
+    fn run(&self, program: &str, folder: &str) -> (Option<i32>, String) {
+        let output = Command::new(program).current_dir(self.0.join(folder)).output().unwrap();
+        (output.status.code(), String::from_utf8(output.stdout).unwrap())
+    }
+}
+
+impl Drop for TestProject {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The severity, line and title of each problem. Line 0 means the whole file.
+fn brief(problems: &[Problem]) -> Vec<(Severity, usize, &str)> {
+    problems
+        .iter()
+        .map(|p| (p.severity, p.location.as_ref().map_or(0, |at| at.line), p.title.as_str()))
+        .collect()
+}
+
+use Severity::{Error, Warning};
+
+#[tokio::test]
+async fn a_good_project_passes() {
+    let project = TestProject::new("good");
+    let orm = Orm::open_from(&project.0).unwrap();
+    assert_eq!(orm.problems().await.unwrap(), vec![]);
+    assert!(orm.check().await.unwrap());
+}
+
+/// The repository's own requirements have no problems.
+#[tokio::test]
+async fn this_project_passes() {
+    let orm = Orm::open_from(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+    assert_eq!(orm.problems().await.unwrap(), vec![]);
+}
+
+#[tokio::test]
+async fn a_warning_is_enough_to_fail() {
+    let project = TestProject::new("warning");
+    project.write(SOFTWARE, "r00000003:\n  type: software\n  title:\n  requirement: x\n");
+    let orm = Orm::open_from(&project.0).unwrap();
+    let problems = orm.problems().await.unwrap();
+    assert_eq!(brief(&problems), [(Warning, 3, "the `title` field of r00000003 is empty")]);
+    assert!(!orm.check().await.unwrap());
+    // The requirement still loads.
+    assert_eq!(orm.requirements().await.unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn finds_every_error_in_a_requirement_file() {
+    let project = TestProject::new("requirement-errors");
+    project.write(
+        SOFTWARE,
+        "\
+r3:
+  type: software
+  requirement: x
+
+r00000004:
+  requirement: ''
+  surprise: field
+  title: 5
+  label: gui
+
+r00000005: text
+
+r00000001:
+  type: software
+  requirement: In another file.
+
+r00000006:
+  type: software
+  requirement: x
+
+r00000006:
+  type: software
+  requirement: Again.
+
+r00000007:
+  type: software
+  requirement: x
+  title: a
+  title: b
+  description: [a]
+  label:
+  - true
+",
+    );
+    let problems = project.problems().await;
+    assert_eq!(
+        brief(&problems),
+        [
+            (Error, 1, "invalid r index `r3`"),
+            (Error, 5, "r00000004 has no `type` field"),
+            (Error, 6, "the `requirement` field of r00000004 is empty"),
+            (Error, 7, "r00000004 has an unknown field `surprise`"),
+            (Error, 8, "the `title` field of r00000004 is not text"),
+            (Error, 9, "the `label` field of r00000004 is not a list"),
+            (Error, 11, "r00000005 has no fields"),
+            (Warning, 13, "r00000001 is not in order"),
+            (Error, 13, "r00000001 is already defined"),
+            (Error, 21, "r00000006 is already defined"),
+            (Warning, 29, "r00000007 has more than one `title` field"),
+            (Error, 30, "the `description` field of r00000007 is not text"),
+            (Error, 32, "a label of r00000007 is not text"),
+        ]
+    );
+    // A duplicate says where the first one is.
+    let first = project.0.join("requirements").join("requirements").join("service.yml");
+    assert!(problems[8].note.contains(&format!("{}:1:1", first.display())), "{}", problems[8].note);
+}
+
+#[tokio::test]
+async fn finds_every_warning_in_a_requirement_file() {
+    let project = TestProject::new("requirement-warnings");
+    project.write(
+        SOFTWARE,
+        "\
+r00000004:
+  type: service
+  requirement: x
+  component: ''
+  label:
+  - b
+  - a
+  - b
+r00000003:
+  type: other
+  requirement: x
+  label: []
+",
+    );
+    assert_eq!(
+        brief(&project.problems().await),
+        [
+            (Warning, 2, "the type `service` of r00000004 does not match its file"),
+            (Warning, 4, "the `component` field of r00000004 is empty"),
+            (Warning, 7, "the label `a` of r00000004 is not in order"),
+            (Warning, 8, "r00000004 has the label `b` more than once"),
+            (Warning, 9, "no blank line before r00000003"),
+            (Warning, 9, "r00000003 is not in order"),
+            (Warning, 10, "the type `other` of r00000003 is not in the configuration"),
+            (Warning, 10, "the type `other` of r00000003 does not match its file"),
+            (Warning, 12, "the `label` field of r00000003 is empty"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn finds_every_problem_in_a_project_file() {
+    let project = TestProject::new("project-file");
+    project.write(
+        PROJECT,
+        "\
+config:
+  owner: someone
+  name: Test
+organization:
+- r00000001
+- r1
+- r00000099
+- r00000001
+- r00000002: text
+- r00000003
+  - r00000002
+",
+    );
+    let problems = project.problems().await;
+    assert_eq!(
+        brief(&problems),
+        [
+            (Warning, 2, "unknown config parameter `owner`"),
+            (Error, 6, "invalid r index `r1`"),
+            (Error, 7, "requirement r00000099 does not exist"),
+            (Error, 8, "r00000001 is already in this project"),
+            (Error, 9, "expected a list of r indexes"),
+            (Error, 10, "invalid r index `r00000003 - r00000002`"),
+        ]
+    );
+    assert!(problems[5].note.contains("must end in a colon"));
+}
+
+#[tokio::test]
+async fn finds_problems_that_make_a_project_file_invalid() {
+    for (name, text, expected) in [
+        ("empty", "", (Error, 1, "no `config` section")),
+        ("list", "- config\n", (Error, 1, "expected the sections of a project")),
+        ("no-name", "config:\n", (Error, 1, "the project has no name")),
+        ("empty-name", "config:\n  name: ''\n", (Error, 2, "the project's name is empty")),
+        ("name-number", "config:\n  name: 5\n", (Error, 2, "the project's name is not text")),
+        ("config-text", "config: x\n", (Error, 1, "the `config` section has no parameters")),
+        ("section", "config:\n  name: a\nother:\n", (Error, 3, "unknown section `other`")),
+        (
+            "organization",
+            "config:\n  name: a\norganization: x\n",
+            (Error, 3, "the `organization` section is not a list"),
+        ),
+    ] {
+        let project = TestProject::new(&format!("invalid-project-{name}"));
+        project.write(PROJECT, text);
+        let orm = Orm::open_from(&project.0).unwrap();
+        assert_eq!(brief(&orm.problems().await.unwrap()), [expected], "{name}");
+        assert!(orm.projects().await.unwrap().is_empty(), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn repeated_requirement_fields_are_dropped_with_a_warning() {
+    let project = TestProject::new("requirement-repeats");
+    project.write(
+        SOFTWARE,
+        "\
+r00000003:
+  type: software
+  title: First
+  title: Second
+  requirement: The first.
+  requirement: The second.
+  label:
+  - a
+  label:
+  - b
+",
+    );
+    let orm = Orm::open_from(&project.0).unwrap();
+    assert_eq!(
+        brief(&orm.problems().await.unwrap()),
+        [
+            (Warning, 4, "r00000003 has more than one `title` field"),
+            (Warning, 6, "r00000003 has more than one `requirement` field"),
+            (Warning, 9, "r00000003 has more than one `label` field"),
+        ]
+    );
+    // The requirement still loads, with the first of each.
+    let r = "r00000003".parse().unwrap();
+    let requirement = orm.requirement(r).await.unwrap().unwrap();
+    assert_eq!(requirement.title, "First");
+    assert_eq!(requirement.requirement, "The first.");
+    assert_eq!(requirement.label.into_iter().collect::<Vec<_>>(), ["a"]);
+}
+
+#[tokio::test]
+async fn repeats_in_a_project_file_are_dropped_with_a_warning() {
+    let project = TestProject::new("project-repeats");
+    project.write(
+        PROJECT,
+        "\
+config:
+  name: First
+  name: Second
+organization:
+- r00000001
+config:
+  name: Third
+organization:
+- r00000002
+",
+    );
+    let orm = Orm::open_from(&project.0).unwrap();
+    assert_eq!(
+        brief(&orm.problems().await.unwrap()),
+        [
+            (Warning, 3, "more than one `name` parameter"),
+            (Warning, 6, "more than one `config` section"),
+            (Warning, 8, "more than one `organization` section"),
+        ]
+    );
+    // The file still loads, with the first of each.
+    let projects = orm.projects().await.unwrap();
+    let project = projects.values().next().unwrap();
+    assert_eq!(project.config.name, "First");
+    let listed: Vec<String> = project.organization.iter().map(|node| node.r.to_string()).collect();
+    assert_eq!(listed, ["r00000001"]);
+}
+
+#[tokio::test]
+async fn finds_problems_with_whole_files() {
+    let project = TestProject::new("whole-files");
+    project.write("requirements/projects/first.yml", "");
+    project.delete(SOFTWARE);
+    project.write(SERVICE, "r00000001: [not: valid\n");
+    project.write(PROJECT, "config:\n  name: Test\n");
+    let problems = project.problems().await;
+    let found = brief(&problems);
+    assert_eq!(found[0], (Error, 0, "invalid p index `first`"));
+    assert_eq!((found[1].0, found[1].1), (Error, 1));
+    assert!(found[1].2.starts_with("invalid YML: "), "{}", found[1].2);
+    assert_eq!(found[2], (Warning, 0, "file not found"));
+    assert_eq!(found.len(), 3);
+}
+
+#[tokio::test]
+async fn finds_problems_with_the_config() {
+    let project = TestProject::new("config");
+    // The default types include `interface`, which this project does not have.
+    project.write("requirements/requirements/interface.yml", "");
+    project.delete(CONFIG);
+    assert_eq!(brief(&project.problems().await), [(Warning, 0, "file not found")]);
+
+    project.write(CONFIG, "# comment\n[server]\nport = 70000\n");
+    let problems = project.problems().await;
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let at = problems[0].location.as_ref().unwrap();
+    assert_eq!((at.line, at.column, at.length), (3, 8, 5));
+    assert_eq!(problems[0].severity, Error);
+}
+
+#[tokio::test]
+async fn finds_missing_folders() {
+    let project = TestProject::new("missing-folder");
+    std::fs::remove_dir_all(project.0.join("requirements/projects")).unwrap();
+    assert_eq!(brief(&project.problems().await), [(Warning, 0, "folder not found")]);
+}
+
+/// Collects log messages so a test can check them.
+struct TestLogger(Mutex<Vec<(log::Level, String)>>);
+
+static LOGGER: TestLogger = TestLogger(Mutex::new(Vec::new()));
+
+impl log::Log for TestLogger {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        self.0.lock().unwrap().push((record.level(), record.args().to_string()));
+    }
+    fn flush(&self) {}
+}
+
+#[tokio::test]
+async fn problems_are_logged() {
+    log::set_logger(&LOGGER).unwrap();
+    log::set_max_level(log::LevelFilter::Trace);
+
+    let project = TestProject::new("logged");
+    project.write(SOFTWARE, "r3:\nr00000004:\n  type: software\n  requirement: x\n");
+    project.problems().await;
+
+    // Other tests log at the same time, so look only at this project's messages.
+    let path = project.0.join("requirements").join("requirements").join("software.yml");
+    let path = path.display().to_string();
+    let logged = LOGGER.0.lock().unwrap().clone();
+    let logged: Vec<_> = logged.into_iter().filter(|(_, text)| text.contains(&path)).collect();
+    assert_eq!(
+        logged,
+        [
+            (log::Level::Error, format!("{path}:1:1: invalid r index `r3`")),
+            (log::Level::Warn, format!("{path}:2:1: no blank line before r00000004")),
+        ]
+    );
+}
+
+#[test]
+fn programs_pass_a_good_project() {
+    let project = TestProject::new("programs-good");
+    for folder in ["", "requirements/config"] {
+        assert_eq!(
+            project.run(env!("CARGO_BIN_EXE_check_only"), folder),
+            (Some(0), "check passed: no problems found\n".into())
+        );
+        assert_eq!(
+            project.run(env!("CARGO_BIN_EXE_lint_only"), folder),
+            (Some(0), "lint passed: no problems found\n".into())
+        );
+    }
+}
+
+#[test]
+fn programs_fail_a_project_with_problems() {
+    let project = TestProject::new("programs-bad");
+    project.write(
+        SOFTWARE,
+        "r00000003:\n  type: software\n  requirement: x\n  surprise: field\n\nr00000004:\n  type: service\n  requirement: x\n",
+    );
+    assert_eq!(
+        project.run(env!("CARGO_BIN_EXE_check_only"), ""),
+        (Some(1), "check failed: problems found; run lint_only to see them\n".into())
+    );
+
+    let (code, output) = project.run(env!("CARGO_BIN_EXE_lint_only"), "");
+    let path = project.0.join("requirements").join("requirements").join("software.yml");
+    let path = path.display();
+    let expected = format!(
+        "\
+error: r00000003 has an unknown field `surprise`
+ --> {path}:4:3
+  |
+4 |   surprise: field
+  |   ^^^^^^^^
+  |
+  = note: the entry is skipped; a requirement can have the fields type, title, requirement, description, assumptions, component and label
+
+warning: the type `service` of r00000004 does not match its file
+ --> {path}:7:9
+  |
+7 |   type: service
+  |         ^^^^^^^
+  |
+  = note: requirements of this type are stored in service.yml
+
+lint failed: 1 error and 1 warning found
+"
+    );
+    assert_eq!(output, expected);
+    assert_eq!(code, Some(1));
+}
+
+#[test]
+fn programs_fail_without_a_requirements_folder() {
+    let project = TestProject::new("programs-none");
+    std::fs::remove_dir_all(project.0.join("requirements")).unwrap();
+    for (program, name) in [
+        (env!("CARGO_BIN_EXE_check_only"), "check"),
+        (env!("CARGO_BIN_EXE_lint_only"), "lint"),
+    ] {
+        let (code, output) = project.run(program, "");
+        assert_eq!(code, Some(1));
+        assert!(output.starts_with(&format!("{name} failed: no requirements folder found in ")), "{output}");
+    }
+}

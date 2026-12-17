@@ -1,10 +1,15 @@
 //! Reading and writing `.yml` files, shared by the data file modules.
-use std::io::ErrorKind;
+mod node;
+
 use std::path::{Path, PathBuf};
 
-use serde::de::DeserializeOwned;
+use serde::Serializer;
 
 use crate::error::{Error, Result};
+use crate::file::{io_problem, read_text};
+use crate::problem::{link, Location, Problem, Severity};
+
+pub use node::{Content, Node, Span};
 
 /// File ending of the data files.
 pub const FILE_EXTENSION: &str = "yml";
@@ -15,17 +20,13 @@ pub fn file_path(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// Names (without the ending) of the `.yml` files in `dir`, sorted so files
-/// always load in the same order. Logs a warning if the folder is missing and
-/// an error if it cannot be read.
-pub fn file_names(dir: &Path) -> Vec<String> {
+/// always load in the same order. A missing folder is a warning; one that
+/// cannot be read is an error.
+pub fn file_names(dir: &Path, problems: &mut Vec<Problem>) -> Vec<String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            log::warn!("folder {} not found", dir.display());
-            return Vec::new();
-        }
         Err(e) => {
-            log::error!("cannot list folder {}: {e}", dir.display());
+            problems.push(io_problem(dir, "folder", &e, "nothing is loaded from this folder"));
             return Vec::new();
         }
     };
@@ -38,24 +39,76 @@ pub fn file_names(dir: &Path) -> Vec<String> {
     names
 }
 
-/// Read and decode a file. `None` if that fails: a missing file is logged as
-/// a warning, anything else as an error.
-pub fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    let shown = path.display();
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            log::warn!("file {shown} not found");
-            return None;
+/// A parsed file.
+pub struct Document {
+    path: PathBuf,
+    text: String,
+    pub root: Node,
+}
+
+impl Document {
+    /// Read and parse a file. `None` if that fails: a missing file is a
+    /// warning, anything else an error.
+    pub fn read(path: &Path, problems: &mut Vec<Problem>) -> Option<Self> {
+        let text = read_text(path, "nothing is loaded from this file", problems)?;
+        // Some Windows editors start files with a byte order mark.
+        let text = text.trim_start_matches('\u{feff}').to_string();
+        let mut document = Self {
+            path: path.to_path_buf(),
+            text,
+            root: Node { content: Content::Null, span: Span::FILE_START },
+        };
+        match node::parse(&document.text) {
+            Ok(root) => {
+                document.root = root;
+                Some(document)
+            }
+            Err(e) => {
+                problems.push(document.error(
+                    e.span,
+                    format!("invalid YML: {}", e.message),
+                    "the whole file is skipped, because its contents cannot be understood from here on",
+                ));
+                None
+            }
         }
-        Err(e) => {
-            log::error!("cannot read file {shown}: {e}");
-            return None;
+    }
+
+    /// An error at a place in this file.
+    pub fn error(&self, span: Span, title: String, note: impl Into<String>) -> Problem {
+        self.problem(Severity::Error, span, title, note.into())
+    }
+
+    /// A warning at a place in this file.
+    pub fn warning(&self, span: Span, title: String, note: impl Into<String>) -> Problem {
+        self.problem(Severity::Warning, span, title, note.into())
+    }
+
+    fn problem(&self, severity: Severity, span: Span, title: String, note: String) -> Problem {
+        Problem {
+            severity,
+            title,
+            note,
+            path: self.path.clone(),
+            location: Some(Location::new(&self.text, span.start, span.end)),
         }
-    };
-    serde_yaml_ng::from_str(&text)
-        .map_err(|e| log::error!("cannot decode file {shown}: {e}"))
-        .ok()
+    }
+
+    /// A place in this file as `path:line:column`.
+    pub fn link(&self, span: Span) -> String {
+        link(&self.path, span.start.0, span.start.1)
+    }
+
+    /// Whether there is a blank line above `line`. Comments in between are
+    /// part of what follows them.
+    pub fn blank_line_above(&self, line: usize) -> bool {
+        let above: Vec<&str> = self.text.lines().take(line - 1).collect();
+        above
+            .iter()
+            .rev()
+            .find(|text| !text.starts_with('#'))
+            .is_some_and(|text| text.trim().is_empty())
+    }
 }
 
 /// Write encoded text to a file, creating the folder if needed. If encoding
@@ -75,25 +128,11 @@ pub fn write(path: &Path, encoded: serde_yaml_ng::Result<String>) -> Result<()> 
     std::fs::write(path, text).map_err(io_error)
 }
 
-/// Serde support for required text: empty or blank text is an error.
-/// Use with `#[serde(with = "non_empty")]`.
-pub mod non_empty {
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    const MESSAGE: &str = "a required field is empty";
-
-    pub fn serialize<S: Serializer>(text: &str, serializer: S) -> Result<S::Ok, S::Error> {
-        if text.trim().is_empty() {
-            return Err(serde::ser::Error::custom(MESSAGE));
-        }
-        serializer.serialize_str(text)
+/// Serde support for required text: writing empty or blank text is an error.
+/// Use with `#[serde(serialize_with = "non_empty")]`.
+pub fn non_empty<S: Serializer>(text: &str, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if text.trim().is_empty() {
+        return Err(serde::ser::Error::custom("a required field is empty"));
     }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        if text.trim().is_empty() {
-            return Err(serde::de::Error::custom(MESSAGE));
-        }
-        Ok(text)
-    }
+    serializer.serialize_str(text)
 }
