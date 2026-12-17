@@ -446,7 +446,7 @@ fn programs_fail_a_project_with_problems() {
     );
     assert_eq!(
         project.run(env!("CARGO_BIN_EXE_check_only"), ""),
-        (Some(1), "check failed: problems found; run lint_only to see them\n".into())
+        (Some(1), "check failed: problems found; run lint to see them\n".into())
     );
 
     let (code, output) = project.run(env!("CARGO_BIN_EXE_lint_only"), "");
