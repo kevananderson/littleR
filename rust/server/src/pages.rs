@@ -1,24 +1,61 @@
 //! The pages of the user interface. Their HTML is in the `templates` folder.
 use askama::Template;
-use axum::extract::State;
+use axum::extract::{FromRef, State};
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Router;
 use data_files::{Orm, PIndex, Project, RIndex, Requirement};
 
+mod problems;
+mod requirement;
+
 /// Bootstrap, built into the program so that pages work offline.
 const BOOTSTRAP_CSS: &str = include_str!("../static/bootstrap.min.css");
+/// The script of the requirement page.
+const REQUIREMENT_JS: &str = include_str!("../static/requirement.js");
+
+/// What every page can use: the data, and whether its problems were
+/// acknowledged.
+#[derive(Clone)]
+struct AppState {
+    orm: Orm,
+    acknowledged: problems::Acknowledged,
+}
+
+impl FromRef<AppState> for Orm {
+    fn from_ref(state: &AppState) -> Self {
+        state.orm.clone()
+    }
+}
 
 /// The routes of the user interface.
+///
+/// If problems were found when the files were opened, every page leads to the
+/// problems page until the user acknowledges them.
 pub fn router(orm: Orm) -> Router {
+    let state = AppState {
+        orm,
+        acknowledged: problems::Acknowledged::default(),
+    };
     Router::new()
         .route("/", get(index))
+        .route(problems::PAGE, get(problems::page))
+        .route(problems::ACKNOWLEDGE, post(problems::acknowledge))
         .route("/requirements", get(requirements))
+        .route("/requirement/{r}", get(requirement::page))
+        .route("/requirement/{r}/text", post(requirement::edit_text))
+        .route("/requirement/{r}/labels/add", post(requirement::add_label))
+        .route("/requirement/{r}/labels/remove", post(requirement::remove_label))
         .route("/projects", get(projects))
         .route("/static/bootstrap.min.css", get(bootstrap_css))
+        .route("/static/requirement.js", get(requirement_js))
         .fallback(not_found)
-        .with_state(orm)
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            problems::require_acknowledgment,
+        ))
+        .with_state(state)
 }
 
 #[derive(Template)]
@@ -63,6 +100,10 @@ async fn projects(State(orm): State<Orm>) -> Result<Response, PageError> {
 
 async fn bootstrap_css() -> impl IntoResponse {
     ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], BOOTSTRAP_CSS)
+}
+
+async fn requirement_js() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], REQUIREMENT_JS)
 }
 
 #[derive(Template)]

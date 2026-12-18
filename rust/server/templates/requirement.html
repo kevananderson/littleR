@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ r }} - littleR{% endblock %}
+{% block requirements_active %} active{% endblock %}
+{% block content %}
+<h1 id="index">{{ r }}</h1>
+<p class="text-body-secondary">Changes are made as you type. They are kept until the server stops, and are not saved to the files yet.</p>
+
+<form data-part="text" action="/requirement/{{ r }}/text" method="post" class="mb-4">
+  <div class="mb-3">
+    <label for="type" class="form-label">Type</label>
+    <select id="type" name="type" class="form-select">
+      {% for kind in types %}
+      <option value="{{ kind }}"{% if *kind == requirement.kind %} selected{% endif %}>{{ kind }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="mb-3">
+    <label for="title" class="form-label">Title</label>
+    <input id="title" name="title" class="form-control" value="{{ requirement.title }}">
+  </div>
+  <div class="mb-3">
+    <label for="requirement" class="form-label">Requirement</label>
+    <textarea id="requirement" name="requirement" class="form-control" rows="3">{{ requirement.requirement }}</textarea>
+  </div>
+  <div class="mb-3">
+    <label for="description" class="form-label">Description</label>
+    <textarea id="description" name="description" class="form-control" rows="3">{{ requirement.description }}</textarea>
+  </div>
+  <div class="mb-3">
+    <label for="assumptions" class="form-label">Assumptions</label>
+    <textarea id="assumptions" name="assumptions" class="form-control" rows="2">{{ requirement.assumptions }}</textarea>
+  </div>
+  <div class="mb-3">
+    <label for="component" class="form-label">Component</label>
+    <input id="component" name="component" class="form-control" value="{{ requirement.component }}">
+  </div>
+</form>
+
+<h2 class="h5">Labels</h2>
+<div id="labels" class="mb-3">
+{% include "labels.html" %}
+</div>
+<form data-part="add-label" data-replace="labels" action="/requirement/{{ r }}/labels/add" method="post" class="d-flex gap-2" style="max-width: 30rem">
+  <label for="new-label" class="visually-hidden">New label</label>
+  <input id="new-label" name="label" class="form-control" placeholder="New label">
+  <button type="submit" class="btn btn-secondary">Add</button>
+</form>
+
+<div id="problem" class="alert alert-danger alert-dismissible shadow position-fixed bottom-0 start-50 translate-middle-x mb-3 d-none" role="alert" style="max-width: 40rem; z-index: 1050">
+  <span id="problem-text"></span>
+  <button type="button" class="btn-close" id="problem-close" aria-label="Close"></button>
+</div>
+
+<script src="/static/requirement.js"></script>
+{% endblock %}

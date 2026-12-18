@@ -100,3 +100,75 @@ r00000070:
   label:
   - cli
   - verification
+
+r00000090:
+  type: service
+  title: Edit requirements in the user interface.
+  requirement: The user shall be able to edit a requirement from the user interface.
+  description: For now the changes are kept in memory only and are not saved to the files.
+  label:
+  - gui
+  - requirement editing
+
+r00000101:
+  type: service
+  title: Installed with package managers.
+  requirement: littleR shall be installable with common package managers, such as brew and choco.
+  description: The developer installs littleR once and uses it in every project.
+  label:
+  - cli
+  - installation
+
+r00000102:
+  type: service
+  title: Project setup command.
+  requirement: Running littler in a project that has no requirements folder shall create one, with the structure littleR uses.
+  description: This is the first step for a new project. See also the new project template, r00000007.
+  label:
+  - cli
+  - setup
+
+r00000103:
+  type: service
+  title: Import existing requirements.
+  requirement: The user shall be able to import existing requirements into a project.
+  description: Each imported requirement gets a new r index.
+  label:
+  - cli
+  - import
+
+r00000104:
+  type: service
+  title: Requirements checked before merging.
+  requirement: The requirements shall be able to be checked in continuous integration, such as GitHub Actions, so that a merge can be blocked when they have problems.
+  description: The concept of operation shows an example GitHub Actions workflow. The check fails with exit code 1.
+  label:
+  - configuration management
+  - git
+  - verification
+
+r00000105:
+  type: service
+  title: Editor saves without asking.
+  requirement: The user interface shall write each change to the files without asking the user to confirm overwriting them.
+  description: The files are under source control, which keeps every earlier version. Edits made elsewhere can be checked with check and lint, and the problems landing page shows what would be overwritten.
+  label:
+  - gui
+  - requirement editing
+
+r00000106:
+  type: service
+  title: Problems acknowledged before editing.
+  requirement: If problems were found when the files were opened, the user shall acknowledge that saving will overwrite them before using the rest of the user interface.
+  description: Saving rewrites a file from what was read, so skipped entries, comments and layout are lost.
+  label:
+  - gui
+  - verification
+
+r00000107:
+  type: service
+  title: littler command.
+  requirement: littleR shall be used from the command line through one command named littler, with subcommands for its tasks.
+  description: On Windows, where commands are not case sensitive, littleR works too.
+  label:
+  - cli

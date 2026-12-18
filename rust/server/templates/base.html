@@ -10,6 +10,7 @@
   <nav class="navbar navbar-expand bg-body-tertiary border-bottom mb-4">
     <div class="container-fluid">
       <a class="navbar-brand" href="/">littleR</a>
+      {% block menu %}
       <ul class="navbar-nav me-auto">
         <li class="nav-item">
           <a class="nav-link{% block requirements_active %}{% endblock %}" href="/requirements">Requirements</a>
@@ -18,6 +19,7 @@
           <a class="nav-link{% block projects_active %}{% endblock %}" href="/projects">Projects</a>
         </li>
       </ul>
+      {% endblock %}
     </div>
   </nav>
   <main class="container-fluid">

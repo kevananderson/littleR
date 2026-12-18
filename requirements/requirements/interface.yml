@@ -148,7 +148,7 @@ r00000055:
   type: interface
   title: Requirements page.
   requirement: The Requirements menu item shall open a page with a table listing all the requirements.
-  description: The table is read only. Sorting, filtering and a page for each requirement can be added later.
+  description: The title of each requirement links to its page, where it can be edited. Sorting and filtering can be added later.
   label:
   - gui
 
@@ -262,3 +262,164 @@ r00000089:
   label:
   - gui
   - server
+
+r00000091:
+  type: interface
+  title: Requirement page.
+  requirement: Each requirement shall have a page that shows its r index and lets the user edit its type, title, requirement, description, assumptions, component and labels.
+  description: The r index cannot be changed. The page is part of the Requirements menu item.
+  label:
+  - gui
+  - requirement editing
+
+r00000092:
+  type: interface
+  title: Requirement page address.
+  requirement: The page of a requirement shall be served at /requirement/ followed by its r index, such as /requirement/r00000001.
+  description: An invalid r index, or one with no requirement, shows the page not found error page.
+  label:
+  - gui
+  - server
+
+r00000093:
+  type: interface
+  title: Titles link to requirement pages.
+  requirement: The title of each requirement in the requirements table shall link to the page of that requirement.
+  description: A requirement without a title shows (no title) as the link.
+  label:
+  - gui
+  - requirement editing
+
+r00000094:
+  type: interface
+  title: Type chosen from a list.
+  requirement: The type of a requirement shall be chosen from a list of the configured types.
+  description: If the requirement's type is not configured, it is added to the list.
+  label:
+  - gui
+  - requirement editing
+  - requirement type
+
+r00000095:
+  type: interface
+  title: Parts edited separately.
+  requirement: Changes to the text fields, adding a label and removing a label shall each be sent to the server separately, without reloading the page.
+  description: The page uses a small script, built into the program, to send them. There is no button for the text fields; their changes are sent as they are made.
+  label:
+  - gui
+  - requirement editing
+
+r00000096:
+  type: interface
+  title: Edit results shown.
+  requirement: The requirement page shall show when a change was not made, and why.
+  description: A change that was made shows no message. An added or removed label shows in the list of labels straight away.
+  label:
+  - gui
+  - requirement editing
+
+r00000108:
+  type: interface
+  title: Requirements folder structure.
+  requirement: The requirements folder shall hold a config folder with config.toml, a requirements folder with the requirement files, and a projects folder with the project files.
+  description: This is the structure littler creates when it sets up a project.
+  label:
+  - data storage
+  - setup
+
+r00000109:
+  type: interface
+  title: littler check and littler lint.
+  requirement: Running littler check or littler lint anywhere inside a project shall check or lint its requirements.
+  description: They do what the check_only and lint_only programs do.
+  label:
+  - cli
+  - verification
+
+r00000110:
+  type: interface
+  title: littler edit.
+  requirement: Running littler edit anywhere inside a project shall start the user interface for its requirements and open it in the default browser.
+  label:
+  - cli
+  - gui
+
+r00000111:
+  type: interface
+  title: Problems landing page.
+  requirement: If problems were found when the files were opened, the user interface shall open on a page that lists every problem as lint shows it.
+  description: Every other page and every edit leads to this page until the problems are acknowledged. The menu is hidden there until then. The stylesheet and script still load.
+  label:
+  - gui
+  - verification
+
+r00000112:
+  type: interface
+  title: Problems page address.
+  requirement: The problems page shall be served at /problems, and can still be opened after the problems are acknowledged.
+  description: With no problems it says that no problems were found when opening and that any changed made while the editor is opened are overwritten.
+  label:
+  - gui
+  - server
+
+r00000113:
+  type: interface
+  title: Acknowledge button.
+  requirement: The problems page shall have a button that acknowledges that the problems will be overwritten, and then opens the index page.
+  description: The page explains that entries skipped because of errors, comments and the layout of a file are overwritten when it is saved.
+  label:
+  - gui
+  - verification
+
+r00000114:
+  type: interface
+  title: Links that open files in an editor.
+  requirement: Each place on the problems page shall be a link that opens the file at that line and column in VS Code.
+  description: The links use the vscode://file address form.
+  label:
+  - gui
+  - verification
+
+r00000117:
+  type: interface
+  title: User can stop the gui on the menu.
+  requirement: The menu shall have a stop x in the right hand side that will close the gui tab and stop the editor server.
+  description: One final write to file is accomplished prior to shutdown. Closing this way exits the program cleanly.
+  label:
+  - gui
+
+r00000118:
+  type: interface
+  title: Text sent as it changes.
+  requirement: When a text field of a requirement changes, a one-second timer shall start, and when it runs out the current text of the changed fields shall be sent.
+  description: Further typing does not restart the timer, so while the user types, changes are sent once a second. With no change, nothing is sent.
+  label:
+  - gui
+  - requirement editing
+
+r00000119:
+  type: interface
+  title: Text sent when leaving a field.
+  requirement: When the cursor leaves a text field, or the user leaves the page, any change not yet sent shall be sent straight away.
+  description: Clicking outside the field or pressing Tab moves the cursor out of it.
+  label:
+  - gui
+  - requirement editing
+
+r00000120:
+  type: interface
+  title: Invalid changes shown.
+  requirement: When a change to a requirement is refused as invalid, its r index at the top of the page shall turn red, and a message floating at the bottom of the page shall explain the problem.
+  description: An example is deleting all the text of the requirement. Both clear when a change is accepted. Other failures, such as the server not running, are shown in the same message box.
+  label:
+  - gui
+  - requirement editing
+
+r00000124:
+  type: interface
+  title: No Title.
+  requirement: Whe no title is included, all places where the title would be displayed show the requirement itself.
+  description: If the requirement is too long for the display, it is displayed truncated.
+  label:
+  - gui
+  - requirement editing

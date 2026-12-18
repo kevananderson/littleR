@@ -262,3 +262,76 @@ r00000085:
   label:
   - data storage
   - logging
+
+r00000098:
+  type: software
+  title: Requirements changed through the ORM.
+  requirement: The ORM shall let a requirement be changed in a single request, in memory only.
+  description: The actor makes the change, so no other request can come between reading and changing the requirement. A change that would leave type or requirement empty, or that is for an r index with no requirement, is refused and changes nothing.
+  label:
+  - orm
+  - requirement editing
+
+r00000099:
+  type: software
+  title: Edits only from the user interface.
+  requirement: The server shall refuse an edit that does not carry the header the requirement page sends.
+  description: Other websites cannot make a browser send this header to the server, so they cannot change requirements.
+  label:
+  - requirement editing
+  - security
+  - server
+
+r00000100:
+  type: software
+  title: Edited text tidied.
+  requirement: Text edited in the user interface shall be stored with the line endings used in the files, and one-line fields shall have spaces removed from both ends.
+  description: Text that is only spaces becomes empty. Browsers send line breaks as CR LF, but the files use LF.
+  label:
+  - requirement editing
+  - server
+
+r00000115:
+  type: software
+  title: Acknowledgment lasts until the server stops.
+  requirement: The server shall remember that the problems were acknowledged until it stops, for every page and every browser window.
+  description: After a restart the files are read again, and any problems must be acknowledged again.
+  label:
+  - server
+  - verification
+
+r00000116:
+  type: software
+  title: Edits refused until acknowledged.
+  requirement: Until the problems are acknowledged, the server shall refuse an edit with a message saying that the problems must be acknowledged first.
+  description: This covers a requirement page that was opened before the server restarted.
+  label:
+  - requirement editing
+  - server
+
+r00000121:
+  type: software
+  title: Only changed fields sent.
+  requirement: The requirement page shall send only the text fields that changed, and the server shall change only the fields it is sent.
+  description: An edit therefore never overwrites a field that it did not change, such as the labels.
+  label:
+  - requirement editing
+  - server
+
+r00000122:
+  type: software
+  title: Refused fields sent again.
+  requirement: Fields refused by the server shall be sent again with the next change, until they are accepted.
+  description: This keeps what the page shows and what the server holds the same.
+  label:
+  - gui
+  - requirement editing
+
+r00000123:
+  type: software
+  title: Changes sent in order.
+  requirement: The requirement page shall send one change at a time, in the order the changes were made.
+  description: A later change can then never be overtaken by an earlier one.
+  label:
+  - gui
+  - requirement editing

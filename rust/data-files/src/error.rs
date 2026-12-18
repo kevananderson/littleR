@@ -33,6 +33,14 @@ pub enum Error {
         source: serde_yaml_ng::Error,
     },
 
+    /// There is no requirement with this r index.
+    #[error("requirement {0} does not exist")]
+    RequirementNotFound(crate::RIndex),
+
+    /// A requirement was not changed, because the change would make it invalid.
+    #[error("{r} cannot be changed: {reason}")]
+    InvalidRequirement { r: crate::RIndex, reason: String },
+
     /// The ORM actor has stopped and can no longer answer requests.
     #[error("the ORM actor has shut down")]
     ActorClosed,

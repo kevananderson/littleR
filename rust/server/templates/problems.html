@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Problems - littleR{% endblock %}
+{% block menu %}{% if !must_acknowledge %}{{ super() }}{% endif %}{% endblock %}
+{% block content %}
+<h1>Problems in the requirements</h1>
+{% if must_acknowledge %}
+<div class="alert alert-warning">
+  <p>These problems were found when the files were opened.</p>
+  <p class="mb-0">Saving from littleR rewrites a file from what it could read. Entries that were
+  skipped because of errors, comments and the file's layout will be overwritten. Fix the files
+  first if you want to keep them, then restart littleR.</p>
+</div>
+{% endif %}
+{% for problem in problems %}
+<pre class="border rounded p-3 bg-body-tertiary">{{ problem.before }}<a href="{{ problem.editor_link }}" title="Open in VS Code">{{ problem.link }}</a>{{ problem.after }}</pre>
+{% endfor %}
+<p><strong>{{ summary }}</strong></p>
+{% if must_acknowledge %}
+<form action="/problems/acknowledge" method="post">
+  <button type="submit" class="btn btn-warning">I understand these problems will be overwritten</button>
+</form>
+{% endif %}
+{% endblock %}

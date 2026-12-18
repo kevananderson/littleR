@@ -698,6 +698,7 @@ dependencies = [
  "env_logger",
  "log",
  "open",
+ "serde",
  "thiserror",
  "tokio",
  "tower",

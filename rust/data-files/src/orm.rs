@@ -119,6 +119,25 @@ impl Orm {
         self.ask(|reply| Request::GetRequirement { r, reply }).await
     }
 
+    /// Change the requirement with index `r`, and get the changed copy.
+    ///
+    /// `change` is applied by the actor, so no other request can come in
+    /// between reading and changing the requirement. It can refuse the change
+    /// by returning why.
+    ///
+    /// Only the ORM's copy changes; the files are not written. Fails if there
+    /// is no requirement with index `r`, if `change` refuses, or if the
+    /// changed requirement is not valid (see [`Requirement::problem`]); the
+    /// requirement then stays as it was.
+    pub async fn change_requirement<F>(&self, r: RIndex, change: F) -> Result<Requirement>
+    where
+        F: FnOnce(&mut Requirement) -> std::result::Result<(), String> + Send + 'static,
+    {
+        let change = Box::new(change);
+        self.ask(|reply| Request::ChangeRequirement { r, change, reply })
+            .await?
+    }
+
     /// Get a copy of all projects, keyed by p index.
     pub async fn projects(&self) -> Result<Projects> {
         self.ask(|reply| Request::GetProjects { reply }).await
@@ -140,10 +159,10 @@ impl Orm {
     }
 }
 
+/// A change to a requirement. Returns why it is refused, if it is.
+type Change = Box<dyn FnOnce(&mut Requirement) -> std::result::Result<(), String> + Send>;
+
 /// Messages the actor understands. Each carries a channel for the reply.
-// Only read requests exist so far; write requests will follow.
-#[allow(clippy::enum_variant_names)]
-#[derive(Debug)]
 enum Request {
     GetConfig {
         reply: oneshot::Sender<Config>,
@@ -154,6 +173,11 @@ enum Request {
     GetRequirement {
         r: RIndex,
         reply: oneshot::Sender<Option<Requirement>>,
+    },
+    ChangeRequirement {
+        r: RIndex,
+        change: Change,
+        reply: oneshot::Sender<Result<Requirement>>,
     },
     GetProjects {
         reply: oneshot::Sender<Projects>,
@@ -196,6 +220,9 @@ impl OrmActor {
             Request::GetRequirement { r, reply } => {
                 let _ = reply.send(self.requirements.get(&r).cloned());
             }
+            Request::ChangeRequirement { r, change, reply } => {
+                let _ = reply.send(self.change_requirement(r, change));
+            }
             Request::GetProjects { reply } => {
                 let _ = reply.send(self.projects.clone());
             }
@@ -206,6 +233,23 @@ impl OrmActor {
                 let _ = reply.send(self.problems.clone());
             }
         }
+    }
+}
+
+impl OrmActor {
+    fn change_requirement(&mut self, r: RIndex, change: Change) -> Result<Requirement> {
+        let Some(current) = self.requirements.get_mut(&r) else {
+            return Err(Error::RequirementNotFound(r));
+        };
+        // Change a copy, so that a refused change leaves no trace.
+        let mut changed = current.clone();
+        let refused = |reason: String| Error::InvalidRequirement { r, reason };
+        change(&mut changed).map_err(refused)?;
+        if let Some(reason) = changed.problem() {
+            return Err(refused(reason.into()));
+        }
+        *current = changed.clone();
+        Ok(changed)
     }
 }
 

@@ -80,6 +80,47 @@ async fn actor_loads_every_entry_in_the_project_files() {
 }
 
 #[tokio::test]
+async fn actor_changes_a_requirement_in_memory_only() {
+    let orm = Orm::open_from(crate_dir()).unwrap();
+    let (r, mut changed) = project_requirements().into_iter().next().unwrap();
+    changed.title = "Changed by a test".into();
+    let answer = orm
+        .change_requirement(r, |req| {
+            req.title = "Changed by a test".into();
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(answer, changed);
+    assert_eq!(orm.requirement(r).await.unwrap(), Some(changed.clone()));
+    // The files are not written.
+    assert_ne!(project_requirements()[&r], changed);
+
+    // An invalid or refused change, or a missing requirement, changes nothing.
+    let err = orm
+        .change_requirement(r, |req| {
+            req.title = "Not kept".into();
+            req.requirement.clear();
+            Ok(())
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidRequirement { .. }), "{err}");
+    let err = orm
+        .change_requirement(r, |req| {
+            req.title = "Not kept".into();
+            Err("no".into())
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(&err, Error::InvalidRequirement { reason, .. } if reason == "no"), "{err}");
+    assert_eq!(orm.requirement(r).await.unwrap(), Some(changed));
+    let missing = RIndex::new(RIndex::MAX).unwrap();
+    let err = orm.change_requirement(missing, |_| Ok(())).await.unwrap_err();
+    assert!(matches!(err, Error::RequirementNotFound(_)), "{err}");
+}
+
+#[tokio::test]
 async fn actor_returns_projects_from_files() {
     let orm = Orm::open_from(crate_dir()).unwrap();
     let dir = crate_dir().join("../../requirements/projects");

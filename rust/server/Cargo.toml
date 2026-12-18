@@ -10,6 +10,7 @@ data-files.workspace = true
 env_logger.workspace = true
 log.workspace = true
 open.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
 

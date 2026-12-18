@@ -116,6 +116,20 @@ pub struct Requirement {
     pub label: BTreeSet<String>,
 }
 
+impl Requirement {
+    /// Why the requirement is not valid, or `None` if it is: `type` and
+    /// `requirement` must not be empty.
+    pub fn problem(&self) -> Option<&'static str> {
+        if self.kind.trim().is_empty() {
+            Some("The type must not be empty.")
+        } else if self.requirement.trim().is_empty() {
+            Some("The requirement must not be empty.")
+        } else {
+            None
+        }
+    }
+}
+
 /// Path of the file that holds requirements of type `kind`.
 pub fn file_path(dir: &Path, kind: &str) -> PathBuf {
     yml::file_path(dir, kind)
@@ -495,6 +509,21 @@ mod tests {
         let yaml = to_yml(&Requirements::from([(r(10), req.clone()), (r(2), req)])).unwrap();
         let entry = "  type: service\n  title: Title\n  requirement: Text\n  label:\n  - a\n  - b\n";
         assert_eq!(yaml, format!("r00000002:\n{entry}\nr00000010:\n{entry}"));
+    }
+
+    #[test]
+    fn requirement_needs_type_and_requirement() {
+        let mut req = Requirement {
+            kind: "service".into(),
+            requirement: "x".into(),
+            ..Requirement::default()
+        };
+        assert_eq!(req.problem(), None);
+        req.requirement = " ".into();
+        assert!(req.problem().is_some());
+        req.requirement = "x".into();
+        req.kind.clear();
+        assert!(req.problem().is_some());
     }
 
     #[test]
