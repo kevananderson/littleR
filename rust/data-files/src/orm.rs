@@ -14,6 +14,7 @@ use tokio::time::Instant;
 
 use crate::config::Config;
 use crate::error::{Error, Result};
+use crate::history::{self, History};
 use crate::problem::{self, Problem};
 use crate::project::{self, PIndex, Project, Projects};
 use crate::requirement::{self, RIndex, Requirement, Requirements};
@@ -121,6 +122,7 @@ impl Orm {
             receiver,
             changed: BTreeSet::new(),
             write_at: None,
+            history: History::new(history::DEPTH),
         };
         tokio::spawn(actor.run());
 
@@ -155,6 +157,10 @@ impl Orm {
 
     /// Change the requirement with index `r`, and get the changed copy.
     ///
+    /// The change is kept so it can be undone, under `scope`: the place it
+    /// was made, such as a page. See [`Orm::undo`]. A change that changes
+    /// nothing is not kept.
+    ///
     /// `change` is applied by the actor, so no other request can come in
     /// between reading and changing the requirement. It can refuse the change
     /// by returning why.
@@ -167,13 +173,45 @@ impl Orm {
     /// if the changed requirement is not valid (see [`Requirement::problem`])
     /// or if its new type is not configured; the requirement then stays as
     /// it was.
-    pub async fn change_requirement<F>(&self, r: RIndex, change: F) -> Result<Requirement>
+    pub async fn change_requirement<F>(
+        &self,
+        r: RIndex,
+        scope: impl Into<String>,
+        change: F,
+    ) -> Result<Requirement>
     where
         F: FnOnce(&mut Requirement) -> std::result::Result<(), String> + Send + 'static,
     {
         let change = Box::new(change);
-        self.ask(|reply| Request::ChangeRequirement { r, change, reply })
-            .await?
+        let scope = scope.into();
+        self.ask(|reply| Request::ChangeRequirement {
+            r,
+            scope,
+            change,
+            reply,
+        })
+        .await?
+    }
+
+    /// Undo the latest change made in `scope` that is not undone yet, and get
+    /// the requirement as it is now. `None` if there is nothing to undo.
+    ///
+    /// The last [`history::DEPTH`] changes, of every scope together, are
+    /// kept. Fails, changing nothing, if the requirement's text and labels are
+    /// no longer those after the change, because it was changed in some other
+    /// way since. A redo fails the same way if they are no longer those
+    /// before the change.
+    pub async fn undo(&self, scope: impl Into<String>) -> Result<Option<(RIndex, Requirement)>> {
+        let scope = scope.into();
+        self.ask(|reply| Request::Step { scope, undo: true, reply }).await?
+    }
+
+    /// Redo the change undone last in `scope`, and get the requirement as it
+    /// is now. `None` if there is nothing to redo: nothing was undone, or a
+    /// change was made in the scope since.
+    pub async fn redo(&self, scope: impl Into<String>) -> Result<Option<(RIndex, Requirement)>> {
+        let scope = scope.into();
+        self.ask(|reply| Request::Step { scope, undo: false, reply }).await?
     }
 
     /// Write the changed files now, instead of waiting for the timer. Call it
@@ -232,8 +270,15 @@ enum Request {
     },
     ChangeRequirement {
         r: RIndex,
+        scope: String,
         change: Change,
         reply: oneshot::Sender<Result<Requirement>>,
+    },
+    /// Undo or redo.
+    Step {
+        scope: String,
+        undo: bool,
+        reply: oneshot::Sender<Result<Option<(RIndex, Requirement)>>>,
     },
     GetProjects {
         reply: oneshot::Sender<Projects>,
@@ -267,6 +312,8 @@ struct OrmActor {
     changed: BTreeSet<String>,
     /// When to write them.
     write_at: Option<Instant>,
+    /// The changes, to undo and redo.
+    history: History,
 }
 
 impl OrmActor {
@@ -304,8 +351,16 @@ impl OrmActor {
             Request::GetRequirement { r, reply } => {
                 let _ = reply.send(self.requirements.get(&r).cloned());
             }
-            Request::ChangeRequirement { r, change, reply } => {
-                let _ = reply.send(self.change_requirement(r, change));
+            Request::ChangeRequirement {
+                r,
+                scope,
+                change,
+                reply,
+            } => {
+                let _ = reply.send(self.change_requirement(r, scope, change));
+            }
+            Request::Step { scope, undo, reply } => {
+                let _ = reply.send(self.step(&scope, undo));
             }
             Request::GetProjects { reply } => {
                 let _ = reply.send(self.projects.clone());
@@ -327,7 +382,12 @@ impl OrmActor {
 }
 
 impl OrmActor {
-    fn change_requirement(&mut self, r: RIndex, change: Change) -> Result<Requirement> {
+    fn change_requirement(
+        &mut self,
+        r: RIndex,
+        scope: String,
+        change: Change,
+    ) -> Result<Requirement> {
         let Some(current) = self.requirements.get_mut(&r) else {
             return Err(Error::RequirementNotFound(r));
         };
@@ -342,10 +402,46 @@ impl OrmActor {
         if changed.kind != current.kind && !types.contains(&changed.kind) {
             return Err(refused(format!("The type `{}` is not configured.", changed.kind)));
         }
-        let old_kind = std::mem::replace(current, changed.clone()).kind;
-        self.mark_changed(old_kind);
+        if changed == *current {
+            return Ok(changed);
+        }
+        let before = std::mem::replace(current, changed.clone());
+        self.mark_changed(before.kind.clone());
         self.mark_changed(changed.kind.clone());
+        self.history.record(scope, r, before, changed.clone());
         Ok(changed)
+    }
+
+    /// Undo or redo a change in `scope`.
+    fn step(&mut self, scope: &str, undo: bool) -> Result<Option<(RIndex, Requirement)>> {
+        let found = if undo {
+            self.history.next_undo(scope)
+        } else {
+            self.history.next_redo(scope)
+        };
+        let Some(change) = found else {
+            return Ok(None);
+        };
+        let (from, to) = if undo {
+            (&change.after, &change.before)
+        } else {
+            (&change.before, &change.after)
+        };
+        let r = change.r;
+        let current = match self.requirements.get_mut(&r) {
+            Some(current) if current == from => current,
+            _ => {
+                let what = if undo { "undone" } else { "redone" };
+                let reason = format!("The requirement was changed elsewhere, so the change cannot be {what}.");
+                return Err(Error::InvalidRequirement { r, reason });
+            }
+        };
+        let old_kind = std::mem::replace(current, to.clone()).kind;
+        let now = to.clone();
+        change.undone = undo;
+        self.mark_changed(old_kind);
+        self.mark_changed(now.kind.clone());
+        Ok(Some((r, now)))
     }
 
     /// Note that the file of a type must be written, and start the timer if

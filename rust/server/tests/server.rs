@@ -475,3 +475,46 @@ async fn server_uses_the_configured_port_and_reports_it_taken() {
         Ok(_) => panic!("the port should be taken"),
     }
 }
+
+#[tokio::test]
+async fn undo_and_redo_work_on_the_page_they_are_sent_from() {
+    let orm = orm("undo", "");
+    post(&orm, "/requirement/r00000002/text", "title=One", true).await;
+    post(&orm, "/requirement/r00000001/text", "title=Elsewhere", true).await;
+    post(&orm, "/requirement/r00000002/labels/add", "label=alpha", true).await;
+
+    let (status, answer) = post(&orm, "/requirement/r00000002/undo", "", true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(answer.contains(r#""note":"Undone.""#), "{answer}");
+    assert!(answer.contains(r#""type":"service""#) && answer.contains(r#""title":"One""#), "{answer}");
+    assert!(!answer.contains("alpha") && answer.contains(r#"value=\"menu\""#), "{answer}");
+
+    let (_, answer) = post(&orm, "/requirement/r00000002/undo", "", true).await;
+    assert!(answer.contains(r#""title":"<b>Second</b>""#), "{answer}");
+    let (_, answer) = post(&orm, "/requirement/r00000002/undo", "", true).await;
+    assert_eq!(answer, r#"{"note":"Nothing to undo on this page.","fields":null,"labels":null}"#);
+    // The change made on another page stays.
+    let first = orm.requirement("r00000001".parse().unwrap()).await.unwrap().unwrap();
+    assert_eq!(first.title, "Elsewhere");
+
+    let (_, answer) = post(&orm, "/requirement/r00000002/redo", "", true).await;
+    assert!(answer.contains(r#""note":"Redone.""#) && answer.contains(r#""title":"One""#), "{answer}");
+    post(&orm, "/requirement/r00000002/text", "title=Two", true).await;
+    let (_, answer) = post(&orm, "/requirement/r00000002/redo", "", true).await;
+    assert!(answer.contains("Nothing to redo on this page."), "{answer}");
+
+    // Like edits, undo only comes from the page.
+    let (status, _) = post(&orm, "/requirement/r00000002/undo", "", false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn requirement_page_explains_undo() {
+    let (_, _, page) = get("undo-page", "/requirement/r00000002").await;
+    assert!(page.contains(r#"data-undo="/requirement/r00000002/undo""#), "{page}");
+    assert!(page.contains(r#"data-redo="/requirement/r00000002/redo""#));
+    assert!(page.contains("Ctrl+Z undoes a change made on this page"));
+    // What an undo changed is purple, and what it removed deep red.
+    assert!(page.contains(".undo-added { color: #6f42c1; }"));
+    assert!(page.contains(".undo-removed { color: #8b0000; text-decoration: line-through; }"));
+}

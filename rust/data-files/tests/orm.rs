@@ -128,7 +128,7 @@ fn r(n: u32) -> RIndex {
 /// Change the title of a requirement.
 async fn retitle(orm: &Orm, n: u32, title: &str) {
     let title = title.to_string();
-    orm.change_requirement(r(n), move |req| {
+    orm.change_requirement(r(n), "test", move |req| {
         req.title = title;
         Ok(())
     })
@@ -144,7 +144,7 @@ async fn actor_changes_a_requirement() {
     let mut changed = orm.requirement(r).await.unwrap().unwrap();
     changed.title = "Changed by a test".into();
     let answer = orm
-        .change_requirement(r, |req| {
+        .change_requirement(r, "test", |req| {
             req.title = "Changed by a test".into();
             Ok(())
         })
@@ -155,7 +155,7 @@ async fn actor_changes_a_requirement() {
 
     // An invalid or refused change, or a missing requirement, changes nothing.
     let err = orm
-        .change_requirement(r, |req| {
+        .change_requirement(r, "test", |req| {
             req.title = "Not kept".into();
             req.requirement.clear();
             Ok(())
@@ -164,7 +164,7 @@ async fn actor_changes_a_requirement() {
         .unwrap_err();
     assert!(matches!(err, Error::InvalidRequirement { .. }), "{err}");
     let err = orm
-        .change_requirement(r, |req| {
+        .change_requirement(r, "test", |req| {
             req.title = "Not kept".into();
             Err("no".into())
         })
@@ -172,7 +172,7 @@ async fn actor_changes_a_requirement() {
         .unwrap_err();
     assert!(matches!(&err, Error::InvalidRequirement { reason, .. } if reason == "no"), "{err}");
     let err = orm
-        .change_requirement(r, |req| {
+        .change_requirement(r, "test", |req| {
             req.kind = "other".into();
             Ok(())
         })
@@ -181,7 +181,7 @@ async fn actor_changes_a_requirement() {
     assert!(matches!(&err, Error::InvalidRequirement { reason, .. } if reason == "The type `other` is not configured."), "{err}");
     assert_eq!(orm.requirement(r).await.unwrap(), Some(changed));
     let missing = RIndex::new(RIndex::MAX).unwrap();
-    let err = orm.change_requirement(missing, |_| Ok(())).await.unwrap_err();
+    let err = orm.change_requirement(missing, "test", |_| Ok(())).await.unwrap_err();
     assert!(matches!(err, Error::RequirementNotFound(_)), "{err}");
 }
 
@@ -225,7 +225,7 @@ async fn changes_are_written_a_second_after_the_first_change() {
 async fn changing_the_type_writes_both_files() {
     let folder = TempFolder::new("type");
     let orm = folder.orm();
-    orm.change_requirement(r(2), |req| {
+    orm.change_requirement(r(2), "test", |req| {
         req.kind = "software".into();
         Ok(())
     })
@@ -249,4 +249,71 @@ async fn changes_are_written_when_every_handle_is_dropped() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the change was not written: {}", folder.read("service"));
+}
+
+#[tokio::test]
+async fn changes_are_undone_and_redone_in_their_scope() {
+    let folder = TempFolder::new("undo");
+    let orm = folder.orm();
+    let title = |orm: Orm, n| async move { orm.requirement(r(n)).await.unwrap().unwrap().title };
+    orm.change_requirement(r(1), "page 1", |req| {
+        req.title = "A".into();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm.change_requirement(r(2), "page 2", |req| {
+        req.title = "B".into();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm.change_requirement(r(1), "page 1", |req| {
+        req.kind = "software".into();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    // A change that changes nothing is not kept.
+    orm.change_requirement(r(1), "page 1", |_| Ok(())).await.unwrap();
+
+    // Undoing the type change moves the requirement back to its file.
+    let (undone, now) = orm.undo("page 1").await.unwrap().unwrap();
+    assert_eq!((undone, now.kind.as_str(), now.title.as_str()), (r(1), "service", "A"));
+    orm.undo("page 1").await.unwrap().unwrap();
+    assert_eq!(title(orm.clone(), 1).await, "");
+    assert_eq!(orm.undo("page 1").await.unwrap(), None);
+    // The other page keeps its change.
+    assert_eq!(title(orm.clone(), 2).await, "B");
+
+    orm.redo("page 1").await.unwrap().unwrap();
+    assert_eq!(title(orm.clone(), 1).await, "A");
+    // A new change on the page ends its redo.
+    orm.change_requirement(r(1), "page 1", |req| {
+        req.title = "C".into();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(orm.redo("page 1").await.unwrap(), None);
+
+    orm.write_changes().await.unwrap();
+    assert!(folder.read("service").contains("  title: C\n"));
+}
+
+#[tokio::test]
+async fn a_change_made_elsewhere_is_not_undone() {
+    let folder = TempFolder::new("undo-elsewhere");
+    let orm = folder.orm();
+    for (scope, title) in [("page", "A"), ("elsewhere", "B")] {
+        orm.change_requirement(r(1), scope, move |req| {
+            req.title = title.into();
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
+    let err = orm.undo("page").await.unwrap_err();
+    assert!(matches!(err, Error::InvalidRequirement { .. }), "{err}");
+    assert_eq!(orm.requirement(r(1)).await.unwrap().unwrap().title, "B");
 }

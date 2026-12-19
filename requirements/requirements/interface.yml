@@ -465,3 +465,62 @@ r00000140:
   label:
   - gui
   - setup
+
+r00000144:
+  type: interface
+  title: Undo and redo.
+  requirement: The user shall be able to undo and redo the changes made in the user interface.
+  component: undo
+  label:
+  - gui
+  - requirement editing
+  - undo
+
+r00000145:
+  type: interface
+  title: Undo and redo keys.
+  requirement: On the requirement page, Ctrl+Z (Cmd+Z on a Mac) shall undo the latest change made on that page, and Ctrl+Shift+Z (Cmd+Shift+Z on a Mac) shall redo the change undone last.
+  description: The keys work everywhere on the page, also inside a text box, instead of the browser's own undo. Typing not sent yet is sent first, so it can be undone too. The page explains the keys.
+  label:
+  - gui
+  - requirement editing
+  - undo
+
+r00000153:
+  type: interface
+  title: Undo shown.
+  requirement: After an undo or a redo, the requirement page shall show the text fields and labels as they are now, and a short note saying what was done.
+  description: 'The note floats at the bottom of the page and goes away by itself after three seconds. It says "Undone.", "Redone.", or that there is nothing to undo or redo on this page.'
+  label:
+  - gui
+  - undo
+
+r00000157:
+  type: interface
+  title: Undo changes colored.
+  requirement: After an undo or a redo, the text and labels it added or changed shall be purple, and the text and labels it removed deep red, for as long as its note is shown. The removed text and labels shall then disappear.
+  description: A changed type is shown purple. Removed text is also struck through. The colors end with the note, when the note is closed, and at the next undo or redo.
+  component: undo
+  label:
+  - gui
+  - undo
+
+r00000158:
+  type: interface
+  title: Text changes colored word by word.
+  requirement: The colors of an undo or a redo shall show which words of a text field were added, changed or removed.
+  description: A text box can only show its text in one color, so a colored copy of the text covers the box while the colors show. For very long texts, all of the old text is shown removed and all of the new text added.
+  component: undo
+  label:
+  - gui
+  - undo
+
+r00000159:
+  type: interface
+  title: Typing ends the colors.
+  requirement: Typing or clicking on the requirement page shall end the colors of an undo or a redo straight away.
+  description: The colored copy covers the text box, so it must never hide what the user types.
+  component: undo
+  label:
+  - gui
+  - undo

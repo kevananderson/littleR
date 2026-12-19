@@ -3,9 +3,10 @@
 {% block requirements_active %} active{% endblock %}
 {% block content %}
 <h1 id="index">{{ r }}</h1>
-<p class="text-body-secondary">Changes are made as you type, and saved to the files within a second.</p>
+<p class="text-body-secondary">Changes are made as you type, and saved to the files within a second.
+Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (⌘Z and ⌘⇧Z on a Mac).</p>
 
-<form data-part="text" action="/requirement/{{ r }}/text" method="post" class="mb-4">
+<form data-part="text" action="/requirement/{{ r }}/text" data-undo="/requirement/{{ r }}/undo" data-redo="/requirement/{{ r }}/redo" method="post" class="mb-4">
   <div class="mb-3">
     <label for="type" class="form-label">Type</label>
     <select id="type" name="type" class="form-select">
@@ -51,5 +52,13 @@
   <button type="button" class="btn-close" id="problem-close" aria-label="Close"></button>
 </div>
 
+<style>
+  /* What an undo or redo changed, shown while its note is. */
+  .undo-added { color: #6f42c1; }
+  .undo-removed { color: #8b0000; text-decoration: line-through; }
+  .badge.undo-added { background-color: #6f42c1 !important; color: #fff !important; }
+  .badge.undo-removed { background-color: #8b0000 !important; color: #fff !important; }
+  .undo-cover { position: absolute; pointer-events: none; overflow: hidden; }
+</style>
 <script src="/static/requirement.js"></script>
 {% endblock %}

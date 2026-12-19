@@ -266,7 +266,7 @@ r00000085:
 r00000098:
   type: software
   title: Requirements changed through the ORM.
-  requirement: The ORM shall let a requirement be changed in a single request.
+  requirement: The ORM shall let a requirement be changed in a single request, and keep the change so it can be undone.
   description: The actor makes the change, so no other request can come between reading and changing the requirement. A change that would leave type or requirement empty, that changes the type to one that is not configured, or that is for an r index with no requirement, is refused and changes nothing.
   label:
   - orm
@@ -313,7 +313,7 @@ r00000121:
   type: software
   title: Only changed fields sent.
   requirement: The requirement page shall send only the text fields that changed, and the server shall change only the fields it is sent.
-  description: An edit therefore never overwrites a field that it did not change, such as the labels.
+  description: An edit therefore never overwrites a field that it did not change, such as the labels. Each changed field is sent in its own request.
   label:
   - requirement editing
   - server
@@ -424,3 +424,94 @@ r00000142:
   label:
   - configuration
   - requirement type
+
+r00000146:
+  type: software
+  title: One change per field.
+  requirement: Each text field that changed shall be sent to the server in its own request, so that each is a separate change.
+  description: Changing the title and the requirement in the same second makes two changes, which are undone one at a time.
+  label:
+  - gui
+  - requirement editing
+  - undo
+
+r00000147:
+  type: software
+  title: Changes kept for undo.
+  requirement: Each change accepted by the ORM shall contain the r index, the page the change was made on, and the requirement's text and labels before and after the change.
+  description: Undo puts back the text and labels from before the change, and redo those from after it. A change that changes nothing is not kept.
+  label:
+  - orm
+  - undo
+
+r00000148:
+  type: software
+  title: Common list of changes.
+  requirement: The changes of every page shall be kept in one list, holding the last 10000 changes.
+  description: When there are more, the oldest is forgotten. The list is kept in memory, so it starts empty when the server starts.
+  label:
+  - orm
+  - undo
+
+r00000149:
+  type: software
+  title: Undo per page.
+  requirement: Undo and redo shall only affect the changes made on the page where the user is.
+  description: Each change contains the address of the page it was made on, such as /requirement/r00000002.
+  label:
+  - requirement editing
+  - undo
+
+r00000150:
+  type: software
+  title: Redo until a new change.
+  requirement: A change that was undone shall only be redone as long as no new change is made on the same page.
+  description: A new change on another page does not affect it.
+  label:
+  - requirement editing
+  - undo
+
+r00000151:
+  type: software
+  title: Navigation makes no changes.
+  requirement: Opening pages of the user interface shall not create changes.
+  label:
+  - gui
+  - undo
+
+r00000152:
+  type: software
+  title: Undo refused after other changes.
+  requirement: An undo shall be refused, changing nothing, if the requirement's text and labels are no longer those after the change; a redo, if they are no longer those before it.
+  description: That happens only if the requirement was changed in some other way since, and undoing would throw that change away. The page shows the message in its floating box. Today a requirement is only changed on its own page, so this guards against future ways of changing it.
+  label:
+  - errors
+  - undo
+
+r00000154:
+  type: software
+  title: Undo saved.
+  requirement: Undone and redone changes shall be written to the files like any other change.
+  label:
+  - data storage
+  - undo
+
+r00000155:
+  type: software
+  title: History kept by the ORM.
+  requirement: The list of changes shall be kept by the ORM actor, with the page as a name given by the server.
+  description: The actor is the only owner of the requirements, so it can check and apply an undo in the same step as it changes the requirement, and any future front end, such as the littler CLI, gets undo too. The ORM does not know what a page is; to it the page is the name of a group of changes.
+  label:
+  - actor
+  - orm
+  - undo
+
+r00000156:
+  type: software
+  title: Undo addresses.
+  requirement: The page shall undo by posting to /requirement/<r index>/undo and redo by posting to /requirement/<r index>/redo.
+  description: Like edits, they need the header the page's script sends. The answer gives the note, the text fields and the labels part.
+  label:
+  - gui
+  - server
+  - undo

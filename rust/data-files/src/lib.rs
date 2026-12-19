@@ -1,6 +1,7 @@
 pub mod config;
 pub mod error;
 mod file;
+mod history;
 pub mod orm;
 pub mod problem;
 pub mod project;

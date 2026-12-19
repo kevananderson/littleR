@@ -47,6 +47,8 @@ pub fn router(orm: Orm) -> Router {
         .route("/requirement/{r}/text", post(requirement::edit_text))
         .route("/requirement/{r}/labels/add", post(requirement::add_label))
         .route("/requirement/{r}/labels/remove", post(requirement::remove_label))
+        .route("/requirement/{r}/undo", post(requirement::undo))
+        .route("/requirement/{r}/redo", post(requirement::redo))
         .route("/projects", get(projects))
         .route("/static/bootstrap.min.css", get(bootstrap_css))
         .route("/static/requirement.js", get(requirement_js))
