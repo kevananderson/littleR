@@ -100,7 +100,11 @@ impl Config {
                 note: DEFAULTS_NOTE.into(),
                 path: path.to_path_buf(),
                 location: e.span().map(|span| {
-                    Location::new(&text, position(&text, span.start), position(&text, span.end))
+                    Location::new(
+                        &text,
+                        position(&text, span.start),
+                        position(&text, span.end),
+                    )
                 }),
             });
             Self::default()
@@ -128,7 +132,10 @@ impl Config {
 fn position(text: &str, byte: usize) -> (usize, usize) {
     let before = text.get(..byte).unwrap_or(text);
     let line_start = before.rfind('\n').map_or(0, |i| i + 1);
-    (before.matches('\n').count() + 1, before[line_start..].chars().count() + 1)
+    (
+        before.matches('\n').count() + 1,
+        before[line_start..].chars().count() + 1,
+    )
 }
 
 #[cfg(test)]

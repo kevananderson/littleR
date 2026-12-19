@@ -75,7 +75,10 @@ fn orm_with_problems(test: &str) -> Orm {
     orm_with(
         test,
         "",
-        &[("projects/p000001.yml", "config:\n  name: Test\n  owner: me\norganization:\n- r00000099\n")],
+        &[(
+            "projects/p000001.yml",
+            "config:\n  name: Test\n  owner: me\norganization:\n- r00000099\n",
+        )],
     )
 }
 
@@ -103,9 +106,16 @@ async fn get_from(orm: Orm, path: &str) -> (StatusCode, String, String) {
     let request = Request::get(path).body(Body::empty()).unwrap();
     let response = router(orm).oneshot(request).await.unwrap();
     let status = response.status();
-    let content_type = response.headers()[header::CONTENT_TYPE].to_str().unwrap().to_string();
+    let content_type = response.headers()[header::CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .to_string();
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    (status, content_type, String::from_utf8(body.to_vec()).unwrap())
+    (
+        status,
+        content_type,
+        String::from_utf8(body.to_vec()).unwrap(),
+    )
 }
 
 #[tokio::test]
@@ -121,10 +131,18 @@ async fn index_shows_the_name_and_counts() {
 async fn requirements_are_listed_in_index_order() {
     let (status, _, page) = get("requirements", "/requirements").await;
     assert_eq!(status, StatusCode::OK);
-    let place = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text} not found"));
+    let place = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} not found"))
+    };
     assert!(place("r00000001") < place("r00000002"));
     assert!(place("r00000002") < place("r00000010"));
-    for cell in ["<td>software</td>", "<td>First</td>", "<td>gui</td>", ">menu</span>"] {
+    for cell in [
+        "<td>software</td>",
+        "<td>First</td>",
+        "<td>gui</td>",
+        ">menu</span>",
+    ] {
         place(cell);
     }
 }
@@ -133,7 +151,10 @@ async fn requirements_are_listed_in_index_order() {
 async fn projects_are_listed_in_index_order() {
     let (status, _, page) = get("projects", "/projects").await;
     assert_eq!(status, StatusCode::OK);
-    let place = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text} not found"));
+    let place = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} not found"))
+    };
     let link = |p: &str| format!(r#"<td><a href="/project/{p}">{p}</a></td>"#);
     assert!(place(&link("p000001")) < place("<td>Gamma</td>"));
     assert!(place("<td>Gamma</td>") < place(&link("p000002")));
@@ -148,18 +169,35 @@ async fn project_page_shows_the_requirements_as_a_numbered_outline() {
     let orm = orm_with("project-page", "", &[("projects/p000003.yml", project)]);
     let (status, _, page) = get_from(orm, "/project/p000003").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains(r#"<span id="project-name">Outline</span> <small"#), "{page}");
-    let place = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text} not found in {page}"));
+    assert!(
+        page.contains(r#"<span id="project-name">Outline</span> <small"#),
+        "{page}"
+    );
+    let place = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} not found in {page}"))
+    };
     let rows = [
         ("1<", "r00000010", "Tenth", "0rem"),
         ("1.1<", "r00000001", "First", "2rem"),
-        ("1.1.1<", "r00000002", "&#60;b&#62;Second&#60;/b&#62;", "4rem"),
+        (
+            "1.1.1<",
+            "r00000002",
+            "&#60;b&#62;Second&#60;/b&#62;",
+            "4rem",
+        ),
     ];
     let mut last = 0;
     for (number, r, text, indent) in rows {
-        let row = page[last..].find(&format!("padding-left: {indent}")).unwrap() + last;
+        let row = page[last..]
+            .find(&format!("padding-left: {indent}"))
+            .unwrap()
+            + last;
         let number_at = page[row..].find(&format!(">{number}")).unwrap() + row;
-        let link_at = page[number_at..].find(&format!(r#"<a href="/requirement/{r}""#)).unwrap() + number_at;
+        let link_at = page[number_at..]
+            .find(&format!(r#"<a href="/requirement/{r}""#))
+            .unwrap()
+            + number_at;
         let text_at = page[link_at..].find(text).unwrap() + link_at;
         last = text_at;
     }
@@ -179,7 +217,10 @@ async fn project_page_for_an_unknown_index_is_not_found() {
 #[tokio::test]
 async fn an_empty_project_says_so() {
     let (_, _, page) = get("project-empty", "/project/p000001").await;
-    assert!(page.contains("This project has no requirements yet."), "{page}");
+    assert!(
+        page.contains("This project has no requirements yet."),
+        "{page}"
+    );
 }
 
 #[tokio::test]
@@ -204,8 +245,8 @@ async fn text_from_the_files_is_not_treated_as_html() {
 /// Send an edit without using the network, as the requirement page's script
 /// does. Returns the status and the answer.
 async fn post(orm: &Orm, path: &str, form: &str, from_page: bool) -> (StatusCode, String) {
-    let mut request = Request::post(path)
-        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    let mut request =
+        Request::post(path).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
     if from_page {
         request = request.header("x-littler-edit", "1");
     }
@@ -222,7 +263,10 @@ const TEXT_FORM: &str = "type=software&title=New+%3Ctitle%3E&requirement=Line+on
 #[tokio::test]
 async fn requirement_indexes_link_to_their_pages() {
     let (_, _, page) = get("index-links", "/requirements").await;
-    assert!(page.contains(r#"<td><a href="/requirement/r00000001">r00000001</a></td>"#), "{page}");
+    assert!(
+        page.contains(r#"<td><a href="/requirement/r00000001">r00000001</a></td>"#),
+        "{page}"
+    );
     assert!(!page.contains(r#"">First</a>"#), "{page}");
 }
 
@@ -235,7 +279,10 @@ async fn requirement_page_shows_the_requirement() {
     assert!(!page.contains("type=\"submit\" class=\"btn btn-primary\""));
     assert!(page.contains(r#"id="problem""#) && page.contains("position-fixed bottom-0"));
     // The title is escaped inside the box.
-    assert!(page.contains(r#"value="&#60;b&#62;Second&#60;/b&#62;""#), "{page}");
+    assert!(
+        page.contains(r#"value="&#60;b&#62;Second&#60;/b&#62;""#),
+        "{page}"
+    );
     assert!(page.contains(">The second.</textarea>"));
     assert!(page.contains(r#"<option value="service" selected>"#));
     assert!(page.contains(r#"<option value="interface">"#));
@@ -283,15 +330,27 @@ async fn text_edits_are_written_to_the_files() {
     let files = root("edit-write").join("requirements/requirements");
     let service = std::fs::read_to_string(files.join("service.yml")).unwrap();
     let software = std::fs::read_to_string(files.join("software.yml")).unwrap();
-    assert!(!service.contains("r00000002") && service.contains("r00000010"), "{service}");
-    assert!(software.contains("r00000002:\n  type: software\n  title: New <title>\n"), "{software}");
+    assert!(
+        !service.contains("r00000002") && service.contains("r00000010"),
+        "{service}"
+    );
+    assert!(
+        software.contains("r00000002:\n  type: software\n  title: New <title>\n"),
+        "{software}"
+    );
 }
 
 #[tokio::test]
 async fn the_type_must_be_configured() {
     let orm = orm("edit-type", "");
     let (status, answer) = post(&orm, "/requirement/r00000002/text", "type=other", true).await;
-    assert_eq!((status, answer.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "The type `other` is not configured."));
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The type `other` is not configured."
+        )
+    );
 }
 
 #[tokio::test]
@@ -299,16 +358,28 @@ async fn only_the_fields_sent_are_changed() {
     let orm = orm("edit-some", "");
     let r = "r00000002".parse().unwrap();
     let before = orm.requirement(r).await.unwrap().unwrap();
-    let (status, _) = post(&orm, "/requirement/r00000002/text", "title=+Only+this+", true).await;
+    let (status, _) = post(
+        &orm,
+        "/requirement/r00000002/text",
+        "title=+Only+this+",
+        true,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let after = orm.requirement(r).await.unwrap().unwrap();
     assert_eq!(after.title, "Only this");
-    assert_eq!((after.kind, after.requirement, after.label), (before.kind, before.requirement, before.label));
+    assert_eq!(
+        (after.kind, after.requirement, after.label),
+        (before.kind, before.requirement, before.label)
+    );
 
     // Nothing sent, nothing changed.
     let (status, _) = post(&orm, "/requirement/r00000002/text", "", true).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(orm.requirement(r).await.unwrap().unwrap().title, "Only this");
+    assert_eq!(
+        orm.requirement(r).await.unwrap().unwrap().title,
+        "Only this"
+    );
 }
 
 #[tokio::test]
@@ -317,11 +388,17 @@ async fn invalid_text_edits_change_nothing() {
     let r = "r00000002".parse().unwrap();
     let before = orm.requirement(r).await.unwrap();
     for (form, expected) in [
-        ("title=New&requirement=+%0D%0A", "The requirement must not be empty."),
+        (
+            "title=New&requirement=+%0D%0A",
+            "The requirement must not be empty.",
+        ),
         ("type=+", "The type must not be empty."),
     ] {
         let (status, answer) = post(&orm, "/requirement/r00000002/text", form, true).await;
-        assert_eq!((status, answer.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, expected));
+        assert_eq!(
+            (status, answer.as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, expected)
+        );
     }
     assert_eq!(orm.requirement(r).await.unwrap(), before);
 }
@@ -332,11 +409,20 @@ async fn labels_are_added_and_removed() {
     let add = "/requirement/r00000002/labels/add";
     let (status, part) = post(&orm, add, "label=+alpha+", true).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(part.contains(r#"value="alpha""#) && part.contains(r#"value="menu""#), "{part}");
+    assert!(
+        part.contains(r#"value="alpha""#) && part.contains(r#"value="menu""#),
+        "{part}"
+    );
     assert!(!part.contains("<html"));
 
     let (status, answer) = post(&orm, add, "label=menu", true).await;
-    assert_eq!((status, answer.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "The requirement already has this label."));
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The requirement already has this label."
+        )
+    );
     let (status, _) = post(&orm, add, "label=+", true).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
@@ -380,7 +466,13 @@ async fn edits_to_an_unknown_requirement_are_not_found() {
 #[tokio::test]
 async fn pages_lead_to_the_problems_until_they_are_acknowledged() {
     let router = router(orm_with_problems("acknowledge"));
-    for path in ["/", "/requirements", "/requirement/r00000001", "/projects", "/no/such/page"] {
+    for path in [
+        "/",
+        "/requirements",
+        "/requirement/r00000001",
+        "/projects",
+        "/no/such/page",
+    ] {
         let (status, headers, _) = send(&router, get_request(path)).await;
         assert_eq!(status, StatusCode::SEE_OTHER, "{path}");
         assert_eq!(headers[header::LOCATION], "/problems", "{path}");
@@ -400,7 +492,10 @@ async fn pages_lead_to_the_problems_until_they_are_acknowledged() {
 
     let (status, _, page) = send(&router, get_request("/problems")).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("error: requirement r00000099 does not exist"), "{page}");
+    assert!(
+        page.contains("error: requirement r00000099 does not exist"),
+        "{page}"
+    );
     assert!(page.contains("warning: unknown config parameter `owner`"));
     assert!(page.contains("1 error and 1 warning found."));
     assert!(page.contains(r#"<a href="vscode://file/"#));
@@ -409,7 +504,13 @@ async fn pages_lead_to_the_problems_until_they_are_acknowledged() {
     // No way around the page.
     assert!(!page.contains(r#"href="/requirements""#));
 
-    let (status, headers, _) = send(&router, Request::post("/problems/acknowledge").body(Body::empty()).unwrap()).await;
+    let (status, headers, _) = send(
+        &router,
+        Request::post("/problems/acknowledge")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(status, StatusCode::SEE_OTHER);
     assert_eq!(headers[header::LOCATION], "/");
     for path in ["/", "/requirements", "/requirement/r00000001", "/projects"] {
@@ -434,7 +535,13 @@ async fn acknowledging_writes_the_missing_default_files() {
     std::fs::remove_file(&environment).unwrap();
     std::fs::write(&service, "kept").unwrap();
 
-    send(&router, Request::post("/problems/acknowledge").body(Body::empty()).unwrap()).await;
+    send(
+        &router,
+        Request::post("/problems/acknowledge")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     let written = std::fs::read_to_string(&config).unwrap();
     assert!(written.contains("[server]\nport = 3000\n"), "{written}");
     assert_eq!(std::fs::read_to_string(&environment).unwrap(), "");
@@ -462,7 +569,10 @@ async fn every_page_has_the_menu() {
         let (status, _, page) = get("menu", path).await;
         assert_eq!(status, expected, "{path}");
         assert!(page.contains(r#"href="/">littleR</a>"#), "{path}");
-        assert!(page.contains(r#"href="/requirements">Requirements</a>"#), "{path}");
+        assert!(
+            page.contains(r#"href="/requirements">Requirements</a>"#),
+            "{path}"
+        );
         assert!(page.contains(r#"href="/projects">Projects</a>"#), "{path}");
     }
 }
@@ -472,7 +582,10 @@ async fn pages_use_only_built_in_files() {
     for path in ["/requirements", "/requirement/r00000001"] {
         let (_, _, page) = get("offline", path).await;
         assert!(page.contains(r#"href="/static/bootstrap.min.css""#));
-        assert!(!page.contains("http://") && !page.contains("https://"), "{path}");
+        assert!(
+            !page.contains("http://") && !page.contains("https://"),
+            "{path}"
+        );
     }
     let (_, _, page) = get("offline", "/requirements").await;
     assert!(page.contains(r#"href="/static/bootstrap.min.css""#));
@@ -493,7 +606,10 @@ async fn pages_use_only_built_in_files() {
 async fn server_answers_on_the_local_address() {
     let server = Server::new(orm("run", "[server]\nport = 0")).await.unwrap();
     let url = server.url();
-    let address = url.trim_start_matches("http://").trim_end_matches('/').to_string();
+    let address = url
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .to_string();
     assert!(address.starts_with("127.0.0.1:"), "{address}");
     tokio::spawn(server.run());
 
@@ -523,24 +639,46 @@ async fn undo_and_redo_work_on_the_page_they_are_sent_from() {
     let orm = orm("undo", "");
     post(&orm, "/requirement/r00000002/text", "title=One", true).await;
     post(&orm, "/requirement/r00000001/text", "title=Elsewhere", true).await;
-    post(&orm, "/requirement/r00000002/labels/add", "label=alpha", true).await;
+    post(
+        &orm,
+        "/requirement/r00000002/labels/add",
+        "label=alpha",
+        true,
+    )
+    .await;
 
     let (status, answer) = post(&orm, "/requirement/r00000002/undo", "", true).await;
     assert_eq!(status, StatusCode::OK);
     assert!(answer.contains(r#""note":"Undone.""#), "{answer}");
-    assert!(answer.contains(r#""type":"service""#) && answer.contains(r#""title":"One""#), "{answer}");
-    assert!(!answer.contains("alpha") && answer.contains(r#"value=\"menu\""#), "{answer}");
+    assert!(
+        answer.contains(r#""type":"service""#) && answer.contains(r#""title":"One""#),
+        "{answer}"
+    );
+    assert!(
+        !answer.contains("alpha") && answer.contains(r#"value=\"menu\""#),
+        "{answer}"
+    );
 
     let (_, answer) = post(&orm, "/requirement/r00000002/undo", "", true).await;
     assert!(answer.contains(r#""title":"<b>Second</b>""#), "{answer}");
     let (_, answer) = post(&orm, "/requirement/r00000002/undo", "", true).await;
-    assert_eq!(answer, r#"{"note":"Nothing to undo on this page.","fields":null,"labels":null}"#);
+    assert_eq!(
+        answer,
+        r#"{"note":"Nothing to undo on this page.","fields":null,"labels":null}"#
+    );
     // The change made on another page stays.
-    let first = orm.requirement("r00000001".parse().unwrap()).await.unwrap().unwrap();
+    let first = orm
+        .requirement("r00000001".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(first.title, "Elsewhere");
 
     let (_, answer) = post(&orm, "/requirement/r00000002/redo", "", true).await;
-    assert!(answer.contains(r#""note":"Redone.""#) && answer.contains(r#""title":"One""#), "{answer}");
+    assert!(
+        answer.contains(r#""note":"Redone.""#) && answer.contains(r#""title":"One""#),
+        "{answer}"
+    );
     post(&orm, "/requirement/r00000002/text", "title=Two", true).await;
     let (_, answer) = post(&orm, "/requirement/r00000002/redo", "", true).await;
     assert!(answer.contains("Nothing to redo on this page."), "{answer}");
@@ -553,7 +691,10 @@ async fn undo_and_redo_work_on_the_page_they_are_sent_from() {
 #[tokio::test]
 async fn requirement_page_explains_undo() {
     let (_, _, page) = get("undo-page", "/requirement/r00000002").await;
-    assert!(page.contains(r#"data-undo="/requirement/r00000002/undo""#), "{page}");
+    assert!(
+        page.contains(r#"data-undo="/requirement/r00000002/undo""#),
+        "{page}"
+    );
     assert!(page.contains(r#"data-redo="/requirement/r00000002/redo""#));
     assert!(page.contains("Ctrl+Z undoes a change made on this page"));
     // What an undo changed is purple, and what it removed deep red.
@@ -579,13 +720,21 @@ async fn project_views_are_chosen_in_a_submenu() {
         assert_eq!(status, StatusCode::OK, "{path}");
         // Each view is a link of the submenu, and the one shown is marked.
         for (other, other_label) in views {
-            let marked = if other == path { r#" active" aria-current="page""# } else { "\"" };
+            let marked = if other == path {
+                r#" active" aria-current="page""#
+            } else {
+                "\""
+            };
             let link = format!(r#"<a class="nav-link{marked} href="{other}">{other_label}</a>"#);
             assert!(page.contains(&link), "{path}: {link} not found in {page}");
         }
         // The outline is on every view.
-        assert!(page.contains(r#"<a href="/requirement/r00000010""#), "{path}");
-        let editing = page.contains(r#"<input id="name" name="name" class="form-control" value="Small">"#);
+        assert!(
+            page.contains(r#"<a href="/requirement/r00000010""#),
+            "{path}"
+        );
+        let editing =
+            page.contains(r#"<input id="name" name="name" class="form-control" value="Small">"#);
         assert_eq!(editing, label == "Edit", "{path}");
         let adding = page.contains("Requirements not in this project");
         assert_eq!(adding, label == "Add", "{path}");
@@ -598,9 +747,15 @@ async fn the_add_view_lists_the_requirements_not_in_the_project() {
     let (top, bottom) = page.split_once("<hr").expect("a bar between the two parts");
     assert!(top.contains(r#"<a href="/requirement/r00000010""#));
     assert!(!bottom.contains("r00000010"), "{bottom}");
-    let place = |text: &str| bottom.find(text).unwrap_or_else(|| panic!("{text} not found in {bottom}"));
+    let place = |text: &str| {
+        bottom
+            .find(text)
+            .unwrap_or_else(|| panic!("{text} not found in {bottom}"))
+    };
     // Sorted by r index, each with a plus at the left of its link.
-    assert!(place(r#"data-r="r00000001""#) < place(r#"<a href="/requirement/r00000001">r00000001</a>"#));
+    assert!(
+        place(r#"data-r="r00000001""#) < place(r#"<a href="/requirement/r00000001">r00000001</a>"#)
+    );
     assert!(place(r#"<a href="/requirement/r00000001">"#) < place(r#"data-r="r00000002""#));
     place("<td>software</td>");
     place("<td>First</td>");
@@ -609,7 +764,11 @@ async fn the_add_view_lists_the_requirements_not_in_the_project() {
 
 #[tokio::test]
 async fn an_unknown_project_view_is_not_found() {
-    for path in ["/project/p000003/other", "/project/p000099/edit", "/project/p000099/add"] {
+    for path in [
+        "/project/p000003/other",
+        "/project/p000099/edit",
+        "/project/p000099/add",
+    ] {
         let (status, _, _) = get_from(orm_with_one_requirement("view-missing"), path).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
     }
@@ -622,15 +781,28 @@ async fn the_project_name_is_edited_and_written() {
     let (status, _) = post(&orm, "/project/p000003/config", "name=+New+name+", true).await;
     assert_eq!(status, StatusCode::OK);
     let (status, answer) = post(&orm, "/project/p000003/config", "name=+", true).await;
-    assert_eq!((status, answer.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "The project needs a name."));
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The project needs a name."
+        )
+    );
     let (status, _) = post(&orm, "/project/p000003/config", "name=Other", false).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, answer) = post(&orm, "/project/p000099/config", "name=Other", true).await;
-    assert_eq!((status, answer.as_str()), (StatusCode::NOT_FOUND, "The project does not exist."));
+    assert_eq!(
+        (status, answer.as_str()),
+        (StatusCode::NOT_FOUND, "The project does not exist.")
+    );
 
     orm.write_changes().await.unwrap();
-    let file = std::fs::read_to_string(root(test).join("requirements/projects/p000003.yml")).unwrap();
-    assert_eq!(file, "config:\n  name: New name\n\norganization:\n- r00000010\n");
+    let file =
+        std::fs::read_to_string(root(test).join("requirements/projects/p000003.yml")).unwrap();
+    assert_eq!(
+        file,
+        "config:\n  name: New name\n\norganization:\n- r00000010\n"
+    );
 }
 
 #[tokio::test]
@@ -641,12 +813,24 @@ async fn a_requirement_is_added_at_the_end_of_the_project() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     // The answer has the outline, now ending with it, and the list without it.
     let (outline, available) = answer.split_once(r#""available":"#).unwrap();
-    assert!(outline.find("r00000010").unwrap() < outline.find("r00000002").unwrap(), "{outline}");
+    assert!(
+        outline.find("r00000010").unwrap() < outline.find("r00000002").unwrap(),
+        "{outline}"
+    );
     assert!(outline.contains(">2<"), "{outline}");
-    assert!(available.contains("r00000001") && !available.contains("r00000002"), "{available}");
+    assert!(
+        available.contains("r00000001") && !available.contains("r00000002"),
+        "{available}"
+    );
 
     let (status, answer) = post(&orm, "/project/p000003/add", "r=r00000002", true).await;
-    assert_eq!((status, answer.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "r00000002 is already in this project."));
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "r00000002 is already in this project."
+        )
+    );
     let (status, _) = post(&orm, "/project/p000003/add", "r=r00000099", true).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let (status, _) = post(&orm, "/project/p000003/add", "r=r00000001", false).await;
@@ -654,11 +838,18 @@ async fn a_requirement_is_added_at_the_end_of_the_project() {
 
     // Once every requirement is in, the list says so.
     let (_, answer) = post(&orm, "/project/p000003/add", "r=r00000001", true).await;
-    assert!(answer.contains("Every requirement is in this project."), "{answer}");
+    assert!(
+        answer.contains("Every requirement is in this project."),
+        "{answer}"
+    );
 
     orm.write_changes().await.unwrap();
-    let file = std::fs::read_to_string(root(test).join("requirements/projects/p000003.yml")).unwrap();
-    assert!(file.ends_with("organization:\n- r00000010\n- r00000002\n- r00000001\n"), "{file}");
+    let file =
+        std::fs::read_to_string(root(test).join("requirements/projects/p000003.yml")).unwrap();
+    assert!(
+        file.ends_with("organization:\n- r00000010\n- r00000002\n- r00000001\n"),
+        "{file}"
+    );
 }
 
 #[tokio::test]
@@ -671,25 +862,52 @@ async fn project_changes_are_undone_on_any_view_of_the_project() {
 
     let (status, answer) = post(&orm, "/project/p000003/undo", "", true).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(answer.contains(r#""note":"Undone.""#) && answer.contains(r#""name":"Renamed""#), "{answer}");
-    assert!(!answer.split_once(r#""available":"#).unwrap().0.contains("r00000001"), "{answer}");
+    assert!(
+        answer.contains(r#""note":"Undone.""#) && answer.contains(r#""name":"Renamed""#),
+        "{answer}"
+    );
+    assert!(
+        !answer
+            .split_once(r#""available":"#)
+            .unwrap()
+            .0
+            .contains("r00000001"),
+        "{answer}"
+    );
     let (_, answer) = post(&orm, "/project/p000003/undo", "", true).await;
     assert!(answer.contains(r#""name":"Small""#), "{answer}");
     let (_, answer) = post(&orm, "/project/p000003/undo", "", true).await;
-    assert_eq!(answer, r#"{"note":"Nothing to undo on this project.","name":null,"parts":null}"#);
-    let second = orm.requirement("r00000002".parse().unwrap()).await.unwrap().unwrap();
+    assert_eq!(
+        answer,
+        r#"{"note":"Nothing to undo on this project.","name":null,"parts":null}"#
+    );
+    let second = orm
+        .requirement("r00000002".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(second.title, "Elsewhere");
 
     let (_, answer) = post(&orm, "/project/p000003/redo", "", true).await;
-    assert!(answer.contains(r#""note":"Redone.""#) && answer.contains(r#""name":"Renamed""#), "{answer}");
+    assert!(
+        answer.contains(r#""note":"Redone.""#) && answer.contains(r#""name":"Renamed""#),
+        "{answer}"
+    );
     let (status, _) = post(&orm, "/project/p000003/undo", "", false).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
 async fn project_page_explains_undo_and_has_its_script() {
-    let (_, _, page) = get_from(orm_with_one_requirement("project-undo-page"), "/project/p000003").await;
-    assert!(page.contains(r#"data-undo="/project/p000003/undo""#), "{page}");
+    let (_, _, page) = get_from(
+        orm_with_one_requirement("project-undo-page"),
+        "/project/p000003",
+    )
+    .await;
+    assert!(
+        page.contains(r#"data-undo="/project/p000003/undo""#),
+        "{page}"
+    );
     assert!(page.contains(r#"data-redo="/project/p000003/redo""#));
     assert!(page.contains("Ctrl+Z undoes a change made on this project's views"));
     assert!(page.contains(r#"<script src="/static/project.js"></script>"#));

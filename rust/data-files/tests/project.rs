@@ -42,7 +42,9 @@ fn leaf(number: u32) -> Node {
 
 fn project(organization: Vec<Node>) -> Project {
     Project {
-        config: ProjectConfig { name: "Test".into() },
+        config: ProjectConfig {
+            name: "Test".into(),
+        },
         organization,
     }
 }
@@ -62,13 +64,22 @@ fn read_tree(test: &str, organization: &str) -> Vec<Node> {
 fn write_then_read_round_trips() {
     let dir = temp_dir("project-round-trip");
     let path = dir.join("p000001.yml");
-    let written = project(vec![leaf(3), node(1, vec![node(5, vec![leaf(4)]), leaf(2)])]);
+    let written = project(vec![
+        leaf(3),
+        node(1, vec![node(5, vec![leaf(4)]), leaf(2)]),
+    ]);
     write_file(&path, &written).unwrap();
-    assert_eq!(read_file(&path, &requirements(), &mut Vec::new()), Some(written));
+    assert_eq!(
+        read_file(&path, &requirements(), &mut Vec::new()),
+        Some(written)
+    );
 
     // A project without requirements is valid too.
     write_file(&path, &project(vec![])).unwrap();
-    assert_eq!(read_file(&path, &requirements(), &mut Vec::new()), Some(project(vec![])));
+    assert_eq!(
+        read_file(&path, &requirements(), &mut Vec::new()),
+        Some(project(vec![]))
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -81,8 +92,14 @@ fn writing_an_empty_name_fails_and_keeps_the_file() {
 
     let mut unnamed = good.clone();
     unnamed.config.name.clear();
-    assert!(matches!(write_file(&path, &unnamed), Err(Error::Yaml { .. })));
-    assert_eq!(read_file(&path, &requirements(), &mut Vec::new()), Some(good));
+    assert!(matches!(
+        write_file(&path, &unnamed),
+        Err(Error::Yaml { .. })
+    ));
+    assert_eq!(
+        read_file(&path, &requirements(), &mut Vec::new()),
+        Some(good)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -118,7 +135,10 @@ fn missing_requirement_is_dropped_and_its_children_move_up() {
 - r00000006
 ",
     );
-    let expected = vec![node(1, vec![leaf(2), node(3, vec![leaf(4)]), leaf(5)]), leaf(6)];
+    let expected = vec![
+        node(1, vec![leaf(2), node(3, vec![leaf(4)]), leaf(5)]),
+        leaf(6),
+    ];
     assert_eq!(tree, expected);
 }
 
@@ -154,22 +174,30 @@ fn load_all_shares_requirements_and_skips_bad_files() {
     for (name, text) in [
         ("p000001.yml", good),
         ("p000002.yml", good),
-        ("p3.yml", good),                                 // not a p index
+        ("p3.yml", good),                                // not a p index
         ("p000004.yml", "organization:\n- r00000001\n"), // no config
         ("p000005.yml", "config: [not: valid"),          // not YAML
-        ("notes.txt", good),                              // not a .yml file
+        ("notes.txt", good),                             // not a .yml file
     ] {
         std::fs::write(dir.join(name), text).unwrap();
     }
 
     let projects = load_all(&dir, &requirements(), &mut Vec::new());
     let keys: BTreeSet<PIndex> = projects.keys().copied().collect();
-    assert_eq!(keys, BTreeSet::from([1, 2].map(|n| PIndex::new(n).unwrap())));
+    assert_eq!(
+        keys,
+        BTreeSet::from([1, 2].map(|n| PIndex::new(n).unwrap()))
+    );
     assert!(projects.values().all(|p| p.organization == vec![leaf(1)]));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn missing_folder_loads_nothing() {
-    assert!(load_all(Path::new("this/folder/does/not/exist"), &requirements(), &mut Vec::new()).is_empty());
+    assert!(load_all(
+        Path::new("this/folder/does/not/exist"),
+        &requirements(),
+        &mut Vec::new()
+    )
+    .is_empty());
 }

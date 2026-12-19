@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use data_files::requirement::load_all;
 use data_files::project::Node;
+use data_files::requirement::load_all;
 use data_files::{project, Config, Error, Item, Orm, PIndex, RIndex, Requirements};
 
 /// The crate lives in `rust/data-files`; the `requirements` folder is two
@@ -22,7 +22,10 @@ fn project_config_file() -> std::path::PathBuf {
 async fn actor_returns_config_from_file() {
     let orm = Orm::open_from(crate_dir()).unwrap();
     let config = orm.config().await.unwrap();
-    assert_eq!(config, Config::load(&project_config_file(), &mut Vec::new()));
+    assert_eq!(
+        config,
+        Config::load(&project_config_file(), &mut Vec::new())
+    );
 }
 
 #[tokio::test]
@@ -89,7 +92,8 @@ impl TempFolder {
     /// A folder with r00000001 and r00000002 in `service.yml`, an empty
     /// `software.yml`, and project p000001, named Test, holding r00000001.
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("data-files-orm-{}-{name}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("data-files-orm-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for (file, text) in [
             ("config/config.toml", "[requirements]\ntypes = [\"service\", \"software\"]\n"),
@@ -175,7 +179,10 @@ async fn actor_changes_a_requirement() {
         })
         .await
         .unwrap_err();
-    assert!(matches!(&err, Error::InvalidRequirement { reason, .. } if reason == "no"), "{err}");
+    assert!(
+        matches!(&err, Error::InvalidRequirement { reason, .. } if reason == "no"),
+        "{err}"
+    );
     let err = orm
         .change_requirement(r, "test", |req| {
             req.kind = "other".into();
@@ -183,10 +190,16 @@ async fn actor_changes_a_requirement() {
         })
         .await
         .unwrap_err();
-    assert!(matches!(&err, Error::InvalidRequirement { reason, .. } if reason == "The type `other` is not configured."), "{err}");
+    assert!(
+        matches!(&err, Error::InvalidRequirement { reason, .. } if reason == "The type `other` is not configured."),
+        "{err}"
+    );
     assert_eq!(orm.requirement(r).await.unwrap(), Some(changed));
     let missing = RIndex::new(RIndex::MAX).unwrap();
-    let err = orm.change_requirement(missing, "test", |_| Ok(())).await.unwrap_err();
+    let err = orm
+        .change_requirement(missing, "test", |_| Ok(()))
+        .await
+        .unwrap_err();
     assert!(matches!(err, Error::RequirementNotFound(_)), "{err}");
 }
 
@@ -218,7 +231,10 @@ async fn changes_are_written_a_second_after_the_first_change() {
 
     tokio::time::sleep(Duration::from_millis(200)).await;
     let written = folder.read("service");
-    assert!(written.contains("  title: First\n") && written.contains("  title: Second\n"), "{written}");
+    assert!(
+        written.contains("  title: First\n") && written.contains("  title: Second\n"),
+        "{written}"
+    );
 
     // No change, no write.
     std::fs::write(folder.0.join("requirements/service.yml"), "untouched").unwrap();
@@ -237,8 +253,14 @@ async fn changing_the_type_writes_both_files() {
     .await
     .unwrap();
     orm.write_changes().await.unwrap();
-    assert_eq!(folder.read("service"), "r00000001:\n  type: service\n  requirement: One.\n");
-    assert_eq!(folder.read("software"), "r00000002:\n  type: software\n  requirement: Two.\n");
+    assert_eq!(
+        folder.read("service"),
+        "r00000001:\n  type: service\n  requirement: One.\n"
+    );
+    assert_eq!(
+        folder.read("software"),
+        "r00000002:\n  type: software\n  requirement: Two.\n"
+    );
 }
 
 #[tokio::test]
@@ -280,13 +302,18 @@ async fn changes_are_undone_and_redone_in_their_scope() {
     .await
     .unwrap();
     // A change that changes nothing is not kept.
-    orm.change_requirement(r(1), "page 1", |_| Ok(())).await.unwrap();
+    orm.change_requirement(r(1), "page 1", |_| Ok(()))
+        .await
+        .unwrap();
 
     // Undoing the type change moves the requirement back to its file.
     let Some(Item::Requirement(undone, now)) = orm.undo("page 1").await.unwrap() else {
         panic!("a requirement should be undone");
     };
-    assert_eq!((undone, now.kind.as_str(), now.title.as_str()), (r(1), "service", "A"));
+    assert_eq!(
+        (undone, now.kind.as_str(), now.title.as_str()),
+        (r(1), "service", "A")
+    );
     orm.undo("page 1").await.unwrap().unwrap();
     assert_eq!(title(orm.clone(), 1).await, "");
     assert_eq!(orm.undo("page 1").await.unwrap(), None);
@@ -336,7 +363,10 @@ async fn projects_are_changed_written_and_undone() {
     let changed = orm
         .change_project(p1(), "project page", |project| {
             project.config.name = "Renamed".into();
-            project.organization.push(Node { r: r(2), children: vec![] });
+            project.organization.push(Node {
+                r: r(2),
+                children: vec![],
+            });
             Ok(())
         })
         .await
@@ -351,11 +381,23 @@ async fn projects_are_changed_written_and_undone() {
     let Some(Item::Project(p, now)) = orm.undo("project page").await.unwrap() else {
         panic!("a project should be undone");
     };
-    assert_eq!((p, now.config.name.as_str(), now.indexes()), (p1(), "Test", vec![r(1)]));
+    assert_eq!(
+        (p, now.config.name.as_str(), now.indexes()),
+        (p1(), "Test", vec![r(1)])
+    );
     orm.write_changes().await.unwrap();
-    assert_eq!(folder.read_project(), "config:\n  name: Test\n\norganization:\n- r00000001\n");
-    assert!(matches!(orm.redo("project page").await.unwrap(), Some(Item::Project(..))));
-    assert_eq!(orm.project(p1()).await.unwrap().unwrap().config.name, "Renamed");
+    assert_eq!(
+        folder.read_project(),
+        "config:\n  name: Test\n\norganization:\n- r00000001\n"
+    );
+    assert!(matches!(
+        orm.redo("project page").await.unwrap(),
+        Some(Item::Project(..))
+    ));
+    assert_eq!(
+        orm.project(p1()).await.unwrap().unwrap().config.name,
+        "Renamed"
+    );
 }
 
 #[tokio::test]
@@ -375,18 +417,35 @@ async fn an_invalid_project_change_changes_nothing() {
             }
         }
     };
-    assert_eq!(refusal(|p| p.config.name = " ".into()).await, "The project needs a name.");
     assert_eq!(
-        refusal(|p| p.organization.push(Node { r: r(1), children: vec![] })).await,
+        refusal(|p| p.config.name = " ".into()).await,
+        "The project needs a name."
+    );
+    assert_eq!(
+        refusal(|p| p.organization.push(Node {
+            r: r(1),
+            children: vec![]
+        }))
+        .await,
         "r00000001 is already in this project."
     );
     assert_eq!(
-        refusal(|p| p.organization.push(Node { r: r(9), children: vec![] })).await,
+        refusal(|p| p.organization.push(Node {
+            r: r(9),
+            children: vec![]
+        }))
+        .await,
         "Requirement r00000009 does not exist."
     );
-    assert_eq!(orm.project(p1()).await.unwrap().unwrap().config.name, "Test");
+    assert_eq!(
+        orm.project(p1()).await.unwrap().unwrap().config.name,
+        "Test"
+    );
     assert_eq!(orm.undo("test").await.unwrap(), None);
     let missing = PIndex::new(PIndex::MAX).unwrap();
-    let err = orm.change_project(missing, "test", |_| Ok(())).await.unwrap_err();
+    let err = orm
+        .change_project(missing, "test", |_| Ok(()))
+        .await
+        .unwrap_err();
     assert!(matches!(err, Error::ProjectNotFound(_)), "{err}");
 }

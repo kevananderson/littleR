@@ -182,7 +182,13 @@ struct Loaded {
 }
 
 impl Loaded {
-    fn read_file(&mut self, path: &Path, kind: &str, types: &[String], problems: &mut Vec<Problem>) {
+    fn read_file(
+        &mut self,
+        path: &Path,
+        kind: &str,
+        types: &[String],
+        problems: &mut Vec<Problem>,
+    ) {
         let Some(doc) = Document::read(path, problems) else {
             return;
         };
@@ -228,7 +234,14 @@ impl Loaded {
             }
             previous = Some(r);
 
-            let requirement = EntryReader { doc: &doc, r, kind, types, problems }.read(key, value);
+            let requirement = EntryReader {
+                doc: &doc,
+                r,
+                kind,
+                types,
+                problems,
+            }
+            .read(key, value);
             if let Some(first) = self.places.get(&r) {
                 problems.push(doc.error(
                     key.span,
@@ -313,7 +326,11 @@ impl EntryReader<'_> {
         }
         for name in ["type", "requirement"] {
             if !found.contains(name) {
-                self.error(key.span, format!("{r} has no `{name}` field"), REQUIRED_NOTE);
+                self.error(
+                    key.span,
+                    format!("{r} has no `{name}` field"),
+                    REQUIRED_NOTE,
+                );
                 valid = false;
             }
         }
@@ -322,7 +339,11 @@ impl EntryReader<'_> {
 
     /// Read a text field into `field`. Returns whether it is valid.
     fn read_text(&mut self, name: &Node, value: &Node, field: &mut String, required: bool) -> bool {
-        let title = format!("the `{}` field of {} is not text", name.as_written(), self.r);
+        let title = format!(
+            "the `{}` field of {} is not text",
+            name.as_written(),
+            self.r
+        );
         match &value.content {
             Content::Text(text) if !text.trim().is_empty() => {
                 field.clone_from(text);
@@ -375,7 +396,11 @@ impl EntryReader<'_> {
         let mut previous: Option<&String> = None;
         for item in items {
             let Content::Text(label) = &item.content else {
-                self.error(item.span, format!("a label of {r} is not text"), QUOTES_NOTE);
+                self.error(
+                    item.span,
+                    format!("a label of {r} is not text"),
+                    QUOTES_NOTE,
+                );
                 valid = false;
                 continue;
             };
@@ -476,7 +501,18 @@ mod tests {
 
     #[test]
     fn r_index_rejects_invalid_text() {
-        for bad in ["", "r", "r1", "r0000001", "r000000001", "R00000001", "x00000001", "r0000000a", "new1", "r+0000001"] {
+        for bad in [
+            "",
+            "r",
+            "r1",
+            "r0000001",
+            "r000000001",
+            "R00000001",
+            "x00000001",
+            "r0000000a",
+            "new1",
+            "r+0000001",
+        ] {
             assert!(bad.parse::<RIndex>().is_err(), "{bad:?} should be invalid");
         }
     }
@@ -492,7 +528,10 @@ mod tests {
     fn r_index_round_trips_through_serde() {
         let yaml = serde_yaml_ng::to_string(&vec![r(7)]).unwrap();
         assert_eq!(yaml, "- r00000007\n");
-        assert_eq!(serde_yaml_ng::from_str::<Vec<RIndex>>(&yaml).unwrap(), vec![r(7)]);
+        assert_eq!(
+            serde_yaml_ng::from_str::<Vec<RIndex>>(&yaml).unwrap(),
+            vec![r(7)]
+        );
     }
 
     #[test]
@@ -507,7 +546,8 @@ mod tests {
             label: BTreeSet::from(["b".to_string(), "a".to_string()]),
         };
         let yaml = to_yml(&Requirements::from([(r(10), req.clone()), (r(2), req)])).unwrap();
-        let entry = "  type: service\n  title: Title\n  requirement: Text\n  label:\n  - a\n  - b\n";
+        let entry =
+            "  type: service\n  title: Title\n  requirement: Text\n  label:\n  - a\n  - b\n";
         assert_eq!(yaml, format!("r00000002:\n{entry}\nr00000010:\n{entry}"));
     }
 
@@ -533,6 +573,9 @@ mod tests {
             requirement: "x".into(),
             ..Requirement::default()
         };
-        assert_eq!(serde_yaml_ng::to_string(&req).unwrap(), "type: service\nrequirement: x\n");
+        assert_eq!(
+            serde_yaml_ng::to_string(&req).unwrap(),
+            "type: service\nrequirement: x\n"
+        );
     }
 }

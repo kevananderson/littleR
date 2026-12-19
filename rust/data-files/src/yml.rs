@@ -26,7 +26,12 @@ pub fn file_names(dir: &Path, problems: &mut Vec<Problem>) -> Vec<String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) => {
-            problems.push(io_problem(dir, "folder", &e, "nothing is loaded from this folder"));
+            problems.push(io_problem(
+                dir,
+                "folder",
+                &e,
+                "nothing is loaded from this folder",
+            ));
             return Vec::new();
         }
     };
@@ -56,7 +61,10 @@ impl Document {
         let mut document = Self {
             path: path.to_path_buf(),
             text,
-            root: Node { content: Content::Null, span: Span::FILE_START },
+            root: Node {
+                content: Content::Null,
+                span: Span::FILE_START,
+            },
         };
         match node::parse(&document.text) {
             Ok(root) => {

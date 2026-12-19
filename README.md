@@ -1,4 +1,5 @@
-# littleR 
+# littleR
+
 This project aims to allow software developers to include the software requirements as part of the project itself. The core ideas are as follows:
 
 - Requirements are stored in a flat, text-based database. This lets agents access and help maintain the requirements.

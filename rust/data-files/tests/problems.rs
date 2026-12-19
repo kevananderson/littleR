@@ -16,7 +16,10 @@ const PROJECT: &str = "requirements/projects/p000001.yml";
 
 /// A project without problems: each file and its contents.
 const GOOD: [(&str, &str); 4] = [
-    (CONFIG, "[requirements]\ntypes = [\"service\", \"software\"]\n"),
+    (
+        CONFIG,
+        "[requirements]\ntypes = [\"service\", \"software\"]\n",
+    ),
     (
         SERVICE,
         "\
@@ -34,8 +37,14 @@ r00000002:
   requirement: The second.
 ",
     ),
-    (SOFTWARE, "r00000003:\n  type: software\n  requirement: In no project.\n"),
-    (PROJECT, "config:\n  name: Test\n\norganization:\n- r00000001:\n  - r00000002\n"),
+    (
+        SOFTWARE,
+        "r00000003:\n  type: software\n  requirement: In no project.\n",
+    ),
+    (
+        PROJECT,
+        "config:\n  name: Test\n\norganization:\n- r00000001:\n  - r00000002\n",
+    ),
 ];
 
 /// A project in the temp folder, deleted at the end of the test.
@@ -75,9 +84,15 @@ impl TestProject {
 
     /// Like [`TestProject::run`], with arguments for the program.
     fn run_with(&self, program: &str, folder: &str, args: &[&str]) -> (Option<i32>, String) {
-        let output =
-            Command::new(program).args(args).current_dir(self.0.join(folder)).output().unwrap();
-        (output.status.code(), String::from_utf8(output.stdout).unwrap())
+        let output = Command::new(program)
+            .args(args)
+            .current_dir(self.0.join(folder))
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap(),
+        )
     }
 }
 
@@ -91,7 +106,13 @@ impl Drop for TestProject {
 fn brief(problems: &[Problem]) -> Vec<(Severity, usize, &str)> {
     problems
         .iter()
-        .map(|p| (p.severity, p.location.as_ref().map_or(0, |at| at.line), p.title.as_str()))
+        .map(|p| {
+            (
+                p.severity,
+                p.location.as_ref().map_or(0, |at| at.line),
+                p.title.as_str(),
+            )
+        })
         .collect()
 }
 
@@ -115,10 +136,16 @@ async fn this_project_passes() {
 #[tokio::test]
 async fn a_warning_is_enough_to_fail() {
     let project = TestProject::new("warning");
-    project.write(SOFTWARE, "r00000003:\n  type: software\n  title:\n  requirement: x\n");
+    project.write(
+        SOFTWARE,
+        "r00000003:\n  type: software\n  title:\n  requirement: x\n",
+    );
     let orm = Orm::open_from(&project.0).unwrap();
     let problems = orm.problems().await.unwrap();
-    assert_eq!(brief(&problems), [(Warning, 3, "the `title` field of r00000003 is empty")]);
+    assert_eq!(
+        brief(&problems),
+        [(Warning, 3, "the `title` field of r00000003 is empty")]
+    );
     assert!(!orm.check().await.unwrap());
     // The requirement still loads.
     assert_eq!(orm.requirements().await.unwrap().len(), 3);
@@ -179,13 +206,27 @@ r00000007:
             (Error, 13, "r00000001 is already defined"),
             (Error, 21, "r00000006 is already defined"),
             (Warning, 29, "r00000007 has more than one `title` field"),
-            (Error, 30, "the `description` field of r00000007 is not text"),
+            (
+                Error,
+                30,
+                "the `description` field of r00000007 is not text"
+            ),
             (Error, 32, "a label of r00000007 is not text"),
         ]
     );
     // A duplicate says where the first one is.
-    let first = project.0.join("requirements").join("requirements").join("service.yml");
-    assert!(problems[8].note.contains(&format!("{}:1:1", first.display())), "{}", problems[8].note);
+    let first = project
+        .0
+        .join("requirements")
+        .join("requirements")
+        .join("service.yml");
+    assert!(
+        problems[8]
+            .note
+            .contains(&format!("{}:1:1", first.display())),
+        "{}",
+        problems[8].note
+    );
 }
 
 #[tokio::test]
@@ -211,14 +252,26 @@ r00000003:
     assert_eq!(
         brief(&project.problems().await),
         [
-            (Warning, 2, "the type `service` of r00000004 does not match its file"),
+            (
+                Warning,
+                2,
+                "the type `service` of r00000004 does not match its file"
+            ),
             (Warning, 4, "the `component` field of r00000004 is empty"),
             (Warning, 7, "the label `a` of r00000004 is not in order"),
             (Warning, 8, "r00000004 has the label `b` more than once"),
             (Warning, 9, "no blank line before r00000003"),
             (Warning, 9, "r00000003 is not in order"),
-            (Warning, 10, "the type `other` of r00000003 is not in the configuration"),
-            (Warning, 10, "the type `other` of r00000003 does not match its file"),
+            (
+                Warning,
+                10,
+                "the type `other` of r00000003 is not in the configuration"
+            ),
+            (
+                Warning,
+                10,
+                "the type `other` of r00000003 does not match its file"
+            ),
             (Warning, 12, "the `label` field of r00000003 is empty"),
         ]
     );
@@ -262,12 +315,36 @@ organization:
 async fn finds_problems_that_make_a_project_file_invalid() {
     for (name, text, expected) in [
         ("empty", "", (Error, 1, "no `config` section")),
-        ("list", "- config\n", (Error, 1, "expected the sections of a project")),
-        ("no-name", "config:\n", (Error, 1, "the project has no name")),
-        ("empty-name", "config:\n  name: ''\n", (Error, 2, "the project's name is empty")),
-        ("name-number", "config:\n  name: 5\n", (Error, 2, "the project's name is not text")),
-        ("config-text", "config: x\n", (Error, 1, "the `config` section has no parameters")),
-        ("section", "config:\n  name: a\nother:\n", (Error, 3, "unknown section `other`")),
+        (
+            "list",
+            "- config\n",
+            (Error, 1, "expected the sections of a project"),
+        ),
+        (
+            "no-name",
+            "config:\n",
+            (Error, 1, "the project has no name"),
+        ),
+        (
+            "empty-name",
+            "config:\n  name: ''\n",
+            (Error, 2, "the project's name is empty"),
+        ),
+        (
+            "name-number",
+            "config:\n  name: 5\n",
+            (Error, 2, "the project's name is not text"),
+        ),
+        (
+            "config-text",
+            "config: x\n",
+            (Error, 1, "the `config` section has no parameters"),
+        ),
+        (
+            "section",
+            "config:\n  name: a\nother:\n",
+            (Error, 3, "unknown section `other`"),
+        ),
         (
             "organization",
             "config:\n  name: a\norganization: x\n",
@@ -305,7 +382,11 @@ r00000003:
         brief(&orm.problems().await.unwrap()),
         [
             (Warning, 4, "r00000003 has more than one `title` field"),
-            (Warning, 6, "r00000003 has more than one `requirement` field"),
+            (
+                Warning,
+                6,
+                "r00000003 has more than one `requirement` field"
+            ),
             (Warning, 9, "r00000003 has more than one `label` field"),
         ]
     );
@@ -347,7 +428,11 @@ organization:
     let projects = orm.projects().await.unwrap();
     let project = projects.values().next().unwrap();
     assert_eq!(project.config.name, "First");
-    let listed: Vec<String> = project.organization.iter().map(|node| node.r.to_string()).collect();
+    let listed: Vec<String> = project
+        .organization
+        .iter()
+        .map(|node| node.r.to_string())
+        .collect();
     assert_eq!(listed, ["r00000001"]);
 }
 
@@ -374,7 +459,10 @@ async fn finds_problems_with_the_config() {
     project.write("requirements/requirements/interface.yml", "");
     project.write("requirements/requirements/environment.yml", "");
     project.delete(CONFIG);
-    assert_eq!(brief(&project.problems().await), [(Warning, 0, "file not found")]);
+    assert_eq!(
+        brief(&project.problems().await),
+        [(Warning, 0, "file not found")]
+    );
 
     project.write(CONFIG, "# comment\n[server]\nport = 70000\n");
     let problems = project.problems().await;
@@ -388,7 +476,10 @@ async fn finds_problems_with_the_config() {
 async fn finds_missing_folders() {
     let project = TestProject::new("missing-folder");
     std::fs::remove_dir_all(project.0.join("requirements/projects")).unwrap();
-    assert_eq!(brief(&project.problems().await), [(Warning, 0, "folder not found")]);
+    assert_eq!(
+        brief(&project.problems().await),
+        [(Warning, 0, "folder not found")]
+    );
 }
 
 /// Collects log messages so a test can check them.
@@ -401,7 +492,10 @@ impl log::Log for TestLogger {
         true
     }
     fn log(&self, record: &log::Record) {
-        self.0.lock().unwrap().push((record.level(), record.args().to_string()));
+        self.0
+            .lock()
+            .unwrap()
+            .push((record.level(), record.args().to_string()));
     }
     fn flush(&self) {}
 }
@@ -412,19 +506,35 @@ async fn problems_are_logged() {
     log::set_max_level(log::LevelFilter::Trace);
 
     let project = TestProject::new("logged");
-    project.write(SOFTWARE, "r3:\nr00000004:\n  type: software\n  requirement: x\n");
+    project.write(
+        SOFTWARE,
+        "r3:\nr00000004:\n  type: software\n  requirement: x\n",
+    );
     project.problems().await;
 
     // Other tests log at the same time, so look only at this project's messages.
-    let path = project.0.join("requirements").join("requirements").join("software.yml");
+    let path = project
+        .0
+        .join("requirements")
+        .join("requirements")
+        .join("software.yml");
     let path = path.display().to_string();
     let logged = LOGGER.0.lock().unwrap().clone();
-    let logged: Vec<_> = logged.into_iter().filter(|(_, text)| text.contains(&path)).collect();
+    let logged: Vec<_> = logged
+        .into_iter()
+        .filter(|(_, text)| text.contains(&path))
+        .collect();
     assert_eq!(
         logged,
         [
-            (log::Level::Error, format!("{path}:1:1: invalid r index `r3`")),
-            (log::Level::Warn, format!("{path}:2:1: no blank line before r00000004")),
+            (
+                log::Level::Error,
+                format!("{path}:1:1: invalid r index `r3`")
+            ),
+            (
+                log::Level::Warn,
+                format!("{path}:2:1: no blank line before r00000004")
+            ),
         ]
     );
 }
@@ -453,11 +563,18 @@ fn programs_fail_a_project_with_problems() {
     );
     assert_eq!(
         project.run(env!("CARGO_BIN_EXE_check-only"), ""),
-        (Some(1), "check failed: problems found; run lint to see them\n".into())
+        (
+            Some(1),
+            "check failed: problems found; run lint to see them\n".into()
+        )
     );
 
     let (code, output) = project.run(env!("CARGO_BIN_EXE_lint-only"), "");
-    let path = project.0.join("requirements").join("requirements").join("software.yml");
+    let path = project
+        .0
+        .join("requirements")
+        .join("requirements")
+        .join("software.yml");
     let path = path.display();
     let expected = format!(
         "\
@@ -494,7 +611,10 @@ fn programs_fail_without_a_requirements_folder() {
     ] {
         let (code, output) = project.run(program, "");
         assert_eq!(code, Some(1));
-        assert!(output.starts_with(&format!("{name} failed: no requirements folder found in ")), "{output}");
+        assert!(
+            output.starts_with(&format!("{name} failed: no requirements folder found in ")),
+            "{output}"
+        );
     }
 }
 
@@ -515,7 +635,10 @@ async fn opening_a_folder_creates_nothing() {
     std::fs::create_dir_all(&folder).unwrap();
     let orm = Orm::open_folder(&folder, Options::default()).unwrap();
     let problems = orm.problems().await.unwrap();
-    assert!(!problems.is_empty() && problems.iter().all(|p| p.severity == Warning), "{problems:?}");
+    assert!(
+        !problems.is_empty() && problems.iter().all(|p| p.severity == Warning),
+        "{problems:?}"
+    );
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
 }
 
@@ -540,7 +663,10 @@ async fn init_writes_the_missing_default_files() {
     .map(|path| path.split('/').fold(folder.clone(), |p, part| p.join(part)))
     .collect();
     assert_eq!(created, expected);
-    assert_eq!(std::fs::read_to_string(folder.join("requirements/service.yml")).unwrap(), "");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("requirements/service.yml")).unwrap(),
+        ""
+    );
 
     // The new folder has no problems, and nothing is left to create.
     let orm = Orm::open_folder(&folder, Options::default()).unwrap();
@@ -554,9 +680,16 @@ async fn init_does_not_change_existing_files() {
     project.write(SERVICE, "not even YML: [");
     let orm = Orm::open_from(&project.0).unwrap();
     assert_eq!(orm.init().await.unwrap(), Vec::<PathBuf>::new());
-    assert_eq!(std::fs::read_to_string(project.0.join(SERVICE)).unwrap(), "not even YML: [");
+    assert_eq!(
+        std::fs::read_to_string(project.0.join(SERVICE)).unwrap(),
+        "not even YML: ["
+    );
     for (file, text) in GOOD.iter().filter(|(file, _)| *file != SERVICE) {
-        assert_eq!(&std::fs::read_to_string(project.0.join(file)).unwrap(), text, "{file}");
+        assert_eq!(
+            &std::fs::read_to_string(project.0.join(file)).unwrap(),
+            text,
+            "{file}"
+        );
     }
 }
 
@@ -568,8 +701,15 @@ fn init_only_makes_a_new_requirements_folder() {
     assert_eq!(code, Some(0), "{output}");
     let created: Vec<&str> = output.lines().collect();
     assert_eq!(created.len(), 8, "{output}");
-    let config = project.0.join("requirements").join("config").join("config.toml");
-    assert!(created.contains(&format!("init: created {}", config.display()).as_str()), "{output}");
+    let config = project
+        .0
+        .join("requirements")
+        .join("config")
+        .join("config.toml");
+    assert!(
+        created.contains(&format!("init: created {}", config.display()).as_str()),
+        "{output}"
+    );
 
     assert_eq!(
         project.run(env!("CARGO_BIN_EXE_lint-only"), ""),
@@ -577,7 +717,10 @@ fn init_only_makes_a_new_requirements_folder() {
     );
     assert_eq!(
         project.run(env!("CARGO_BIN_EXE_init-only"), ""),
-        (Some(0), "init: nothing to create; every default file exists\n".into())
+        (
+            Some(0),
+            "init: nothing to create; every default file exists\n".into()
+        )
     );
 }
 
@@ -585,7 +728,10 @@ fn init_only_makes_a_new_requirements_folder() {
 async fn a_given_folder_must_exist() {
     let project = TestProject::new("given-missing");
     let err = Orm::open_folder(&project.0.join("missing"), Options::default()).unwrap_err();
-    assert!(matches!(err, data_files::Error::FolderNotFound { .. }), "{err}");
+    assert!(
+        matches!(err, data_files::Error::FolderNotFound { .. }),
+        "{err}"
+    );
     assert!(!project.0.join("missing").exists());
 }
 
@@ -608,7 +754,10 @@ fn programs_take_a_folder() {
     ] {
         assert_eq!(
             project.run_with(program, "", &["missing"]),
-            (Some(1), format!("{name} failed: folder not found: missing\n"))
+            (
+                Some(1),
+                format!("{name} failed: folder not found: missing\n")
+            )
         );
     }
 }

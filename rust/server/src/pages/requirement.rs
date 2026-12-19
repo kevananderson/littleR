@@ -52,7 +52,11 @@ pub(super) async fn page(
     if !types.contains(&requirement.kind) {
         types.push(requirement.kind.clone());
     }
-    render(&RequirementPage { r, requirement, types })
+    render(&RequirementPage {
+        r,
+        requirement,
+        types,
+    })
 }
 
 /// Text fields of a requirement, as the page sends them: only those that
@@ -88,7 +92,11 @@ pub(super) async fn edit_text(
         ];
         for (sent, field, is_one_line) in fields {
             if let Some(value) = sent {
-                *field = if is_one_line { one_line(&value) } else { text(&value) };
+                *field = if is_one_line {
+                    one_line(&value)
+                } else {
+                    text(&value)
+                };
             }
         }
         Ok(())
@@ -146,9 +154,11 @@ async fn change_labels<F>(orm: &Orm, r: RIndex, change: F) -> Result<Response, E
 where
     F: FnOnce(&mut BTreeSet<String>) -> Result<(), String> + Send + 'static,
 {
-    let requirement = (orm.change_requirement(r, page_of(r), move |req| change(&mut req.label)))
-        .await?;
-    let part = LabelsPart { r, requirement }.render().map_err(PageError::from)?;
+    let requirement =
+        (orm.change_requirement(r, page_of(r), move |req| change(&mut req.label))).await?;
+    let part = LabelsPart { r, requirement }
+        .render()
+        .map_err(PageError::from)?;
     Ok(Html(part).into_response())
 }
 
@@ -203,10 +213,18 @@ pub(super) async fn redo(
 }
 
 /// The requirement after an undo or a redo, for the page to show.
-fn step_answer(now: Option<Item>, done: &'static str, nothing: &'static str) -> Result<Response, EditError> {
+fn step_answer(
+    now: Option<Item>,
+    done: &'static str,
+    nothing: &'static str,
+) -> Result<Response, EditError> {
     // Only requirements are changed on a requirement's page.
     let Some(Item::Requirement(r, requirement)) = now else {
-        let answer = StepAnswer { note: nothing, fields: None, labels: None };
+        let answer = StepAnswer {
+            note: nothing,
+            fields: None,
+            labels: None,
+        };
         return Ok(Json(answer).into_response());
     };
     let fields = TextFields {
@@ -217,8 +235,14 @@ fn step_answer(now: Option<Item>, done: &'static str, nothing: &'static str) -> 
         assumptions: requirement.assumptions.clone(),
         component: requirement.component.clone(),
     };
-    let labels = LabelsPart { r, requirement }.render().map_err(PageError::from)?;
-    let answer = StepAnswer { note: done, fields: Some(fields), labels: Some(labels) };
+    let labels = LabelsPart { r, requirement }
+        .render()
+        .map_err(PageError::from)?;
+    let answer = StepAnswer {
+        note: done,
+        fields: Some(fields),
+        labels: Some(labels),
+    };
     Ok(Json(answer).into_response())
 }
 
@@ -226,5 +250,6 @@ fn step_answer(now: Option<Item>, done: &'static str, nothing: &'static str) -> 
 /// Whether the requirement exists is checked when it is changed.
 fn start_edit(r: &str, headers: &HeaderMap) -> Result<RIndex, EditError> {
     edit::from_page(headers)?;
-    r.parse().map_err(|_| EditError::NotFound(edit::NO_REQUIREMENT))
+    r.parse()
+        .map_err(|_| EditError::NotFound(edit::NO_REQUIREMENT))
 }

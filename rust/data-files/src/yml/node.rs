@@ -13,7 +13,10 @@ pub struct Span {
 
 impl Span {
     /// The start of the file.
-    pub const FILE_START: Span = Span { start: (1, 1), end: (1, 1) };
+    pub const FILE_START: Span = Span {
+        start: (1, 1),
+        end: (1, 1),
+    };
 }
 
 impl From<saphyr_parser::Span> for Span {
@@ -86,7 +89,10 @@ pub fn parse(text: &str) -> Result<Node, ParseError> {
     for event in Parser::new_from_str(text) {
         let (event, span) = event?;
         let span = Span::from(span);
-        let fail = |message: &str| ParseError { message: message.into(), span };
+        let fail = |message: &str| ParseError {
+            message: message.into(),
+            span,
+        };
         let (anchor, node) = match event {
             Event::SequenceStart(anchor, _) | Event::MappingStart(anchor, _) => {
                 open.push((anchor, span, Vec::new()));
@@ -94,7 +100,13 @@ pub fn parse(text: &str) -> Result<Node, ParseError> {
             }
             Event::SequenceEnd => {
                 let (anchor, span, items) = open.pop().expect("a list was opened");
-                (anchor, Node { content: Content::List(items), span })
+                (
+                    anchor,
+                    Node {
+                        content: Content::List(items),
+                        span,
+                    },
+                )
             }
             Event::MappingEnd => {
                 let (anchor, span, items) = open.pop().expect("a map was opened");
@@ -103,11 +115,21 @@ pub fn parse(text: &str) -> Result<Node, ParseError> {
                 while let (Some(key), Some(value)) = (items.next(), items.next()) {
                     entries.push((key, value));
                 }
-                (anchor, Node { content: Content::Map(entries), span })
+                (
+                    anchor,
+                    Node {
+                        content: Content::Map(entries),
+                        span,
+                    },
+                )
             }
             Event::Scalar(text, style, anchor, tag) => {
                 let plain = style == ScalarStyle::Plain && tag.is_none();
-                let content = if plain { plain_content(&text) } else { Content::Text(text.into()) };
+                let content = if plain {
+                    plain_content(&text)
+                } else {
+                    Content::Text(text.into())
+                };
                 (anchor, Node { content, span })
             }
             Event::Alias(anchor) => {
@@ -130,7 +152,10 @@ pub fn parse(text: &str) -> Result<Node, ParseError> {
             None => root = Some(node),
         }
     }
-    Ok(root.unwrap_or(Node { content: Content::Null, span: Span::FILE_START }))
+    Ok(root.unwrap_or(Node {
+        content: Content::Null,
+        span: Span::FILE_START,
+    }))
 }
 
 /// Text without quotes can also mean nothing, a number, `true` or `false`.
@@ -159,9 +184,23 @@ mod tests {
         let Content::Map(entries) = parse("a: one\nbcd:\n- x\n").unwrap().content else {
             panic!("expected a map");
         };
-        assert_eq!(entries[1].0.span, Span { start: (2, 1), end: (2, 4) });
-        let Content::List(items) = &entries[1].1.content else { panic!("expected a list") };
-        assert_eq!(items[0].span, Span { start: (3, 3), end: (3, 4) });
+        assert_eq!(
+            entries[1].0.span,
+            Span {
+                start: (2, 1),
+                end: (2, 4)
+            }
+        );
+        let Content::List(items) = &entries[1].1.content else {
+            panic!("expected a list")
+        };
+        assert_eq!(
+            items[0].span,
+            Span {
+                start: (3, 3),
+                end: (3, 4)
+            }
+        );
     }
 
     #[test]

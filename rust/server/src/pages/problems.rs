@@ -94,7 +94,11 @@ impl ShownProblem {
 
 /// A `vscode://` link that opens a place (`path:line:column`) in VS Code.
 fn editor_link(place: &str) -> String {
-    let place = place.replace('\\', "/").replace('%', "%25").replace(' ', "%20").replace('#', "%23");
+    let place = place
+        .replace('\\', "/")
+        .replace('%', "%25")
+        .replace(' ', "%20")
+        .replace('#', "%23");
     let place = place.strip_prefix('/').unwrap_or(&place);
     format!("vscode://file/{place}")
 }
@@ -146,6 +150,9 @@ mod tests {
             editor_link(r"D:\My Project\requirements\a.yml:3:5"),
             "vscode://file/D:/My%20Project/requirements/a.yml:3:5"
         );
-        assert_eq!(editor_link("/home/me/a.yml:1:1"), "vscode://file/home/me/a.yml:1:1");
+        assert_eq!(
+            editor_link("/home/me/a.yml:1:1"),
+            "vscode://file/home/me/a.yml:1:1"
+        );
     }
 }

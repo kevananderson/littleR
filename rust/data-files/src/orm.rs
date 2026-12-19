@@ -105,7 +105,10 @@ impl Orm {
 
         // Report them file by file, in the order they are in each file.
         problems.sort_by_key(|p| {
-            (p.path.clone(), p.location.as_ref().map(|at| (at.line, at.column)))
+            (
+                p.path.clone(),
+                p.location.as_ref().map(|at| (at.line, at.column)),
+            )
         });
         problems.iter().for_each(Problem::log);
         if options.lint {
@@ -233,7 +236,12 @@ impl Orm {
     /// before the change.
     pub async fn undo(&self, scope: impl Into<String>) -> Result<Option<Item>> {
         let scope = scope.into();
-        self.ask(|reply| Request::Step { scope, undo: true, reply }).await?
+        self.ask(|reply| Request::Step {
+            scope,
+            undo: true,
+            reply,
+        })
+        .await?
     }
 
     /// Redo the change undone last in `scope`, and get the requirement or
@@ -241,7 +249,12 @@ impl Orm {
     /// nothing was undone, or a change was made in the scope since.
     pub async fn redo(&self, scope: impl Into<String>) -> Result<Option<Item>> {
         let scope = scope.into();
-        self.ask(|reply| Request::Step { scope, undo: false, reply }).await?
+        self.ask(|reply| Request::Step {
+            scope,
+            undo: false,
+            reply,
+        })
+        .await?
     }
 
     /// Write the changed files now, instead of waiting for the timer. Call it
@@ -455,7 +468,10 @@ impl OrmActor {
         }
         let types = &self.config.requirements.types;
         if changed.kind != current.kind && !types.contains(&changed.kind) {
-            return Err(refused(format!("The type `{}` is not configured.", changed.kind)));
+            return Err(refused(format!(
+                "The type `{}` is not configured.",
+                changed.kind
+            )));
         }
         if changed == *current {
             return Ok(changed);
@@ -464,11 +480,17 @@ impl OrmActor {
         self.mark_changed(File::Type(before.kind.clone()));
         self.mark_changed(File::Type(changed.kind.clone()));
         let after = Item::Requirement(r, changed.clone());
-        self.history.record(scope, Item::Requirement(r, before), after);
+        self.history
+            .record(scope, Item::Requirement(r, before), after);
         Ok(changed)
     }
 
-    fn change_project(&mut self, p: PIndex, scope: String, change: ProjectChange) -> Result<Project> {
+    fn change_project(
+        &mut self,
+        p: PIndex,
+        scope: String,
+        change: ProjectChange,
+    ) -> Result<Project> {
         let Some(current) = self.projects.get_mut(&p) else {
             return Err(Error::ProjectNotFound(p));
         };
@@ -509,9 +531,14 @@ impl OrmActor {
         let files = match (from, &to) {
             (Item::Requirement(r, from), Item::Requirement(_, to)) => {
                 let r = *r;
-                let Some(current) = self.requirements.get_mut(&r).filter(|current| *current == from)
+                let Some(current) = self
+                    .requirements
+                    .get_mut(&r)
+                    .filter(|current| *current == from)
                 else {
-                    let reason = format!("The requirement was changed elsewhere, so the change cannot be {what}.");
+                    let reason = format!(
+                        "The requirement was changed elsewhere, so the change cannot be {what}."
+                    );
                     return Err(Error::InvalidRequirement { r, reason });
                 };
                 let old_kind = std::mem::replace(current, to.clone()).kind;
@@ -521,7 +548,9 @@ impl OrmActor {
                 let p = *p;
                 let Some(current) = self.projects.get_mut(&p).filter(|current| *current == from)
                 else {
-                    let reason = format!("The project was changed elsewhere, so the change cannot be {what}.");
+                    let reason = format!(
+                        "The project was changed elsewhere, so the change cannot be {what}."
+                    );
                     return Err(Error::InvalidProject { p, reason });
                 };
                 *current = to.clone();
@@ -538,7 +567,8 @@ impl OrmActor {
     /// running.
     fn mark_changed(&mut self, file: File) {
         self.changed.insert(file);
-        self.write_at.get_or_insert_with(|| Instant::now() + WRITE_DELAY);
+        self.write_at
+            .get_or_insert_with(|| Instant::now() + WRITE_DELAY);
     }
 
     /// Write every changed file. Failures are logged; their files stay
@@ -619,7 +649,9 @@ impl OrmActor {
 
 /// Path to the config file inside a requirements folder.
 fn config_path(requirements: &Path) -> PathBuf {
-    CONFIG_FILE.iter().fold(requirements.to_path_buf(), |p, part| p.join(part))
+    CONFIG_FILE
+        .iter()
+        .fold(requirements.to_path_buf(), |p, part| p.join(part))
 }
 
 /// Look in `start` and each of its parents for a `requirements` folder.
@@ -667,7 +699,11 @@ mod tests {
     fn finds_the_outer_folder_from_inside_it() {
         let outer = find_requirements_dir(crate_dir()).unwrap();
         for inside in ["", "config", "projects", "requirements"] {
-            assert_eq!(find_requirements_dir(&outer.join(inside)).unwrap(), outer, "{inside:?}");
+            assert_eq!(
+                find_requirements_dir(&outer.join(inside)).unwrap(),
+                outer,
+                "{inside:?}"
+            );
         }
     }
 

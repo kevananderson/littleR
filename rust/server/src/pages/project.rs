@@ -138,9 +138,18 @@ fn add_rows(
             number: number.clone(),
             depth,
             r: node.r,
-            text: requirements.get(&node.r).map(shown_title).unwrap_or_default(),
+            text: requirements
+                .get(&node.r)
+                .map(shown_title)
+                .unwrap_or_default(),
         });
-        add_rows(&node.children, &format!("{number}."), depth + 1, requirements, rows);
+        add_rows(
+            &node.children,
+            &format!("{number}."),
+            depth + 1,
+            requirements,
+            rows,
+        );
     }
 }
 
@@ -214,10 +223,16 @@ pub(super) async fn add_requirement(
     Form(form): Form<AddForm>,
 ) -> Result<Response, EditError> {
     let p = start_edit(&p, &headers)?;
-    let r: RIndex = form.r.parse().map_err(|_| EditError::NotFound(edit::NO_REQUIREMENT))?;
+    let r: RIndex = form
+        .r
+        .parse()
+        .map_err(|_| EditError::NotFound(edit::NO_REQUIREMENT))?;
     let project = orm
         .change_project(p, page_of(p), move |project| {
-            project.organization.push(Node { r, children: Vec::new() });
+            project.organization.push(Node {
+                r,
+                children: Vec::new(),
+            });
             Ok(())
         })
         .await?;
@@ -227,8 +242,14 @@ pub(super) async fn add_requirement(
 async fn parts(orm: &Orm, project: &Project) -> Result<Parts, PageError> {
     let requirements = orm.requirements().await?;
     Ok(Parts {
-        outline: OutlinePart { outline: outline(project, &requirements) }.render()?,
-        available: AvailablePart { available: available(project, &requirements) }.render()?,
+        outline: OutlinePart {
+            outline: outline(project, &requirements),
+        }
+        .render()?,
+        available: AvailablePart {
+            available: available(project, &requirements),
+        }
+        .render()?,
     })
 }
 
@@ -274,7 +295,12 @@ async fn step_answer(
 ) -> Result<Response, EditError> {
     // Only projects are changed on a project's page.
     let Some(Item::Project(_, project)) = now else {
-        return Ok(Json(StepAnswer { note: nothing, name: None, parts: None }).into_response());
+        return Ok(Json(StepAnswer {
+            note: nothing,
+            name: None,
+            parts: None,
+        })
+        .into_response());
     };
     let answer = StepAnswer {
         note: done,
@@ -305,11 +331,20 @@ mod tests {
 
     #[test]
     fn rows_are_numbered_as_an_outline() {
-        let tree = [node(1, vec![node(2, vec![]), node(3, vec![node(4, vec![])])]), node(5, vec![])];
+        let tree = [
+            node(1, vec![node(2, vec![]), node(3, vec![node(4, vec![])])]),
+            node(5, vec![]),
+        ];
         let mut rows = Vec::new();
         add_rows(&tree, "", 0, &Requirements::new(), &mut rows);
-        let numbers: Vec<_> = rows.iter().map(|row| (row.number.as_str(), row.depth)).collect();
-        assert_eq!(numbers, [("1", 0), ("1.1", 1), ("1.2", 1), ("1.2.1", 2), ("2", 0)]);
+        let numbers: Vec<_> = rows
+            .iter()
+            .map(|row| (row.number.as_str(), row.depth))
+            .collect();
+        assert_eq!(
+            numbers,
+            [("1", 0), ("1.1", 1), ("1.2", 1), ("1.2.1", 2), ("2", 0)]
+        );
     }
 
     #[test]
@@ -318,10 +353,15 @@ mod tests {
             .map(|n| (RIndex::new(n).unwrap(), Requirement::default()))
             .collect();
         let project = Project {
-            config: data_files::project::ProjectConfig { name: "Test".into() },
+            config: data_files::project::ProjectConfig {
+                name: "Test".into(),
+            },
             organization: vec![node(3, vec![node(1, vec![])])],
         };
-        let rows: Vec<_> = available(&project, &requirements).iter().map(|row| row.r.number()).collect();
+        let rows: Vec<_> = available(&project, &requirements)
+            .iter()
+            .map(|row| row.r.number())
+            .collect();
         assert_eq!(rows, [2, 4]);
     }
 }

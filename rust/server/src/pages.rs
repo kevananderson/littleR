@@ -50,13 +50,19 @@ pub fn router(orm: Orm) -> Router {
         .route("/requirement/{r}", get(requirement::page))
         .route("/requirement/{r}/text", post(requirement::edit_text))
         .route("/requirement/{r}/labels/add", post(requirement::add_label))
-        .route("/requirement/{r}/labels/remove", post(requirement::remove_label))
+        .route(
+            "/requirement/{r}/labels/remove",
+            post(requirement::remove_label),
+        )
         .route("/requirement/{r}/undo", post(requirement::undo))
         .route("/requirement/{r}/redo", post(requirement::redo))
         .route("/projects", get(projects))
         .route("/project/{p}", get(project::organize))
         .route("/project/{p}/edit", get(project::edit))
-        .route("/project/{p}/add", get(project::add).post(project::add_requirement))
+        .route(
+            "/project/{p}/add",
+            get(project::add).post(project::add_requirement),
+        )
         .route("/project/{p}/config", post(project::edit_config))
         .route("/project/{p}/undo", post(project::undo))
         .route("/project/{p}/redo", post(project::redo))
@@ -112,7 +118,11 @@ fn shown_title(requirement: &Requirement) -> String {
     if !requirement.title.is_empty() {
         return requirement.title.clone();
     }
-    let text = requirement.requirement.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = requirement
+        .requirement
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     if text.chars().count() <= SHOWN_TITLE_LENGTH {
         return text;
     }
@@ -134,15 +144,24 @@ async fn projects(State(orm): State<Orm>) -> Result<Response, PageError> {
 }
 
 async fn bootstrap_css() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], BOOTSTRAP_CSS)
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        BOOTSTRAP_CSS,
+    )
 }
 
 async fn requirement_js() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], REQUIREMENT_JS)
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        REQUIREMENT_JS,
+    )
 }
 
 async fn project_js() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], PROJECT_JS)
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        PROJECT_JS,
+    )
 }
 
 #[derive(Template)]

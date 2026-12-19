@@ -55,7 +55,11 @@ impl Location {
         let line = start.0.clamp(1, last_line);
         let text = text.lines().nth(line - 1).unwrap_or_default().to_string();
         let width = text.trim_end().chars().count();
-        let column = if start.0 > last_line { width + 1 } else { start.1.max(1) };
+        let column = if start.0 > last_line {
+            width + 1
+        } else {
+            start.1.max(1)
+        };
         let end_column = if end.0 == line { end.1 } else { width + 1 };
         Self {
             line,
@@ -103,7 +107,11 @@ impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "{}: {}", self.severity, self.title)?;
         // The bars line up to the right of the line number.
-        let number = self.location.as_ref().map(|at| at.line.to_string()).unwrap_or_default();
+        let number = self
+            .location
+            .as_ref()
+            .map(|at| at.line.to_string())
+            .unwrap_or_default();
         let gutter = " ".repeat(number.len().max(1));
         writeln!(f, "{gutter}--> {}", self.link())?;
         writeln!(f, "{gutter} |")?;
@@ -211,6 +219,9 @@ error: wrong
         };
         assert_eq!(report(&[]), "lint passed: no problems found\n");
         let text = report(&[problem(None)]);
-        assert!(text.ends_with("\n\nlint failed: 1 error and 0 warnings found\n"), "{text}");
+        assert!(
+            text.ends_with("\n\nlint failed: 1 error and 0 warnings found\n"),
+            "{text}"
+        );
     }
 }

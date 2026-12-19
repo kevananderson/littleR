@@ -14,7 +14,9 @@ fn temp_dir(name: &str) -> PathBuf {
 }
 
 fn types() -> Vec<String> {
-    ["service", "software", "interface"].map(String::from).to_vec()
+    ["service", "software", "interface"]
+        .map(String::from)
+        .to_vec()
 }
 
 fn r(n: u32) -> RIndex {
@@ -192,13 +194,31 @@ fn entries_load_whatever_their_type() {
 #[test]
 fn missing_empty_and_invalid_files_load_nothing() {
     let dir = temp_dir("missing-files");
-    assert!(read_file(&file_path(&dir, "service"), "service", &types(), &mut Vec::new()).is_empty());
+    assert!(read_file(
+        &file_path(&dir, "service"),
+        "service",
+        &types(),
+        &mut Vec::new()
+    )
+    .is_empty());
 
     std::fs::write(file_path(&dir, "software"), "").unwrap();
-    assert!(read_file(&file_path(&dir, "software"), "software", &types(), &mut Vec::new()).is_empty());
+    assert!(read_file(
+        &file_path(&dir, "software"),
+        "software",
+        &types(),
+        &mut Vec::new()
+    )
+    .is_empty());
 
     std::fs::write(file_path(&dir, "interface"), "r00000001: [not: valid").unwrap();
-    assert!(read_file(&file_path(&dir, "interface"), "interface", &types(), &mut Vec::new()).is_empty());
+    assert!(read_file(
+        &file_path(&dir, "interface"),
+        "interface",
+        &types(),
+        &mut Vec::new()
+    )
+    .is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

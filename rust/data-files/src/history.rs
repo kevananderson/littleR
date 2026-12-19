@@ -66,7 +66,9 @@ impl History {
     /// removes the undone ones, so they all come after the others, and the
     /// one undone last is the first of them.
     pub fn next_redo(&mut self, scope: &str) -> Option<&mut Change> {
-        self.changes.iter_mut().find(|c| c.scope == scope && c.undone)
+        self.changes
+            .iter_mut()
+            .find(|c| c.scope == scope && c.undone)
     }
 }
 

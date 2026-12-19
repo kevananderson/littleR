@@ -237,16 +237,27 @@ pub fn read_file(
                 valid = false;
             }
             _ => {
-                problems.push(doc.error(key.span, format!("unknown section `{name}`"), SECTIONS_NOTE));
+                problems.push(doc.error(
+                    key.span,
+                    format!("unknown section `{name}`"),
+                    SECTIONS_NOTE,
+                ));
                 valid = false;
             }
         }
     }
     if !found.contains("config") {
-        problems.push(doc.error(Span::FILE_START, "no `config` section".into(), SECTIONS_NOTE));
+        problems.push(doc.error(
+            Span::FILE_START,
+            "no `config` section".into(),
+            SECTIONS_NOTE,
+        ));
     }
     let config = config.filter(|_| valid)?;
-    Some(Project { config, organization })
+    Some(Project {
+        config,
+        organization,
+    })
 }
 
 /// Read the config section. `None` if it is invalid.
@@ -432,7 +443,9 @@ mod tests {
 
     #[test]
     fn p_index_rejects_invalid_text() {
-        for bad in ["", "p", "p1", "p00001", "p0000001", "P000001", "r000001", "p00000a", "p+00001"] {
+        for bad in [
+            "", "p", "p1", "p00001", "p0000001", "P000001", "r000001", "p00000a", "p+00001",
+        ] {
             assert!(bad.parse::<PIndex>().is_err(), "{bad:?} should be invalid");
         }
     }
@@ -440,8 +453,13 @@ mod tests {
     #[test]
     fn project_writes_sections_and_nested_lists() {
         let project = Project {
-            config: ProjectConfig { name: "Test".into() },
-            organization: vec![node(1, vec![]), node(6, vec![node(5, vec![node(7, vec![])])])],
+            config: ProjectConfig {
+                name: "Test".into(),
+            },
+            organization: vec![
+                node(1, vec![]),
+                node(6, vec![node(5, vec![node(7, vec![])])]),
+            ],
         };
         let expected = "\
 config:
