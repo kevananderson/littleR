@@ -124,7 +124,7 @@ async fn requirements_are_listed_in_index_order() {
     let place = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text} not found"));
     assert!(place("r00000001") < place("r00000002"));
     assert!(place("r00000002") < place("r00000010"));
-    for cell in ["<td>software</td>", ">First</a></td>", "<td>gui</td>", ">menu</span>"] {
+    for cell in ["<td>software</td>", "<td>First</td>", "<td>gui</td>", ">menu</span>"] {
         place(cell);
     }
 }
@@ -134,11 +134,52 @@ async fn projects_are_listed_in_index_order() {
     let (status, _, page) = get("projects", "/projects").await;
     assert_eq!(status, StatusCode::OK);
     let place = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text} not found"));
-    assert!(place("<td>p000001</td>") < place("<td>Gamma</td>"));
-    assert!(place("<td>Gamma</td>") < place("<td>p000002</td>"));
-    assert!(place("<td>p000002</td>") < place("<td>p000010</td>"));
-    assert!(place("<td>p000010</td>") < place("<td>Beta</td>"));
+    let link = |p: &str| format!(r#"<td><a href="/project/{p}">{p}</a></td>"#);
+    assert!(place(&link("p000001")) < place("<td>Gamma</td>"));
+    assert!(place("<td>Gamma</td>") < place(&link("p000002")));
+    assert!(place(&link("p000002")) < place(&link("p000010")));
+    assert!(place(&link("p000010")) < place("<td>Beta</td>"));
     assert!(!page.contains("There are no projects."));
+}
+
+#[tokio::test]
+async fn project_page_shows_the_requirements_as_a_numbered_outline() {
+    let project = "config:\n  name: Outline\n\norganization:\n- r00000010:\n  - r00000001:\n    - r00000002\n";
+    let orm = orm_with("project-page", "", &[("projects/p000003.yml", project)]);
+    let (status, _, page) = get_from(orm, "/project/p000003").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("<h1>Outline <small"), "{page}");
+    let place = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text} not found in {page}"));
+    let rows = [
+        ("1<", "r00000010", "Tenth", "0rem"),
+        ("1.1<", "r00000001", "First", "2rem"),
+        ("1.1.1<", "r00000002", "&#60;b&#62;Second&#60;/b&#62;", "4rem"),
+    ];
+    let mut last = 0;
+    for (number, r, text, indent) in rows {
+        let row = page[last..].find(&format!("padding-left: {indent}")).unwrap() + last;
+        let number_at = page[row..].find(&format!(">{number}")).unwrap() + row;
+        let link_at = page[number_at..].find(&format!(r#"<a href="/requirement/{r}""#)).unwrap() + number_at;
+        let text_at = page[link_at..].find(text).unwrap() + link_at;
+        last = text_at;
+    }
+    // Projects are part of the Projects menu.
+    assert!(place(r#"nav-link active" href="/projects""#) > 0);
+}
+
+#[tokio::test]
+async fn project_page_for_an_unknown_index_is_not_found() {
+    for path in ["/project/p000099", "/project/p1", "/project/"] {
+        let (status, _, page) = get("project-missing", path).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        assert!(page.contains("Page not found"), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn an_empty_project_says_so() {
+    let (_, _, page) = get("project-empty", "/project/p000001").await;
+    assert!(page.contains("This project has no requirements yet."), "{page}");
 }
 
 #[tokio::test]
@@ -179,9 +220,10 @@ const TEXT_FORM: &str = "type=software&title=New+%3Ctitle%3E&requirement=Line+on
     &description=+&assumptions=&component=+cli+";
 
 #[tokio::test]
-async fn requirement_titles_link_to_their_pages() {
-    let (_, _, page) = get("title-links", "/requirements").await;
-    assert!(page.contains(r#"<a href="/requirement/r00000001">First</a>"#), "{page}");
+async fn requirement_indexes_link_to_their_pages() {
+    let (_, _, page) = get("index-links", "/requirements").await;
+    assert!(page.contains(r#"<td><a href="/requirement/r00000001">r00000001</a></td>"#), "{page}");
+    assert!(!page.contains(r#"">First</a>"#), "{page}");
 }
 
 #[tokio::test]

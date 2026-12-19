@@ -148,7 +148,7 @@ r00000055:
   type: interface
   title: Requirements page.
   requirement: The Requirements menu item shall open a page with a table listing all the requirements.
-  description: The title of each requirement links to its page, where it can be edited. Sorting and filtering can be added later.
+  description: The r index of each requirement links to its page, where it can be edited. Sorting and filtering can be added later.
   label:
   - gui
 
@@ -233,7 +233,7 @@ r00000086:
   type: interface
   title: Projects page.
   requirement: The Projects menu item shall open a page with a table listing all the projects.
-  description: The table is read only. A page for each project can be added later.
+  description: The table is read only. Each project's p index opens the page of that project.
   label:
   - gui
   - project
@@ -283,9 +283,9 @@ r00000092:
 
 r00000093:
   type: interface
-  title: Titles link to requirement pages.
-  requirement: The title of each requirement in the requirements table shall link to the page of that requirement.
-  description: A requirement without a title shows (no title) as the link.
+  title: Indexes link to their pages.
+  requirement: In every table of requirements or projects, the index of each row, its r index or p index, shall link to the page of that requirement or project, and its title or name shall not be a link.
+  description: The index is always there, while a title may be missing. This applies to the Requirements and Projects pages.
   label:
   - gui
   - requirement editing
@@ -524,3 +524,46 @@ r00000159:
   label:
   - gui
   - undo
+
+r00000160:
+  type: interface
+  title: Project page.
+  requirement: Each project shall have a page at /project/<p index> that shows its name, its p index and its requirements.
+  description: The page only shows the project for now. Editing the project from it comes later.
+  label:
+  - gui
+  - project
+
+r00000161:
+  type: interface
+  title: Project outline.
+  requirement: The project page shall show the project's requirements as a numbered outline that follows its organization, with each row showing its number, its r index and its title.
+  description: Numbers are like 1, 1.1 and 1.1.1, and each level is indented further. The r index links to the requirement's page.
+  label:
+  - gui
+  - project
+
+r00000162:
+  type: interface
+  title: Projects link to their pages.
+  requirement: On the Projects page, the p index of each project shall link to its project page.
+  description: See r00000093.
+  label:
+  - gui
+  - project
+
+r00000163:
+  type: interface
+  title: Unknown project not found.
+  requirement: The address of a project that does not exist, or of a p index that is not valid, shall show the page not found message.
+  label:
+  - gui
+  - project
+
+r00000164:
+  type: interface
+  title: Empty project message.
+  requirement: When a project has no requirements, its page shall say so instead of showing the outline.
+  label:
+  - gui
+  - project

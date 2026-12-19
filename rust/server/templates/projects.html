@@ -16,7 +16,7 @@
   <tbody>
     {% for (p, project) in projects %}
     <tr>
-      <td>{{ p }}</td>
+      <td><a href="/project/{{ p }}">{{ p }}</a></td>
       <td>{{ project.config.name }}</td>
     </tr>
     {% endfor %}

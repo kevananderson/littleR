@@ -14,11 +14,11 @@
     </tr>
   </thead>
   <tbody>
-    {% for (r, requirement) in requirements %}
+    {% for (r, requirement, shown) in requirements %}
     <tr>
-      <td>{{ r }}</td>
+      <td><a href="/requirement/{{ r }}">{{ r }}</a></td>
       <td>{{ requirement.kind }}</td>
-      <td><a href="/requirement/{{ r }}">{% if requirement.title.is_empty() %}(no title){% else %}{{ requirement.title }}{% endif %}</a></td>
+      <td>{{ shown }}</td>
       <td>{{ requirement.component }}</td>
       <td>{% for label in requirement.label %}<span class="badge text-bg-secondary me-1">{{ label }}</span>{% endfor %}</td>
     </tr>

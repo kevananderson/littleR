@@ -8,6 +8,7 @@ use axum::Router;
 use data_files::{Orm, PIndex, Project, RIndex, Requirement};
 
 mod problems;
+mod project;
 mod requirement;
 
 /// Bootstrap, built into the program so that pages work offline.
@@ -50,6 +51,7 @@ pub fn router(orm: Orm) -> Router {
         .route("/requirement/{r}/undo", post(requirement::undo))
         .route("/requirement/{r}/redo", post(requirement::redo))
         .route("/projects", get(projects))
+        .route("/project/{p}", get(project::page))
         .route("/static/bootstrap.min.css", get(bootstrap_css))
         .route("/static/requirement.js", get(requirement_js))
         .fallback(not_found)
@@ -77,14 +79,36 @@ async fn index(State(orm): State<Orm>) -> Result<Response, PageError> {
 #[derive(Template)]
 #[template(path = "requirements.html")]
 struct RequirementsPage {
-    /// Sorted by r index.
-    requirements: Vec<(RIndex, Requirement)>,
+    /// Sorted by r index, each with the text shown as its title.
+    requirements: Vec<(RIndex, Requirement, String)>,
 }
 
 async fn requirements(State(orm): State<Orm>) -> Result<Response, PageError> {
-    let mut requirements: Vec<_> = orm.requirements().await?.into_iter().collect();
-    requirements.sort_by_key(|(r, _)| *r);
+    let mut requirements: Vec<_> = (orm.requirements().await?.into_iter())
+        .map(|(r, requirement)| {
+            let shown = shown_title(&requirement);
+            (r, requirement, shown)
+        })
+        .collect();
+    requirements.sort_by_key(|(r, _, _)| *r);
     render(&RequirementsPage { requirements })
+}
+
+/// The most characters of a requirement shown in place of a missing title.
+const SHOWN_TITLE_LENGTH: usize = 80;
+
+/// The text shown as a requirement's title: its title, or, if it has none,
+/// the requirement itself on one line, shortened if it is long.
+fn shown_title(requirement: &Requirement) -> String {
+    if !requirement.title.is_empty() {
+        return requirement.title.clone();
+    }
+    let text = requirement.requirement.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() <= SHOWN_TITLE_LENGTH {
+        return text;
+    }
+    let short: String = text.chars().take(SHOWN_TITLE_LENGTH - 1).collect();
+    format!("{}…", short.trim_end())
 }
 
 #[derive(Template)]
@@ -146,5 +170,28 @@ impl IntoResponse for PageError {
         };
         let body = page.render().unwrap_or_else(|_| page.message.to_string());
         (StatusCode::INTERNAL_SERVER_ERROR, Html(body)).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn requirement(title: &str, text: &str) -> Requirement {
+        Requirement {
+            title: title.into(),
+            requirement: text.into(),
+            ..Requirement::default()
+        }
+    }
+
+    #[test]
+    fn the_requirement_is_shown_when_there_is_no_title() {
+        assert_eq!(shown_title(&requirement("Title", "Text.")), "Title");
+        assert_eq!(shown_title(&requirement("", "Two\nlines.")), "Two lines.");
+        let long = "word ".repeat(30);
+        let shown = shown_title(&requirement("", &long));
+        assert_eq!(shown.chars().count(), SHOWN_TITLE_LENGTH);
+        assert!(shown.ends_with("word…"), "{shown}");
     }
 }
