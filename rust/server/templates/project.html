@@ -1,19 +1,44 @@
 {% extends "base.html" %}
 {% block title %}{{ project.config.name }} - littleR{% endblock %}
 {% block projects_active %} active{% endblock %}
+{% block submenu %}
+<nav class="bg-body-tertiary border-bottom px-3" aria-label="Project views">
+  <ul class="nav nav-underline">
+    <li class="nav-item"><a class="nav-link{% if mode == "organize" %} active{% endif %}"{% if mode == "organize" %} aria-current="page"{% endif %} href="/project/{{ p }}">Organize</a></li>
+    <li class="nav-item"><a class="nav-link{% if mode == "edit" %} active{% endif %}"{% if mode == "edit" %} aria-current="page"{% endif %} href="/project/{{ p }}/edit">Edit</a></li>
+    <li class="nav-item"><a class="nav-link{% if mode == "add" %} active{% endif %}"{% if mode == "add" %} aria-current="page"{% endif %} href="/project/{{ p }}/add">Add</a></li>
+  </ul>
+</nav>
+{% endblock %}
 {% block content %}
-<h1>{{ project.config.name }} <small class="text-body-secondary fs-5">{{ p }}</small></h1>
-{% if outline.is_empty() %}
-<p>This project has no requirements yet.</p>
-{% else %}
-<div class="mt-3">
-  {% for row in outline %}
-  <div class="d-flex gap-3 py-1 border-bottom" style="padding-left: {{ row.depth * 2 }}rem">
-    <span class="text-body-secondary" style="min-width: 4rem">{{ row.number }}</span>
-    <a href="/requirement/{{ row.r }}" class="font-monospace">{{ row.r }}</a>
-    <span>{% if row.text.is_empty() %}<em class="text-body-secondary">(missing)</em>{% else %}{{ row.text }}{% endif %}</span>
+<h1 id="project" data-undo="/project/{{ p }}/undo" data-redo="/project/{{ p }}/redo"><span id="project-name">{{ project.config.name }}</span> <small class="text-body-secondary fs-5">{{ p }}</small></h1>
+<p class="text-body-secondary">Changes are saved to the files within a second.
+Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it (⌘Z and ⌘⇧Z on a Mac).</p>
+
+{% if mode == "edit" %}
+<form data-part="config" action="/project/{{ p }}/config" method="post" class="mb-4" style="max-width: 40rem">
+  <div class="mb-3">
+    <label for="name" class="form-label">Name</label>
+    <input id="name" name="name" class="form-control" value="{{ project.config.name }}">
   </div>
-  {% endfor %}
+</form>
+{% endif %}
+
+<div id="outline" class="mt-3">
+{% include "project_outline.html" %}
+</div>
+
+{% if mode == "add" %}
+<hr class="my-4 border border-2 opacity-75">
+<h2 class="h5">Requirements not in this project</h2>
+<div id="available" data-add="/project/{{ p }}/add">
+{% include "project_available.html" %}
 </div>
 {% endif %}
+
+<div id="problem" class="alert alert-danger alert-dismissible shadow position-fixed bottom-0 start-50 translate-middle-x mb-3 d-none" role="alert" style="max-width: 40rem; z-index: 1050">
+  <span id="problem-text"></span>
+  <button type="button" class="btn-close" id="problem-close" aria-label="Close"></button>
+</div>
+<script src="/static/project.js"></script>
 {% endblock %}

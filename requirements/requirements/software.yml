@@ -438,8 +438,8 @@ r00000146:
 r00000147:
   type: software
   title: Changes kept for undo.
-  requirement: Each change accepted by the ORM shall contain the r index, the page the change was made on, and the requirement's text and labels before and after the change.
-  description: Undo puts back the text and labels from before the change, and redo those from after it. A change that changes nothing is not kept.
+  requirement: Each change accepted by the ORM shall contain the r index or p index of what was changed, the page the change was made on, and the requirement or project before and after the change.
+  description: For a requirement, that is its text and labels; for a project, its configuration and organization. Undo puts back what was there before the change, and redo what was there after it. A change that changes nothing is not kept.
   label:
   - orm
   - undo
@@ -482,8 +482,8 @@ r00000151:
 r00000152:
   type: software
   title: Undo refused after other changes.
-  requirement: An undo shall be refused, changing nothing, if the requirement's text and labels are no longer those after the change; a redo, if they are no longer those before it.
-  description: That happens only if the requirement was changed in some other way since, and undoing would throw that change away. The page shows the message in its floating box. Today a requirement is only changed on its own page, so this guards against future ways of changing it.
+  requirement: An undo shall be refused, changing nothing, if the requirement or project is no longer as it was after the change; a redo, if it is no longer as it was before it.
+  description: That happens only if the requirement or project was changed in some other way since, and undoing would throw that change away. The page shows the message in its floating box. Today a requirement is only changed on its own page, so this guards against future ways of changing it.
   label:
   - errors
   - undo
@@ -523,3 +523,31 @@ r00000165:
   description: This is how r00000124 is met on the Requirements page and the project page.
   label:
   - gui
+
+r00000172:
+  type: software
+  title: Project changes checked.
+  requirement: The ORM shall refuse a change to a project that would leave its name empty, or list a requirement that does not exist or a requirement already in the project.
+  description: A refused change leaves the project as it was. The page shows the reason in its floating box.
+  label:
+  - errors
+  - orm
+  - project
+
+r00000173:
+  type: software
+  title: Project changes written after a second.
+  requirement: The ORM shall write the file of a changed project one second after the first change that has not been written yet.
+  description: Projects are written with the same timer as requirements, and also when the server stops. See r00000132.
+  label:
+  - orm
+  - project
+
+r00000175:
+  type: software
+  title: Project edit addresses.
+  requirement: The project page shall send its configuration to /project/<p index>/config, a requirement to add to /project/<p index>/add, an undo to /project/<p index>/undo and a redo to /project/<p index>/redo.
+  description: Like the requirement page, every edit sends the edit header, and the server refuses edits without it.
+  label:
+  - project
+  - server

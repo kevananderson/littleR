@@ -479,7 +479,7 @@ r00000144:
 r00000145:
   type: interface
   title: Undo and redo keys.
-  requirement: On the requirement page, Ctrl+Z (Cmd+Z on a Mac) shall undo the latest change made on that page, and Ctrl+Shift+Z (Cmd+Shift+Z on a Mac) shall redo the change undone last.
+  requirement: On the requirement page and on the project page, Ctrl+Z (Cmd+Z on a Mac) shall undo the latest change made on that page, and Ctrl+Shift+Z (Cmd+Shift+Z on a Mac) shall redo the change undone last.
   description: The keys work everywhere on the page, also inside a text box, instead of the browser's own undo. Typing not sent yet is sent first, so it can be undone too. The page explains the keys.
   label:
   - gui
@@ -529,7 +529,7 @@ r00000160:
   type: interface
   title: Project page.
   requirement: Each project shall have a page at /project/<p index> that shows its name, its p index and its requirements.
-  description: The page only shows the project for now. Editing the project from it comes later.
+  description: The page has three views, organize, edit and add, chosen in its submenu. See r00000166.
   label:
   - gui
   - project
@@ -567,3 +567,68 @@ r00000164:
   label:
   - gui
   - project
+
+r00000166:
+  type: interface
+  title: Project submenu.
+  requirement: When a project page is shown, a submenu below the main menu shall offer three views of the project, Organize, Edit and Add, and mark the one shown.
+  description: The Projects item of the main menu stays marked. Choosing a view makes no change.
+  label:
+  - gui
+  - project
+
+r00000167:
+  type: interface
+  title: Project view addresses.
+  requirement: The organize, edit and add views of a project shall be at /project/<p index>, /project/<p index>/edit and /project/<p index>/add.
+  description: Organize is the view shown when a project is opened. Any other view name shows the page not found message.
+  label:
+  - gui
+  - project
+
+r00000168:
+  type: interface
+  title: Organize view.
+  requirement: The organize view shall show the project's outline without its configuration.
+  description: The outline is described in r00000161.
+  label:
+  - gui
+  - project
+
+r00000169:
+  type: interface
+  title: Edit view.
+  requirement: The edit view shall show the project's configuration above the outline, where it can be edited.
+  description: Today the configuration is the project's name. Changes are made as you type, and saved to the files within a second, as on the requirement page. The heading shows the new name once the server accepts it.
+  label:
+  - gui
+  - project
+
+r00000170:
+  type: interface
+  title: Add view.
+  requirement: The add view shall be divided in two by a horizontal bar, with the project's outline above it and, below it, a list of every requirement not in the project.
+  description: The list is sorted by r index and shows each requirement's r index, type and title, like the Requirements page. A requirement anywhere in the outline, at any depth, is not in the list. When every requirement is in the project, the list says so.
+  label:
+  - gui
+  - project
+
+r00000171:
+  type: interface
+  title: Add a requirement to a project.
+  requirement: A plus at the left of each requirement in the add view's list shall add that requirement at the end of the top level of the project's outline.
+  description: The page shows the requirement in the outline and removes it from the list without reloading.
+  label:
+  - gui
+  - project
+
+r00000174:
+  type: interface
+  title: Undo on the project page.
+  requirement: The changes made on any view of a project shall be undone and redone together, as changes of one page.
+  description: After an undo or a redo, the page shows the name, the outline and the list as they are now, and a short note, as the requirement page does.
+  component: undo
+  label:
+  - gui
+  - project
+  - undo

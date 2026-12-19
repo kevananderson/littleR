@@ -14,14 +14,11 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::{Form, Json};
-use data_files::{Orm, RIndex, Requirement};
+use data_files::{Item, Orm, RIndex, Requirement};
 use serde::{Deserialize, Serialize};
 
+use super::edit::{self, one_line, text, EditError};
 use super::{not_found, render, PageError};
-
-/// Header the page's script sends with every edit. Other websites cannot make
-/// a browser send it to this server, so they cannot make edits.
-pub(super) const EDIT_HEADER: &str = "x-littler-edit";
 
 #[derive(Template)]
 #[template(path = "requirement.html")]
@@ -206,12 +203,9 @@ pub(super) async fn redo(
 }
 
 /// The requirement after an undo or a redo, for the page to show.
-fn step_answer(
-    now: Option<(RIndex, Requirement)>,
-    done: &'static str,
-    nothing: &'static str,
-) -> Result<Response, EditError> {
-    let Some((r, requirement)) = now else {
+fn step_answer(now: Option<Item>, done: &'static str, nothing: &'static str) -> Result<Response, EditError> {
+    // Only requirements are changed on a requirement's page.
+    let Some(Item::Requirement(r, requirement)) = now else {
         let answer = StepAnswer { note: nothing, fields: None, labels: None };
         return Ok(Json(answer).into_response());
     };
@@ -231,78 +225,6 @@ fn step_answer(
 /// Checks that the edit came from the page and is for a valid r index.
 /// Whether the requirement exists is checked when it is changed.
 fn start_edit(r: &str, headers: &HeaderMap) -> Result<RIndex, EditError> {
-    if !headers.contains_key(EDIT_HEADER) {
-        return Err(EditError::NotFromPage);
-    }
-    r.parse().map_err(|_| EditError::NotFound)
-}
-
-/// Text from a text area, with the line endings browsers send changed to the
-/// ones in the files. Blank text becomes empty.
-fn text(value: &str) -> String {
-    let value = value.replace("\r\n", "\n");
-    if value.trim().is_empty() {
-        String::new()
-    } else {
-        value
-    }
-}
-
-/// Text from a one-line box, without spaces at either end.
-fn one_line(value: &str) -> String {
-    value.trim().to_string()
-}
-
-/// Why an edit was not made. Shown by the page's script as plain text.
-#[derive(Debug, thiserror::Error)]
-pub(super) enum EditError {
-    #[error("Edits can only be made from the littleR page.")]
-    NotFromPage,
-    #[error("The requirement does not exist.")]
-    NotFound,
-    #[error("{0}")]
-    Invalid(String),
-    #[error(transparent)]
-    Failed(#[from] PageError),
-}
-
-impl From<data_files::Error> for EditError {
-    fn from(e: data_files::Error) -> Self {
-        match e {
-            data_files::Error::RequirementNotFound(_) => Self::NotFound,
-            data_files::Error::InvalidRequirement { reason, .. } => Self::Invalid(reason),
-            e => Self::Failed(e.into()),
-        }
-    }
-}
-
-impl IntoResponse for EditError {
-    fn into_response(self) -> Response {
-        let status = match &self {
-            Self::NotFromPage => StatusCode::FORBIDDEN,
-            Self::NotFound => StatusCode::NOT_FOUND,
-            Self::Invalid(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::Failed(e) => {
-                log::error!("{e}");
-                return (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "The change could not be made. See the log for details.",
-                )
-                    .into_response();
-            }
-        };
-        (status, self.to_string()).into_response()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn text_uses_the_line_endings_of_the_files() {
-        assert_eq!(text("a\r\nb\r\n"), "a\nb\n");
-        assert_eq!(text(" \r\n "), "");
-        assert_eq!(one_line("  a b "), "a b");
-    }
+    edit::from_page(headers)?;
+    r.parse().map_err(|_| EditError::NotFound(edit::NO_REQUIREMENT))
 }

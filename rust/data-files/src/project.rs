@@ -18,7 +18,7 @@
 //! requirement can be in many projects, but only once in each.
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use serde::{Serialize, Serializer};
@@ -82,6 +82,39 @@ pub struct Project {
     pub config: ProjectConfig,
     /// The top-level requirements, in file order.
     pub organization: Vec<Node>,
+}
+
+impl Project {
+    /// The r index of every requirement in the project, in outline order.
+    pub fn indexes(&self) -> Vec<RIndex> {
+        fn add(nodes: &[Node], found: &mut Vec<RIndex>) {
+            for node in nodes {
+                found.push(node.r);
+                add(&node.children, found);
+            }
+        }
+        let mut found = Vec::new();
+        add(&self.organization, &mut found);
+        found
+    }
+
+    /// Why the project is not valid, if it is not: its name is empty, or its
+    /// organization lists a requirement not in `requirements`, or one twice.
+    pub fn problem(&self, requirements: &Requirements) -> Option<String> {
+        if self.config.name.trim().is_empty() {
+            return Some("The project needs a name.".into());
+        }
+        let mut seen = HashSet::new();
+        for r in self.indexes() {
+            if !requirements.contains_key(&r) {
+                return Some(format!("Requirement {r} does not exist."));
+            }
+            if !seen.insert(r) {
+                return Some(format!("{r} is already in this project."));
+            }
+        }
+        None
+    }
 }
 
 /// The `config` section of a project file.
@@ -269,6 +302,11 @@ fn read_config(
         problems.push(doc.error(section.span, "the project has no name".into(), NAME_NOTE));
     }
     name.map(|name| ProjectConfig { name })
+}
+
+/// The file of the project `p` in the folder `dir`.
+pub fn file_path(dir: &Path, p: PIndex) -> PathBuf {
+    yml::file_path(dir, &p.to_string())
 }
 
 /// Write a project to a file. Creates the folder if needed.

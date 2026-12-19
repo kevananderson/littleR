@@ -53,6 +53,14 @@ pub enum Error {
     #[error("{r} cannot be changed: {reason}")]
     InvalidRequirement { r: crate::RIndex, reason: String },
 
+    /// There is no project with this p index.
+    #[error("project {0} does not exist")]
+    ProjectNotFound(crate::PIndex),
+
+    /// A project was not changed, because the change would make it invalid.
+    #[error("{p} cannot be changed: {reason}")]
+    InvalidProject { p: crate::PIndex, reason: String },
+
     /// The ORM actor has stopped and can no longer answer requests.
     #[error("the ORM actor has shut down")]
     ActorClosed,

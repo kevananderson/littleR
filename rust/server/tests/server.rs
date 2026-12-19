@@ -148,7 +148,7 @@ async fn project_page_shows_the_requirements_as_a_numbered_outline() {
     let orm = orm_with("project-page", "", &[("projects/p000003.yml", project)]);
     let (status, _, page) = get_from(orm, "/project/p000003").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("<h1>Outline <small"), "{page}");
+    assert!(page.contains(r#"<span id="project-name">Outline</span> <small"#), "{page}");
     let place = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text} not found in {page}"));
     let rows = [
         ("1<", "r00000010", "Tenth", "0rem"),
@@ -559,4 +559,142 @@ async fn requirement_page_explains_undo() {
     // What an undo changed is purple, and what it removed deep red.
     assert!(page.contains(".undo-added { color: #6f42c1; }"));
     assert!(page.contains(".undo-removed { color: #8b0000; text-decoration: line-through; }"));
+}
+
+/// A project holding only r00000010, as p000003.
+fn orm_with_one_requirement(test: &str) -> Orm {
+    let project = "config:\n  name: Small\n\norganization:\n- r00000010\n";
+    orm_with(test, "", &[("projects/p000003.yml", project)])
+}
+
+#[tokio::test]
+async fn project_views_are_chosen_in_a_submenu() {
+    let views = [
+        ("/project/p000003", "Organize"),
+        ("/project/p000003/edit", "Edit"),
+        ("/project/p000003/add", "Add"),
+    ];
+    for (path, label) in views {
+        let (status, _, page) = get_from(orm_with_one_requirement("views"), path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        // Each view is a link of the submenu, and the one shown is marked.
+        for (other, other_label) in views {
+            let marked = if other == path { r#" active" aria-current="page""# } else { "\"" };
+            let link = format!(r#"<a class="nav-link{marked} href="{other}">{other_label}</a>"#);
+            assert!(page.contains(&link), "{path}: {link} not found in {page}");
+        }
+        // The outline is on every view.
+        assert!(page.contains(r#"<a href="/requirement/r00000010""#), "{path}");
+        let editing = page.contains(r#"<input id="name" name="name" class="form-control" value="Small">"#);
+        assert_eq!(editing, label == "Edit", "{path}");
+        let adding = page.contains("Requirements not in this project");
+        assert_eq!(adding, label == "Add", "{path}");
+    }
+}
+
+#[tokio::test]
+async fn the_add_view_lists_the_requirements_not_in_the_project() {
+    let (_, _, page) = get_from(orm_with_one_requirement("add-view"), "/project/p000003/add").await;
+    let (top, bottom) = page.split_once("<hr").expect("a bar between the two parts");
+    assert!(top.contains(r#"<a href="/requirement/r00000010""#));
+    assert!(!bottom.contains("r00000010"), "{bottom}");
+    let place = |text: &str| bottom.find(text).unwrap_or_else(|| panic!("{text} not found in {bottom}"));
+    // Sorted by r index, each with a plus at the left of its link.
+    assert!(place(r#"data-r="r00000001""#) < place(r#"<a href="/requirement/r00000001">r00000001</a>"#));
+    assert!(place(r#"<a href="/requirement/r00000001">"#) < place(r#"data-r="r00000002""#));
+    place("<td>software</td>");
+    place("<td>First</td>");
+    place("&#60;b&#62;Second&#60;/b&#62;");
+}
+
+#[tokio::test]
+async fn an_unknown_project_view_is_not_found() {
+    for path in ["/project/p000003/other", "/project/p000099/edit", "/project/p000099/add"] {
+        let (status, _, _) = get_from(orm_with_one_requirement("view-missing"), path).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn the_project_name_is_edited_and_written() {
+    let test = "project-name";
+    let orm = orm_with_one_requirement(test);
+    let (status, _) = post(&orm, "/project/p000003/config", "name=+New+name+", true).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, answer) = post(&orm, "/project/p000003/config", "name=+", true).await;
+    assert_eq!((status, answer.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "The project needs a name."));
+    let (status, _) = post(&orm, "/project/p000003/config", "name=Other", false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, answer) = post(&orm, "/project/p000099/config", "name=Other", true).await;
+    assert_eq!((status, answer.as_str()), (StatusCode::NOT_FOUND, "The project does not exist."));
+
+    orm.write_changes().await.unwrap();
+    let file = std::fs::read_to_string(root(test).join("requirements/projects/p000003.yml")).unwrap();
+    assert_eq!(file, "config:\n  name: New name\n\norganization:\n- r00000010\n");
+}
+
+#[tokio::test]
+async fn a_requirement_is_added_at_the_end_of_the_project() {
+    let test = "project-add";
+    let orm = orm_with_one_requirement(test);
+    let (status, answer) = post(&orm, "/project/p000003/add", "r=r00000002", true).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    // The answer has the outline, now ending with it, and the list without it.
+    let (outline, available) = answer.split_once(r#""available":"#).unwrap();
+    assert!(outline.find("r00000010").unwrap() < outline.find("r00000002").unwrap(), "{outline}");
+    assert!(outline.contains(">2<"), "{outline}");
+    assert!(available.contains("r00000001") && !available.contains("r00000002"), "{available}");
+
+    let (status, answer) = post(&orm, "/project/p000003/add", "r=r00000002", true).await;
+    assert_eq!((status, answer.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "r00000002 is already in this project."));
+    let (status, _) = post(&orm, "/project/p000003/add", "r=r00000099", true).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = post(&orm, "/project/p000003/add", "r=r00000001", false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Once every requirement is in, the list says so.
+    let (_, answer) = post(&orm, "/project/p000003/add", "r=r00000001", true).await;
+    assert!(answer.contains("Every requirement is in this project."), "{answer}");
+
+    orm.write_changes().await.unwrap();
+    let file = std::fs::read_to_string(root(test).join("requirements/projects/p000003.yml")).unwrap();
+    assert!(file.ends_with("organization:\n- r00000010\n- r00000002\n- r00000001\n"), "{file}");
+}
+
+#[tokio::test]
+async fn project_changes_are_undone_on_any_view_of_the_project() {
+    let orm = orm_with_one_requirement("project-undo");
+    post(&orm, "/project/p000003/config", "name=Renamed", true).await;
+    post(&orm, "/project/p000003/add", "r=r00000001", true).await;
+    // A change to a requirement is on another page.
+    post(&orm, "/requirement/r00000002/text", "title=Elsewhere", true).await;
+
+    let (status, answer) = post(&orm, "/project/p000003/undo", "", true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(answer.contains(r#""note":"Undone.""#) && answer.contains(r#""name":"Renamed""#), "{answer}");
+    assert!(!answer.split_once(r#""available":"#).unwrap().0.contains("r00000001"), "{answer}");
+    let (_, answer) = post(&orm, "/project/p000003/undo", "", true).await;
+    assert!(answer.contains(r#""name":"Small""#), "{answer}");
+    let (_, answer) = post(&orm, "/project/p000003/undo", "", true).await;
+    assert_eq!(answer, r#"{"note":"Nothing to undo on this project.","name":null,"parts":null}"#);
+    let second = orm.requirement("r00000002".parse().unwrap()).await.unwrap().unwrap();
+    assert_eq!(second.title, "Elsewhere");
+
+    let (_, answer) = post(&orm, "/project/p000003/redo", "", true).await;
+    assert!(answer.contains(r#""note":"Redone.""#) && answer.contains(r#""name":"Renamed""#), "{answer}");
+    let (status, _) = post(&orm, "/project/p000003/undo", "", false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn project_page_explains_undo_and_has_its_script() {
+    let (_, _, page) = get_from(orm_with_one_requirement("project-undo-page"), "/project/p000003").await;
+    assert!(page.contains(r#"data-undo="/project/p000003/undo""#), "{page}");
+    assert!(page.contains(r#"data-redo="/project/p000003/redo""#));
+    assert!(page.contains("Ctrl+Z undoes a change made on this project's views"));
+    assert!(page.contains(r#"<script src="/static/project.js"></script>"#));
+    let (status, content_type, script) = get("project-js", "/static/project.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(content_type.starts_with("text/javascript"));
+    assert!(script.contains("x-littler-edit"));
 }

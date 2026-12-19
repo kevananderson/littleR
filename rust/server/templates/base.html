@@ -7,7 +7,8 @@
   <link rel="stylesheet" href="/static/bootstrap.min.css">
 </head>
 <body>
-  <nav class="navbar navbar-expand bg-body-tertiary border-bottom mb-4">
+  <header class="mb-4">
+  <nav class="navbar navbar-expand bg-body-tertiary border-bottom">
     <div class="container-fluid">
       <a class="navbar-brand" href="/">littleR</a>
       {% block menu %}
@@ -22,6 +23,8 @@
       {% endblock %}
     </div>
   </nav>
+  {% block submenu %}{% endblock %}
+  </header>
   <main class="container-fluid">
     {% block content %}{% endblock %}
   </main>

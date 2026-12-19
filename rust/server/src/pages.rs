@@ -7,6 +7,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use data_files::{Orm, PIndex, Project, RIndex, Requirement};
 
+mod edit;
 mod problems;
 mod project;
 mod requirement;
@@ -15,6 +16,8 @@ mod requirement;
 const BOOTSTRAP_CSS: &str = include_str!("../static/bootstrap.min.css");
 /// The script of the requirement page.
 const REQUIREMENT_JS: &str = include_str!("../static/requirement.js");
+/// The script of the project page.
+const PROJECT_JS: &str = include_str!("../static/project.js");
 
 /// What every page can use: the data, and whether its problems were
 /// acknowledged.
@@ -51,9 +54,15 @@ pub fn router(orm: Orm) -> Router {
         .route("/requirement/{r}/undo", post(requirement::undo))
         .route("/requirement/{r}/redo", post(requirement::redo))
         .route("/projects", get(projects))
-        .route("/project/{p}", get(project::page))
+        .route("/project/{p}", get(project::organize))
+        .route("/project/{p}/edit", get(project::edit))
+        .route("/project/{p}/add", get(project::add).post(project::add_requirement))
+        .route("/project/{p}/config", post(project::edit_config))
+        .route("/project/{p}/undo", post(project::undo))
+        .route("/project/{p}/redo", post(project::redo))
         .route("/static/bootstrap.min.css", get(bootstrap_css))
         .route("/static/requirement.js", get(requirement_js))
+        .route("/static/project.js", get(project_js))
         .fallback(not_found)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -130,6 +139,10 @@ async fn bootstrap_css() -> impl IntoResponse {
 
 async fn requirement_js() -> impl IntoResponse {
     ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], REQUIREMENT_JS)
+}
+
+async fn project_js() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], PROJECT_JS)
 }
 
 #[derive(Template)]

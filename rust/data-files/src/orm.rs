@@ -14,7 +14,7 @@ use tokio::time::Instant;
 
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::history::{self, History};
+use crate::history::{self, History, Item};
 use crate::problem::{self, Problem};
 use crate::project::{self, PIndex, Project, Projects};
 use crate::requirement::{self, RIndex, Requirement, Requirements};
@@ -193,23 +193,53 @@ impl Orm {
         .await?
     }
 
+    /// Change the project with index `p`, and get the changed copy, as
+    /// [`Orm::change_requirement`] does for a requirement.
+    ///
+    /// The project's file is written one second after the first change that
+    /// has not been written yet.
+    ///
+    /// Fails if there is no project with index `p`, if `change` refuses, or
+    /// if the changed project is not valid (see [`Project::problem`]); the
+    /// project then stays as it was.
+    pub async fn change_project<F>(
+        &self,
+        p: PIndex,
+        scope: impl Into<String>,
+        change: F,
+    ) -> Result<Project>
+    where
+        F: FnOnce(&mut Project) -> std::result::Result<(), String> + Send + 'static,
+    {
+        let change = Box::new(change);
+        let scope = scope.into();
+        self.ask(|reply| Request::ChangeProject {
+            p,
+            scope,
+            change,
+            reply,
+        })
+        .await?
+    }
+
     /// Undo the latest change made in `scope` that is not undone yet, and get
-    /// the requirement as it is now. `None` if there is nothing to undo.
+    /// the requirement or project it changed, as it is now. `None` if there
+    /// is nothing to undo.
     ///
     /// The last [`history::DEPTH`] changes, of every scope together, are
-    /// kept. Fails, changing nothing, if the requirement's text and labels are
-    /// no longer those after the change, because it was changed in some other
-    /// way since. A redo fails the same way if they are no longer those
+    /// kept. Fails, changing nothing, if the requirement or project is no
+    /// longer as it was after the change, because it was changed in some
+    /// other way since. A redo fails the same way if it is no longer as it was
     /// before the change.
-    pub async fn undo(&self, scope: impl Into<String>) -> Result<Option<(RIndex, Requirement)>> {
+    pub async fn undo(&self, scope: impl Into<String>) -> Result<Option<Item>> {
         let scope = scope.into();
         self.ask(|reply| Request::Step { scope, undo: true, reply }).await?
     }
 
-    /// Redo the change undone last in `scope`, and get the requirement as it
-    /// is now. `None` if there is nothing to redo: nothing was undone, or a
-    /// change was made in the scope since.
-    pub async fn redo(&self, scope: impl Into<String>) -> Result<Option<(RIndex, Requirement)>> {
+    /// Redo the change undone last in `scope`, and get the requirement or
+    /// project it changed, as it is now. `None` if there is nothing to redo:
+    /// nothing was undone, or a change was made in the scope since.
+    pub async fn redo(&self, scope: impl Into<String>) -> Result<Option<Item>> {
         let scope = scope.into();
         self.ask(|reply| Request::Step { scope, undo: false, reply }).await?
     }
@@ -255,6 +285,17 @@ impl Orm {
 
 /// A change to a requirement. Returns why it is refused, if it is.
 type Change = Box<dyn FnOnce(&mut Requirement) -> std::result::Result<(), String> + Send>;
+/// A change to a project. Returns why it is refused, if it is.
+type ProjectChange = Box<dyn FnOnce(&mut Project) -> std::result::Result<(), String> + Send>;
+
+/// A file the actor writes.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum File {
+    /// The `<type>.yml` file of a requirement type.
+    Type(String),
+    /// The file of a project.
+    Project(PIndex),
+}
 
 /// Messages the actor understands. Each carries a channel for the reply.
 enum Request {
@@ -278,7 +319,13 @@ enum Request {
     Step {
         scope: String,
         undo: bool,
-        reply: oneshot::Sender<Result<Option<(RIndex, Requirement)>>>,
+        reply: oneshot::Sender<Result<Option<Item>>>,
+    },
+    ChangeProject {
+        p: PIndex,
+        scope: String,
+        change: ProjectChange,
+        reply: oneshot::Sender<Result<Project>>,
     },
     GetProjects {
         reply: oneshot::Sender<Projects>,
@@ -308,8 +355,8 @@ struct OrmActor {
     /// The problems found when the files were opened.
     problems: Vec<Problem>,
     receiver: mpsc::Receiver<Request>,
-    /// The types whose files must be written.
-    changed: BTreeSet<String>,
+    /// The files that must be written.
+    changed: BTreeSet<File>,
     /// When to write them.
     write_at: Option<Instant>,
     /// The changes, to undo and redo.
@@ -359,6 +406,14 @@ impl OrmActor {
             } => {
                 let _ = reply.send(self.change_requirement(r, scope, change));
             }
+            Request::ChangeProject {
+                p,
+                scope,
+                change,
+                reply,
+            } => {
+                let _ = reply.send(self.change_project(p, scope, change));
+            }
             Request::Step { scope, undo, reply } => {
                 let _ = reply.send(self.step(&scope, undo));
             }
@@ -406,14 +461,36 @@ impl OrmActor {
             return Ok(changed);
         }
         let before = std::mem::replace(current, changed.clone());
-        self.mark_changed(before.kind.clone());
-        self.mark_changed(changed.kind.clone());
-        self.history.record(scope, r, before, changed.clone());
+        self.mark_changed(File::Type(before.kind.clone()));
+        self.mark_changed(File::Type(changed.kind.clone()));
+        let after = Item::Requirement(r, changed.clone());
+        self.history.record(scope, Item::Requirement(r, before), after);
+        Ok(changed)
+    }
+
+    fn change_project(&mut self, p: PIndex, scope: String, change: ProjectChange) -> Result<Project> {
+        let Some(current) = self.projects.get_mut(&p) else {
+            return Err(Error::ProjectNotFound(p));
+        };
+        // Change a copy, so that a refused change leaves no trace.
+        let mut changed = current.clone();
+        let refused = |reason: String| Error::InvalidProject { p, reason };
+        change(&mut changed).map_err(refused)?;
+        if let Some(reason) = changed.problem(&self.requirements) {
+            return Err(refused(reason));
+        }
+        if changed == *current {
+            return Ok(changed);
+        }
+        let before = std::mem::replace(current, changed.clone());
+        self.mark_changed(File::Project(p));
+        let after = Item::Project(p, changed.clone());
+        self.history.record(scope, Item::Project(p, before), after);
         Ok(changed)
     }
 
     /// Undo or redo a change in `scope`.
-    fn step(&mut self, scope: &str, undo: bool) -> Result<Option<(RIndex, Requirement)>> {
+    fn step(&mut self, scope: &str, undo: bool) -> Result<Option<Item>> {
         let found = if undo {
             self.history.next_undo(scope)
         } else {
@@ -427,43 +504,71 @@ impl OrmActor {
         } else {
             (&change.before, &change.after)
         };
-        let r = change.r;
-        let current = match self.requirements.get_mut(&r) {
-            Some(current) if current == from => current,
-            _ => {
-                let what = if undo { "undone" } else { "redone" };
-                let reason = format!("The requirement was changed elsewhere, so the change cannot be {what}.");
-                return Err(Error::InvalidRequirement { r, reason });
+        let what = if undo { "undone" } else { "redone" };
+        let to = to.clone();
+        let files = match (from, &to) {
+            (Item::Requirement(r, from), Item::Requirement(_, to)) => {
+                let r = *r;
+                let Some(current) = self.requirements.get_mut(&r).filter(|current| *current == from)
+                else {
+                    let reason = format!("The requirement was changed elsewhere, so the change cannot be {what}.");
+                    return Err(Error::InvalidRequirement { r, reason });
+                };
+                let old_kind = std::mem::replace(current, to.clone()).kind;
+                [File::Type(old_kind), File::Type(to.kind.clone())].to_vec()
             }
+            (Item::Project(p, from), Item::Project(_, to)) => {
+                let p = *p;
+                let Some(current) = self.projects.get_mut(&p).filter(|current| *current == from)
+                else {
+                    let reason = format!("The project was changed elsewhere, so the change cannot be {what}.");
+                    return Err(Error::InvalidProject { p, reason });
+                };
+                *current = to.clone();
+                vec![File::Project(p)]
+            }
+            _ => unreachable!("a change is to one requirement or one project"),
         };
-        let old_kind = std::mem::replace(current, to.clone()).kind;
-        let now = to.clone();
         change.undone = undo;
-        self.mark_changed(old_kind);
-        self.mark_changed(now.kind.clone());
-        Ok(Some((r, now)))
+        files.into_iter().for_each(|file| self.mark_changed(file));
+        Ok(Some(to))
     }
 
-    /// Note that the file of a type must be written, and start the timer if
-    /// it is not running.
-    fn mark_changed(&mut self, kind: String) {
-        self.changed.insert(kind);
+    /// Note that a file must be written, and start the timer if it is not
+    /// running.
+    fn mark_changed(&mut self, file: File) {
+        self.changed.insert(file);
         self.write_at.get_or_insert_with(|| Instant::now() + WRITE_DELAY);
     }
 
-    /// Write the file of every changed type. Failures are logged; their
-    /// types stay changed. Returns the first failure.
+    /// Write every changed file. Failures are logged; their files stay
+    /// changed. Returns the first failure.
     fn write_changes(&mut self) -> Result<()> {
         self.write_at = None;
         let mut first_error = None;
-        for kind in std::mem::take(&mut self.changed) {
-            if let Err(e) = self.write_type(&kind) {
+        for file in std::mem::take(&mut self.changed) {
+            let written = match &file {
+                File::Type(kind) => self.write_type(kind),
+                File::Project(p) => self.write_project(*p),
+            };
+            if let Err(e) = written {
                 log::error!("{e}");
-                self.changed.insert(kind);
+                self.changed.insert(file);
                 first_error.get_or_insert(e);
             }
         }
         first_error.map_or(Ok(()), Err)
+    }
+
+    /// Write a project to its file.
+    fn write_project(&self, p: PIndex) -> Result<()> {
+        let Some(project) = self.projects.get(&p) else {
+            return Ok(());
+        };
+        let path = project::file_path(&self.root.join(PROJECT_FILES_DIR), p);
+        project::write_file(&path, project)?;
+        log::debug!("wrote {}", path.display());
+        Ok(())
     }
 
     /// Write the requirements of a type to its file.
@@ -504,7 +609,7 @@ impl OrmActor {
             let path = self.type_file(&kind);
             if !path.exists() {
                 self.write_type(&kind)?;
-                self.changed.remove(&kind);
+                self.changed.remove(&File::Type(kind));
                 created.push(path);
             }
         }

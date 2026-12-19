@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use data_files::requirement::load_all;
-use data_files::{project, Config, Error, Orm, PIndex, RIndex, Requirements};
+use data_files::project::Node;
+use data_files::{project, Config, Error, Item, Orm, PIndex, RIndex, Requirements};
 
 /// The crate lives in `rust/data-files`; the `requirements` folder is two
 /// levels up, so searching from here finds it.
@@ -85,8 +86,8 @@ async fn actor_loads_every_entry_in_the_project_files() {
 struct TempFolder(PathBuf);
 
 impl TempFolder {
-    /// A folder with r00000001 and r00000002 in `service.yml`, and an empty
-    /// `software.yml`.
+    /// A folder with r00000001 and r00000002 in `service.yml`, an empty
+    /// `software.yml`, and project p000001, named Test, holding r00000001.
     fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("data-files-orm-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -97,12 +98,12 @@ impl TempFolder {
                 "r00000001:\n  type: service\n  requirement: One.\n\nr00000002:\n  type: service\n  requirement: Two.\n",
             ),
             ("requirements/software.yml", ""),
+            ("projects/p000001.yml", "config:\n  name: Test\n\norganization:\n- r00000001\n"),
         ] {
             let path = dir.join(file);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         }
-        std::fs::create_dir_all(dir.join("projects")).unwrap();
         Self(dir)
     }
 
@@ -112,6 +113,10 @@ impl TempFolder {
 
     fn read(&self, kind: &str) -> String {
         std::fs::read_to_string(self.0.join("requirements").join(format!("{kind}.yml"))).unwrap()
+    }
+
+    fn read_project(&self) -> String {
+        std::fs::read_to_string(self.0.join("projects/p000001.yml")).unwrap()
     }
 }
 
@@ -278,7 +283,9 @@ async fn changes_are_undone_and_redone_in_their_scope() {
     orm.change_requirement(r(1), "page 1", |_| Ok(())).await.unwrap();
 
     // Undoing the type change moves the requirement back to its file.
-    let (undone, now) = orm.undo("page 1").await.unwrap().unwrap();
+    let Some(Item::Requirement(undone, now)) = orm.undo("page 1").await.unwrap() else {
+        panic!("a requirement should be undone");
+    };
     assert_eq!((undone, now.kind.as_str(), now.title.as_str()), (r(1), "service", "A"));
     orm.undo("page 1").await.unwrap().unwrap();
     assert_eq!(title(orm.clone(), 1).await, "");
@@ -316,4 +323,70 @@ async fn a_change_made_elsewhere_is_not_undone() {
     let err = orm.undo("page").await.unwrap_err();
     assert!(matches!(err, Error::InvalidRequirement { .. }), "{err}");
     assert_eq!(orm.requirement(r(1)).await.unwrap().unwrap().title, "B");
+}
+
+fn p1() -> PIndex {
+    PIndex::new(1).unwrap()
+}
+
+#[tokio::test]
+async fn projects_are_changed_written_and_undone() {
+    let folder = TempFolder::new("project");
+    let orm = folder.orm();
+    let changed = orm
+        .change_project(p1(), "project page", |project| {
+            project.config.name = "Renamed".into();
+            project.organization.push(Node { r: r(2), children: vec![] });
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(changed.indexes(), [r(1), r(2)]);
+    orm.write_changes().await.unwrap();
+    assert_eq!(
+        folder.read_project(),
+        "config:\n  name: Renamed\n\norganization:\n- r00000001\n- r00000002\n"
+    );
+
+    let Some(Item::Project(p, now)) = orm.undo("project page").await.unwrap() else {
+        panic!("a project should be undone");
+    };
+    assert_eq!((p, now.config.name.as_str(), now.indexes()), (p1(), "Test", vec![r(1)]));
+    orm.write_changes().await.unwrap();
+    assert_eq!(folder.read_project(), "config:\n  name: Test\n\norganization:\n- r00000001\n");
+    assert!(matches!(orm.redo("project page").await.unwrap(), Some(Item::Project(..))));
+    assert_eq!(orm.project(p1()).await.unwrap().unwrap().config.name, "Renamed");
+}
+
+#[tokio::test]
+async fn an_invalid_project_change_changes_nothing() {
+    let folder = TempFolder::new("project-invalid");
+    let orm = folder.orm();
+    let refusal = |change: fn(&mut data_files::Project)| {
+        let orm = orm.clone();
+        async move {
+            let changed = orm.change_project(p1(), "test", move |p| {
+                change(p);
+                Ok(())
+            });
+            match changed.await {
+                Err(Error::InvalidProject { reason, .. }) => reason,
+                other => panic!("expected a refusal, got {other:?}"),
+            }
+        }
+    };
+    assert_eq!(refusal(|p| p.config.name = " ".into()).await, "The project needs a name.");
+    assert_eq!(
+        refusal(|p| p.organization.push(Node { r: r(1), children: vec![] })).await,
+        "r00000001 is already in this project."
+    );
+    assert_eq!(
+        refusal(|p| p.organization.push(Node { r: r(9), children: vec![] })).await,
+        "Requirement r00000009 does not exist."
+    );
+    assert_eq!(orm.project(p1()).await.unwrap().unwrap().config.name, "Test");
+    assert_eq!(orm.undo("test").await.unwrap(), None);
+    let missing = PIndex::new(PIndex::MAX).unwrap();
+    let err = orm.change_project(missing, "test", |_| Ok(())).await.unwrap_err();
+    assert!(matches!(err, Error::ProjectNotFound(_)), "{err}");
 }

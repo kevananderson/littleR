@@ -10,6 +10,7 @@ mod yml;
 
 pub use config::Config;
 pub use error::{Error, Result};
+pub use history::Item;
 pub use orm::{Options, Orm};
 pub use problem::{Problem, Severity};
 pub use project::{PIndex, Project, Projects};

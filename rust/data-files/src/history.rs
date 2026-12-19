@@ -1,23 +1,31 @@
-//! The changes made to the requirements, so they can be undone and redone.
+//! The changes made to requirements and projects, so they can be undone and
+//! redone.
 //!
 //! All changes are kept in one list, oldest first. Each change belongs to a
 //! scope, such as the page it was made on, and is undone and redone only
 //! within that scope.
 use std::collections::VecDeque;
 
+use crate::project::{PIndex, Project};
 use crate::requirement::{RIndex, Requirement};
 
 /// How many changes are kept. The oldest is forgotten when there are more.
 pub(crate) const DEPTH: usize = 10_000;
 
-/// One change to a requirement: the requirement's text and labels before and
-/// after the change.
+/// A requirement or a project, with its index, as it was at one moment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Item {
+    Requirement(RIndex, Requirement),
+    Project(PIndex, Project),
+}
+
+/// One change to a requirement or a project: what it was before and after
+/// the change. Both have the same index.
 #[derive(Debug)]
 pub(crate) struct Change {
     pub scope: String,
-    pub r: RIndex,
-    pub before: Requirement,
-    pub after: Requirement,
+    pub before: Item,
+    pub after: Item,
     pub undone: bool,
 }
 
@@ -36,14 +44,13 @@ impl History {
     }
 
     /// Keep a new change. It ends the redo of its scope.
-    pub fn record(&mut self, scope: String, r: RIndex, before: Requirement, after: Requirement) {
+    pub fn record(&mut self, scope: String, before: Item, after: Item) {
         self.changes.retain(|c| !(c.undone && c.scope == scope));
         if self.changes.len() >= self.depth {
             self.changes.pop_front();
         }
         self.changes.push_back(Change {
             scope,
-            r,
             before,
             after,
             undone: false,
@@ -67,28 +74,35 @@ impl History {
 mod tests {
     use super::*;
 
-    fn titled(title: &str) -> Requirement {
-        Requirement {
+    fn titled(title: &str) -> Item {
+        let requirement = Requirement {
             title: title.into(),
             ..Requirement::default()
+        };
+        Item::Requirement(RIndex::new(1).unwrap(), requirement)
+    }
+
+    fn title(item: &Item) -> String {
+        match item {
+            Item::Requirement(_, requirement) => requirement.title.clone(),
+            Item::Project(..) => unreachable!("only requirements are recorded here"),
         }
     }
 
     fn record(history: &mut History, scope: &str, from: &str, to: &str) {
-        let r = RIndex::new(1).unwrap();
-        history.record(scope.into(), r, titled(from), titled(to));
+        history.record(scope.into(), titled(from), titled(to));
     }
 
     fn undo(history: &mut History, scope: &str) -> Option<String> {
         let change = history.next_undo(scope)?;
         change.undone = true;
-        Some(change.before.title.clone())
+        Some(title(&change.before))
     }
 
     fn redo(history: &mut History, scope: &str) -> Option<String> {
         let change = history.next_redo(scope)?;
         change.undone = false;
-        Some(change.after.title.clone())
+        Some(title(&change.after))
     }
 
     #[test]

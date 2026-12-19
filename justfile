@@ -30,6 +30,15 @@ check-only:
 lint-only:
     cargo run -q -p data-files --bin lint-only
 
+# Run clippy on the Rust code, then show every problem in the project's requirements
+lint: lint-only
+    cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+
+# Format the Rust code, and the Markdown files with prettier if it is found
+fmt:
+    cargo fmt --manifest-path rust/Cargo.toml
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/prettier.ps1 --write "**/*.md"
+
 # Write the default files missing from the project's requirements folder
 [working-directory: 'rust']
 init-only:

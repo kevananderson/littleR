@@ -107,3 +107,21 @@ r00000143:
   label:
   - just
   - setup
+
+r00000176:
+  type: environment
+  title: Lint command.
+  requirement: Running just lint shall run clippy on the Rust code, failing on any warning, and then run lint-only on the requirements of littleR.
+  description: lint-only runs only if clippy passes.
+  label:
+  - just
+  - testing
+
+r00000177:
+  type: environment
+  title: Format command.
+  requirement: Running just fmt shall format the Rust code with cargo fmt, and every Markdown file in the repository except those in python/ with prettier.
+  description: Prettier on the PATH is used if there is one, otherwise the copy in VS Code's Prettier extension, run by VS Code, so Node is not needed. When neither is found, just fmt says so and formats only the Rust code. The files prettier skips are listed in .prettierignore.
+  label:
+  - just
+  - setup
