@@ -5,15 +5,16 @@
 //! code-path = "rust"
 //!
 //! [requirements]
-//! types = ["service", "software", "interface"]
+//! types = ["service", "software", "interface", "environment"]
 //!
 //! [server]
 //! port = 3000
 //! ```
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
+use crate::error::{Error, Result};
 use crate::file::read_text;
 use crate::problem::{Location, Problem, Severity};
 
@@ -22,7 +23,7 @@ const DEFAULTS_NOTE: &str = "the default configuration is used instead of this f
 /// The contents of `config.toml`.
 ///
 /// Sections or fields missing from the file take their default values.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// The `[directories]` section.
@@ -34,7 +35,7 @@ pub struct Config {
 }
 
 /// The `[directories]` section of `config.toml`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct DirectoriesConfig {
     /// Path to the source code the requirements describe (`code-path` in the file).
@@ -50,7 +51,7 @@ impl Default for DirectoriesConfig {
 }
 
 /// The `[requirements]` section of `config.toml`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct RequirementsConfig {
     /// The allowed requirement types. Each type is stored in its own file,
@@ -61,7 +62,7 @@ pub struct RequirementsConfig {
 impl Default for RequirementsConfig {
     fn default() -> Self {
         Self {
-            types: ["service", "software", "interface"]
+            types: ["service", "software", "interface", "environment"]
                 .map(String::from)
                 .to_vec(),
         }
@@ -69,7 +70,7 @@ impl Default for RequirementsConfig {
 }
 
 /// The `[server]` section of `config.toml`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct ServerConfig {
     /// The port the user interface is served on. 0 means any free port.
@@ -104,6 +105,22 @@ impl Config {
             });
             Self::default()
         })
+    }
+
+    /// Write the config to a file, creating its folder if needed.
+    pub fn write(&self, path: &Path) -> Result<()> {
+        let text = toml::to_string(self).map_err(|source| Error::TomlWrite {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        let io_error = |source| Error::Io {
+            path: path.to_path_buf(),
+            source,
+        };
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(io_error)?;
+        }
+        std::fs::write(path, text).map_err(io_error)
     }
 }
 

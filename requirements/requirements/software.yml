@@ -266,8 +266,8 @@ r00000085:
 r00000098:
   type: software
   title: Requirements changed through the ORM.
-  requirement: The ORM shall let a requirement be changed in a single request, in memory only.
-  description: The actor makes the change, so no other request can come between reading and changing the requirement. A change that would leave type or requirement empty, or that is for an r index with no requirement, is refused and changes nothing.
+  requirement: The ORM shall let a requirement be changed in a single request.
+  description: The actor makes the change, so no other request can come between reading and changing the requirement. A change that would leave type or requirement empty, that changes the type to one that is not configured, or that is for an r index with no requirement, is refused and changes nothing.
   label:
   - orm
   - requirement editing
@@ -338,11 +338,13 @@ r00000123:
 
 r00000126:
   type: software
-  title: Folders structure created if it is not present.
-  requirement: When a requirements folder is opened, its required folders shall be created if they are missing.
-  description: Currently that is the config, requirements, and projects folders. The config file is not created, so the default configuration is used with a warning. This will let the server write out defaults if the errors are accepted.
+  title: Folder structure created by writing programs.
+  requirement: The required folders of a requirements folder shall be created if they are missing, by init-only and by the server when the problems are acknowledged. Opening a requirements folder shall not change it.
+  description: Currently that is the config, requirements, and projects folders. check-only and lint-only only read, and report the missing folders and files.
   label:
   - cli
+  - data storage
+  - setup
 
 r00000130:
   type: software
@@ -351,3 +353,74 @@ r00000130:
   description: clap gives the usage, the help and the errors for wrong arguments.
   label:
   - cli
+
+r00000132:
+  type: software
+  title: Changes written after a second.
+  requirement: The ORM shall write the file of a changed requirement's type one second after the first change that has not been written yet.
+  description: Further changes do not restart the timer, so a file is written at most once a second. With no change, nothing is written.
+  label:
+  - data storage
+  - orm
+
+r00000133:
+  type: software
+  title: Type change writes both files.
+  requirement: When the type of a requirement changes, the files of both the old and the new type shall be written.
+  description: The requirement moves from one file to the other.
+  label:
+  - data storage
+  - requirement type
+
+r00000134:
+  type: software
+  title: Last changes written when stopping.
+  requirement: The server shall write the changes that are not written yet when it is stopped with Ctrl+C.
+  description: The ORM also writes them when every handle to it is dropped.
+  label:
+  - data storage
+  - orm
+  - server
+
+r00000135:
+  type: software
+  title: Failed writes tried again.
+  requirement: A file that cannot be written shall be logged as an error, and written again with the next write.
+  label:
+  - errors
+  - orm
+
+r00000136:
+  type: software
+  title: Only configured types.
+  requirement: The type of a requirement shall only be changed to a type listed in the configuration.
+  description: The type designates the file name, so this also keeps files from being written outside the requirements folder. A requirement whose type is not configured can keep it.
+  label:
+  - requirement editing
+  - requirement type
+
+r00000138:
+  type: software
+  title: Init does not overwrite.
+  requirement: Writing the default files shall not change any file that exists.
+  description: This applies to init-only and to the server when the problems are acknowledged. An invalid config file stays as it is.
+  label:
+  - data storage
+  - setup
+
+r00000141:
+  type: software
+  title: New requirements folder.
+  requirement: When init-only or server-only is run without a folder and no requirements folder is found, a requirements folder shall be made in the working directory.
+  description: init-only creates it at once. server-only creates it when the problems are acknowledged.
+  label:
+  - cli
+  - setup
+
+r00000142:
+  type: software
+  title: Default requirement types.
+  requirement: The default configuration shall list the types as service, software, interface and environment.
+  label:
+  - configuration
+  - requirement type

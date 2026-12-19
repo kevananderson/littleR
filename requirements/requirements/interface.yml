@@ -223,7 +223,7 @@ r00000073:
 r00000074:
   type: interface
   title: Exit codes.
-  requirement: The check_only and lint_only programs shall exit with 0 if no problems were found, and with 1 otherwise.
+  requirement: The check-only and lint-only programs shall exit with 0 if no problems were found, and with 1 otherwise.
   description: A requirements folder that cannot be found, or a given folder that does not exist, also exits with 1. Wrong arguments exit with 2, as is usual for command-line programs. This lets scripts use the result.
   label:
   - cli
@@ -331,7 +331,7 @@ r00000109:
   type: interface
   title: littler check and littler lint.
   requirement: Running littler check or littler lint anywhere inside a project shall check or lint its requirements.
-  description: They do what the check_only and lint_only programs do.
+  description: They do what the check-only and lint-only programs do.
   label:
   - cli
   - verification
@@ -447,3 +447,21 @@ r00000128:
   label:
   - cli
   - help
+
+r00000139:
+  type: interface
+  title: Init output.
+  requirement: The init-only program shall print each folder and file it creates, or that there is nothing to create.
+  description: 'For example, "init: created requirements/config/config.toml" or "init: nothing to create; every default file exists".'
+  label:
+  - cli
+  - setup
+
+r00000140:
+  type: interface
+  title: Defaults written on acknowledgment.
+  requirement: When the user acknowledges the problems, the server shall write the missing default files as init-only does.
+  description: For example, a missing config file is written with the default configuration. The problems page says so.
+  label:
+  - gui
+  - setup

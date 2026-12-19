@@ -29,6 +29,14 @@ pub enum Error {
         source: toml::de::Error,
     },
 
+    /// The config could not be converted to TOML.
+    #[error("failed to write TOML for {path}: {source}")]
+    TomlWrite {
+        path: PathBuf,
+        #[source]
+        source: toml::ser::Error,
+    },
+
     /// Data could not be converted to YML.
     #[error("failed to write YML for {path}: {source}")]
     Yaml {

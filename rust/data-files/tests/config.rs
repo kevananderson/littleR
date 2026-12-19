@@ -38,3 +38,27 @@ fn invalid_file_uses_default() {
     let _ = std::fs::remove_file(&path);
     assert_eq!(config, Config::default());
 }
+
+#[test]
+fn the_default_config_is_written_in_the_usual_layout() {
+    let path = temp_file("written").join("config.toml");
+    Config::default().write(&path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut problems = Vec::new();
+    let read = Config::load(&path, &mut problems);
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    assert_eq!(
+        text,
+        "\
+[directories]
+code-path = \"rust\"
+
+[requirements]
+types = [\"service\", \"software\", \"interface\", \"environment\"]
+
+[server]
+port = 3000
+"
+    );
+    assert_eq!((read, problems), (Config::default(), Vec::new()));
+}

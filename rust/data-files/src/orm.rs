@@ -5,9 +5,12 @@
 //! The data is owned by a single actor task. [`Orm`] is a cheap, cloneable
 //! handle that sends requests to the actor over a tokio channel and awaits
 //! the reply, so there is only ever one reader or writer of the data.
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
 
 use crate::config::Config;
 use crate::error::{Error, Result};
@@ -25,6 +28,8 @@ const REQUIREMENT_FILES_DIR: &str = "requirements";
 const PROJECT_FILES_DIR: &str = "projects";
 /// How many requests may wait in the actor's queue.
 const CHANNEL_CAPACITY: usize = 32;
+/// How long after the first change the changed files are written.
+const WRITE_DELAY: Duration = Duration::from_secs(1);
 
 /// How to open the data files.
 #[derive(Debug, Clone, Copy, Default)]
@@ -63,20 +68,24 @@ impl Orm {
         Self::load(&find_requirements_dir(start)?, options)
     }
 
+    /// Like [`Orm::open_with`], but if no `requirements` folder is found, use
+    /// a new one in `start`. Nothing is created until [`Orm::init`] is called
+    /// or a requirement is changed.
+    pub fn open_or_new(start: &Path, options: Options) -> Result<Self> {
+        let root = match find_requirements_dir(start) {
+            Err(Error::RequirementsNotFound { start }) => start.join(REQUIREMENTS_DIR),
+            found => found?,
+        };
+        Self::load(&root, options)
+    }
+
     /// Use `folder` as the requirements folder, without searching, and load
-    /// the data as [`Orm::open_with`] does.
-    ///
-    /// The folder must exist. Its `config`, `projects` and `requirements`
-    /// folders are created if they are missing.
+    /// the data as [`Orm::open_with`] does. The folder must exist.
     pub fn open_folder(folder: &Path, options: Options) -> Result<Self> {
         if !folder.is_dir() {
             return Err(Error::FolderNotFound {
                 path: folder.to_path_buf(),
             });
-        }
-        for dir in [CONFIG_FILE[0], PROJECT_FILES_DIR, REQUIREMENT_FILES_DIR] {
-            let path = folder.join(dir);
-            std::fs::create_dir_all(&path).map_err(|source| Error::Io { path, source })?;
         }
         Self::load(folder, options)
     }
@@ -104,11 +113,14 @@ impl Orm {
 
         let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
         let actor = OrmActor {
+            root: root.to_path_buf(),
             config,
             requirements,
             projects,
             problems,
             receiver,
+            changed: BTreeSet::new(),
+            write_at: None,
         };
         tokio::spawn(actor.run());
 
@@ -147,10 +159,14 @@ impl Orm {
     /// between reading and changing the requirement. It can refuse the change
     /// by returning why.
     ///
-    /// Only the ORM's copy changes; the files are not written. Fails if there
-    /// is no requirement with index `r`, if `change` refuses, or if the
-    /// changed requirement is not valid (see [`Requirement::problem`]); the
-    /// requirement then stays as it was.
+    /// The file of its type is written one second after the first change
+    /// that has not been written yet; see also [`Orm::write_changes`]. If its
+    /// type changes, the file of the old type is written too.
+    ///
+    /// Fails if there is no requirement with index `r`, if `change` refuses,
+    /// if the changed requirement is not valid (see [`Requirement::problem`])
+    /// or if its new type is not configured; the requirement then stays as
+    /// it was.
     pub async fn change_requirement<F>(&self, r: RIndex, change: F) -> Result<Requirement>
     where
         F: FnOnce(&mut Requirement) -> std::result::Result<(), String> + Send + 'static,
@@ -158,6 +174,24 @@ impl Orm {
         let change = Box::new(change);
         self.ask(|reply| Request::ChangeRequirement { r, change, reply })
             .await?
+    }
+
+    /// Write the changed files now, instead of waiting for the timer. Call it
+    /// before the program ends, so no change is lost.
+    ///
+    /// A file that cannot be written stays changed, and is tried again the
+    /// next time.
+    pub async fn write_changes(&self) -> Result<()> {
+        self.ask(|reply| Request::WriteChanges { reply }).await?
+    }
+
+    /// Create the missing folders of the requirements folder, and write the
+    /// missing default files: the config file, and the `<type>.yml` file of
+    /// each configured type. Files that exist are not changed.
+    ///
+    /// Returns the folders and files created.
+    pub async fn init(&self) -> Result<Vec<PathBuf>> {
+        self.ask(|reply| Request::Init { reply }).await?
     }
 
     /// Get a copy of all projects, keyed by p index.
@@ -211,23 +245,51 @@ enum Request {
     GetProblems {
         reply: oneshot::Sender<Vec<Problem>>,
     },
+    WriteChanges {
+        reply: oneshot::Sender<Result<()>>,
+    },
+    Init {
+        reply: oneshot::Sender<Result<Vec<PathBuf>>>,
+    },
 }
 
 /// Owns the data. Runs as a tokio task until every [`Orm`] handle is dropped.
 struct OrmActor {
+    /// The requirements folder.
+    root: PathBuf,
     config: Config,
     requirements: Requirements,
     projects: Projects,
     /// The problems found when the files were opened.
     problems: Vec<Problem>,
     receiver: mpsc::Receiver<Request>,
+    /// The types whose files must be written.
+    changed: BTreeSet<String>,
+    /// When to write them.
+    write_at: Option<Instant>,
 }
 
 impl OrmActor {
     async fn run(mut self) {
-        while let Some(request) = self.receiver.recv().await {
-            self.handle(request);
+        loop {
+            let request = match self.write_at {
+                Some(at) => tokio::select! {
+                    request = self.receiver.recv() => request,
+                    () = tokio::time::sleep_until(at) => {
+                        // A failure is logged, and tried again later.
+                        let _ = self.write_changes();
+                        continue;
+                    }
+                },
+                None => self.receiver.recv().await,
+            };
+            match request {
+                Some(request) => self.handle(request),
+                None => break,
+            }
         }
+        // Every handle was dropped; write what is left.
+        let _ = self.write_changes();
     }
 
     fn handle(&mut self, request: Request) {
@@ -254,6 +316,12 @@ impl OrmActor {
             Request::GetProblems { reply } => {
                 let _ = reply.send(self.problems.clone());
             }
+            Request::WriteChanges { reply } => {
+                let _ = reply.send(self.write_changes());
+            }
+            Request::Init { reply } => {
+                let _ = reply.send(self.init());
+            }
         }
     }
 }
@@ -270,8 +338,81 @@ impl OrmActor {
         if let Some(reason) = changed.problem() {
             return Err(refused(reason.into()));
         }
-        *current = changed.clone();
+        let types = &self.config.requirements.types;
+        if changed.kind != current.kind && !types.contains(&changed.kind) {
+            return Err(refused(format!("The type `{}` is not configured.", changed.kind)));
+        }
+        let old_kind = std::mem::replace(current, changed.clone()).kind;
+        self.mark_changed(old_kind);
+        self.mark_changed(changed.kind.clone());
         Ok(changed)
+    }
+
+    /// Note that the file of a type must be written, and start the timer if
+    /// it is not running.
+    fn mark_changed(&mut self, kind: String) {
+        self.changed.insert(kind);
+        self.write_at.get_or_insert_with(|| Instant::now() + WRITE_DELAY);
+    }
+
+    /// Write the file of every changed type. Failures are logged; their
+    /// types stay changed. Returns the first failure.
+    fn write_changes(&mut self) -> Result<()> {
+        self.write_at = None;
+        let mut first_error = None;
+        for kind in std::mem::take(&mut self.changed) {
+            if let Err(e) = self.write_type(&kind) {
+                log::error!("{e}");
+                self.changed.insert(kind);
+                first_error.get_or_insert(e);
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+
+    /// Write the requirements of a type to its file.
+    fn write_type(&self, kind: &str) -> Result<()> {
+        let of_type: Requirements = (self.requirements.iter())
+            .filter(|(_, req)| req.kind == kind)
+            .map(|(r, req)| (*r, req.clone()))
+            .collect();
+        let path = self.type_file(kind);
+        requirement::write_file(&path, &of_type)?;
+        log::debug!("wrote {}", path.display());
+        Ok(())
+    }
+
+    /// The file that holds the requirements of a type.
+    fn type_file(&self, kind: &str) -> PathBuf {
+        requirement::file_path(&self.root.join(REQUIREMENT_FILES_DIR), kind)
+    }
+
+    fn init(&mut self) -> Result<Vec<PathBuf>> {
+        let mut created = Vec::new();
+        for dir in [CONFIG_FILE[0], PROJECT_FILES_DIR, REQUIREMENT_FILES_DIR] {
+            let path = self.root.join(dir);
+            if !path.is_dir() {
+                std::fs::create_dir_all(&path).map_err(|source| Error::Io {
+                    path: path.clone(),
+                    source,
+                })?;
+                created.push(path);
+            }
+        }
+        let path = config_path(&self.root);
+        if !path.exists() {
+            self.config.write(&path)?;
+            created.push(path);
+        }
+        for kind in self.config.requirements.types.clone() {
+            let path = self.type_file(&kind);
+            if !path.exists() {
+                self.write_type(&kind)?;
+                self.changed.remove(&kind);
+                created.push(path);
+            }
+        }
+        Ok(created)
     }
 }
 

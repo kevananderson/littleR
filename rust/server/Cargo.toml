@@ -13,7 +13,7 @@ log.workspace = true
 open.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }

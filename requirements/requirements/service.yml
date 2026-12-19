@@ -86,8 +86,8 @@ r00000066:
 r00000069:
   type: service
   title: Check program.
-  requirement: A program named check_only shall check the requirements of the project in the working directory, or of the folder given to it, and print whether they pass.
-  description: It only gives the result. The lint_only program shows the problems. In the future, this requirement will refer to the program "littler check".
+  requirement: A program named check-only shall check the requirements of the project in the working directory, or of the folder given to it, and print whether they pass.
+  description: It only gives the result. The lint-only program shows the problems. In the future, this requirement will refer to the program "littler check".
   label:
   - cli
   - verification
@@ -95,7 +95,7 @@ r00000069:
 r00000070:
   type: service
   title: Lint program.
-  requirement: A program named lint_only shall print every problem found in the requirements of the project in the working directory, or of the folder given to it.
+  requirement: A program named lint-only shall print every problem found in the requirements of the project in the working directory, or of the folder given to it.
   description: This helps the user find and correct the problems. In the future, this requirement will refer to the program "littler lint".
   label:
   - cli
@@ -105,7 +105,7 @@ r00000090:
   type: service
   title: Edit requirements in the user interface.
   requirement: The user shall be able to edit a requirement from the user interface.
-  description: For now the changes are kept in memory only and are not saved to the files.
+  description: The changes are saved to the files as they are made.
   label:
   - gui
   - requirement editing
@@ -172,3 +172,21 @@ r00000107:
   description: On Windows, where commands are not case sensitive, littleR works too.
   label:
   - cli
+
+r00000131:
+  type: service
+  title: Changes saved to the files.
+  requirement: Changes made in the user interface shall be saved to the orm controlled files.
+  description: The whole file of the type is written in the standard layout. Entries skipped because of errors and comments are lost, which is why the problems must be acknowledged first.
+  label:
+  - data storage
+  - requirement editing
+
+r00000137:
+  type: service
+  title: Init program.
+  requirement: A CLI program named init-only shall create the missing folders of the requirements folder and write its missing default files.
+  description: The default files are the config file with the default configuration, and an empty type file for each configured type. In the future, this requirement will refer to the program "littler init".
+  label:
+  - cli
+  - setup

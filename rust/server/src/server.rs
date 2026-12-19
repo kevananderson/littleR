@@ -48,10 +48,20 @@ impl Server {
         format!("http://{}/", self.address)
     }
 
-    /// Answer requests until the program ends.
+    /// Answer requests until Ctrl+C is pressed, then write the changes that
+    /// are not written yet.
     pub async fn run(self) -> Result<()> {
+        let orm = self.orm.clone();
         axum::serve(self.listener, router(self.orm))
+            .with_graceful_shutdown(async {
+                // If Ctrl+C cannot be watched, run until the program is killed.
+                if tokio::signal::ctrl_c().await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            })
             .await
-            .map_err(Error::Run)
+            .map_err(Error::Run)?;
+        orm.write_changes().await?;
+        Ok(())
     }
 }

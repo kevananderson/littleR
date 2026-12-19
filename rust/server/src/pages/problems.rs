@@ -110,10 +110,14 @@ pub(super) async fn page(State(state): State<AppState>) -> Result<Response, Page
     })
 }
 
-/// Lets the user into the rest of the user interface, until the server stops.
-pub(super) async fn acknowledge(State(state): State<AppState>) -> Redirect {
+/// Writes the missing default files, such as a missing config file, and lets
+/// the user into the rest of the user interface until the server stops.
+pub(super) async fn acknowledge(State(state): State<AppState>) -> Result<Redirect, PageError> {
+    for path in state.orm.init().await? {
+        log::info!("created {}", path.display());
+    }
     state.acknowledged.0.store(true, Ordering::Relaxed);
-    Redirect::to("/")
+    Ok(Redirect::to("/"))
 }
 
 /// The number of errors and warnings, as lint shows it.

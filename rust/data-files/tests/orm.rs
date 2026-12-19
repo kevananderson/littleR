@@ -1,6 +1,8 @@
-//! Integration tests for the ORM actor, using the repository's own
-//! `requirements` folder.
-use std::path::Path;
+//! Integration tests for the ORM actor. Reading uses the repository's own
+//! `requirements` folder; changing uses a folder in the system temp folder,
+//! since changes are written to the files.
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use data_files::requirement::load_all;
 use data_files::{project, Config, Error, Orm, PIndex, RIndex, Requirements};
@@ -79,10 +81,67 @@ async fn actor_loads_every_entry_in_the_project_files() {
     assert_eq!(orm.requirements().await.unwrap().len(), in_files);
 }
 
+/// A requirements folder in the temp folder, deleted at the end of the test.
+struct TempFolder(PathBuf);
+
+impl TempFolder {
+    /// A folder with r00000001 and r00000002 in `service.yml`, and an empty
+    /// `software.yml`.
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("data-files-orm-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (file, text) in [
+            ("config/config.toml", "[requirements]\ntypes = [\"service\", \"software\"]\n"),
+            (
+                "requirements/service.yml",
+                "r00000001:\n  type: service\n  requirement: One.\n\nr00000002:\n  type: service\n  requirement: Two.\n",
+            ),
+            ("requirements/software.yml", ""),
+        ] {
+            let path = dir.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        std::fs::create_dir_all(dir.join("projects")).unwrap();
+        Self(dir)
+    }
+
+    fn orm(&self) -> Orm {
+        Orm::open_folder(&self.0, data_files::Options::default()).unwrap()
+    }
+
+    fn read(&self, kind: &str) -> String {
+        std::fs::read_to_string(self.0.join("requirements").join(format!("{kind}.yml"))).unwrap()
+    }
+}
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn r(n: u32) -> RIndex {
+    RIndex::new(n).unwrap()
+}
+
+/// Change the title of a requirement.
+async fn retitle(orm: &Orm, n: u32, title: &str) {
+    let title = title.to_string();
+    orm.change_requirement(r(n), move |req| {
+        req.title = title;
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
-async fn actor_changes_a_requirement_in_memory_only() {
-    let orm = Orm::open_from(crate_dir()).unwrap();
-    let (r, mut changed) = project_requirements().into_iter().next().unwrap();
+async fn actor_changes_a_requirement() {
+    let folder = TempFolder::new("change");
+    let orm = folder.orm();
+    let r = r(1);
+    let mut changed = orm.requirement(r).await.unwrap().unwrap();
     changed.title = "Changed by a test".into();
     let answer = orm
         .change_requirement(r, |req| {
@@ -93,8 +152,6 @@ async fn actor_changes_a_requirement_in_memory_only() {
         .unwrap();
     assert_eq!(answer, changed);
     assert_eq!(orm.requirement(r).await.unwrap(), Some(changed.clone()));
-    // The files are not written.
-    assert_ne!(project_requirements()[&r], changed);
 
     // An invalid or refused change, or a missing requirement, changes nothing.
     let err = orm
@@ -114,6 +171,14 @@ async fn actor_changes_a_requirement_in_memory_only() {
         .await
         .unwrap_err();
     assert!(matches!(&err, Error::InvalidRequirement { reason, .. } if reason == "no"), "{err}");
+    let err = orm
+        .change_requirement(r, |req| {
+            req.kind = "other".into();
+            Ok(())
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(&err, Error::InvalidRequirement { reason, .. } if reason == "The type `other` is not configured."), "{err}");
     assert_eq!(orm.requirement(r).await.unwrap(), Some(changed));
     let missing = RIndex::new(RIndex::MAX).unwrap();
     let err = orm.change_requirement(missing, |_| Ok(())).await.unwrap_err();
@@ -132,4 +197,56 @@ async fn actor_returns_projects_from_files() {
     assert_eq!(orm.project(p).await.unwrap(), Some(project));
     let missing = PIndex::new(PIndex::MAX).unwrap();
     assert_eq!(orm.project(missing).await.unwrap(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn changes_are_written_a_second_after_the_first_change() {
+    let folder = TempFolder::new("timer");
+    let before = folder.read("service");
+    let orm = folder.orm();
+    retitle(&orm, 1, "First").await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    // A later change does not restart the timer.
+    retitle(&orm, 2, "Second").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(folder.read("service"), before);
+
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let written = folder.read("service");
+    assert!(written.contains("  title: First\n") && written.contains("  title: Second\n"), "{written}");
+
+    // No change, no write.
+    std::fs::write(folder.0.join("requirements/service.yml"), "untouched").unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(folder.read("service"), "untouched");
+}
+
+#[tokio::test]
+async fn changing_the_type_writes_both_files() {
+    let folder = TempFolder::new("type");
+    let orm = folder.orm();
+    orm.change_requirement(r(2), |req| {
+        req.kind = "software".into();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm.write_changes().await.unwrap();
+    assert_eq!(folder.read("service"), "r00000001:\n  type: service\n  requirement: One.\n");
+    assert_eq!(folder.read("software"), "r00000002:\n  type: software\n  requirement: Two.\n");
+}
+
+#[tokio::test]
+async fn changes_are_written_when_every_handle_is_dropped() {
+    let folder = TempFolder::new("drop");
+    let orm = folder.orm();
+    retitle(&orm, 1, "Last").await;
+    drop(orm);
+    for _ in 0..100 {
+        if folder.read("service").contains("Last") {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the change was not written: {}", folder.read("service"));
 }

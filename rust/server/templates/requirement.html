@@ -3,7 +3,7 @@
 {% block requirements_active %} active{% endblock %}
 {% block content %}
 <h1 id="index">{{ r }}</h1>
-<p class="text-body-secondary">Changes are made as you type. They are kept until the server stops, and are not saved to the files yet.</p>
+<p class="text-body-secondary">Changes are made as you type, and saved to the files within a second.</p>
 
 <form data-part="text" action="/requirement/{{ r }}/text" method="post" class="mb-4">
   <div class="mb-3">

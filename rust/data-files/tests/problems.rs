@@ -1,5 +1,5 @@
 //! Integration tests for finding problems in the data files, and for the
-//! check_only and lint_only programs.
+//! check-only and lint-only programs.
 //!
 //! Every test makes its own project in the system temp folder. The
 //! repository's `requirements` folder must stay free of problems.
@@ -370,8 +370,9 @@ async fn finds_problems_with_whole_files() {
 #[tokio::test]
 async fn finds_problems_with_the_config() {
     let project = TestProject::new("config");
-    // The default types include `interface`, which this project does not have.
+    // The default types include two this project does not have.
     project.write("requirements/requirements/interface.yml", "");
+    project.write("requirements/requirements/environment.yml", "");
     project.delete(CONFIG);
     assert_eq!(brief(&project.problems().await), [(Warning, 0, "file not found")]);
 
@@ -433,11 +434,11 @@ fn programs_pass_a_good_project() {
     let project = TestProject::new("programs-good");
     for folder in ["", "requirements/config"] {
         assert_eq!(
-            project.run(env!("CARGO_BIN_EXE_check_only"), folder),
+            project.run(env!("CARGO_BIN_EXE_check-only"), folder),
             (Some(0), "check passed: no problems found\n".into())
         );
         assert_eq!(
-            project.run(env!("CARGO_BIN_EXE_lint_only"), folder),
+            project.run(env!("CARGO_BIN_EXE_lint-only"), folder),
             (Some(0), "lint passed: no problems found\n".into())
         );
     }
@@ -451,11 +452,11 @@ fn programs_fail_a_project_with_problems() {
         "r00000003:\n  type: software\n  requirement: x\n  surprise: field\n\nr00000004:\n  type: service\n  requirement: x\n",
     );
     assert_eq!(
-        project.run(env!("CARGO_BIN_EXE_check_only"), ""),
+        project.run(env!("CARGO_BIN_EXE_check-only"), ""),
         (Some(1), "check failed: problems found; run lint to see them\n".into())
     );
 
-    let (code, output) = project.run(env!("CARGO_BIN_EXE_lint_only"), "");
+    let (code, output) = project.run(env!("CARGO_BIN_EXE_lint-only"), "");
     let path = project.0.join("requirements").join("requirements").join("software.yml");
     let path = path.display();
     let expected = format!(
@@ -488,8 +489,8 @@ fn programs_fail_without_a_requirements_folder() {
     let project = TestProject::new("programs-none");
     std::fs::remove_dir_all(project.0.join("requirements")).unwrap();
     for (program, name) in [
-        (env!("CARGO_BIN_EXE_check_only"), "check"),
-        (env!("CARGO_BIN_EXE_lint_only"), "lint"),
+        (env!("CARGO_BIN_EXE_check-only"), "check"),
+        (env!("CARGO_BIN_EXE_lint-only"), "lint"),
     ] {
         let (code, output) = project.run(program, "");
         assert_eq!(code, Some(1));
@@ -508,17 +509,76 @@ async fn a_given_folder_is_used_without_searching() {
 }
 
 #[tokio::test]
-async fn a_given_folder_gets_its_missing_folders() {
+async fn opening_a_folder_creates_nothing() {
     let project = TestProject::new("given-empty");
     let folder = project.0.join("empty");
     std::fs::create_dir_all(&folder).unwrap();
     let orm = Orm::open_folder(&folder, Options::default()).unwrap();
-    for dir in ["config", "projects", "requirements"] {
-        assert!(folder.join(dir).is_dir(), "{dir}");
-    }
-    // The config file and the default type files are still missing.
     let problems = orm.problems().await.unwrap();
-    assert_eq!(brief(&problems), [(Warning, 0, "file not found"); 4]);
+    assert!(!problems.is_empty() && problems.iter().all(|p| p.severity == Warning), "{problems:?}");
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn init_writes_the_missing_default_files() {
+    let project = TestProject::new("init-empty");
+    let folder = project.0.join("empty");
+    std::fs::create_dir_all(&folder).unwrap();
+    let orm = Orm::open_folder(&folder, Options::default()).unwrap();
+    let created = orm.init().await.unwrap();
+    let expected: Vec<PathBuf> = [
+        "config",
+        "projects",
+        "requirements",
+        "config/config.toml",
+        "requirements/service.yml",
+        "requirements/software.yml",
+        "requirements/interface.yml",
+        "requirements/environment.yml",
+    ]
+    .iter()
+    .map(|path| path.split('/').fold(folder.clone(), |p, part| p.join(part)))
+    .collect();
+    assert_eq!(created, expected);
+    assert_eq!(std::fs::read_to_string(folder.join("requirements/service.yml")).unwrap(), "");
+
+    // The new folder has no problems, and nothing is left to create.
+    let orm = Orm::open_folder(&folder, Options::default()).unwrap();
+    assert_eq!(orm.problems().await.unwrap(), []);
+    assert_eq!(orm.init().await.unwrap(), Vec::<PathBuf>::new());
+}
+
+#[tokio::test]
+async fn init_does_not_change_existing_files() {
+    let project = TestProject::new("init-existing");
+    project.write(SERVICE, "not even YML: [");
+    let orm = Orm::open_from(&project.0).unwrap();
+    assert_eq!(orm.init().await.unwrap(), Vec::<PathBuf>::new());
+    assert_eq!(std::fs::read_to_string(project.0.join(SERVICE)).unwrap(), "not even YML: [");
+    for (file, text) in GOOD.iter().filter(|(file, _)| *file != SERVICE) {
+        assert_eq!(&std::fs::read_to_string(project.0.join(file)).unwrap(), text, "{file}");
+    }
+}
+
+#[test]
+fn init_only_makes_a_new_requirements_folder() {
+    let project = TestProject::new("init-program");
+    std::fs::remove_dir_all(project.0.join("requirements")).unwrap();
+    let (code, output) = project.run(env!("CARGO_BIN_EXE_init-only"), "");
+    assert_eq!(code, Some(0), "{output}");
+    let created: Vec<&str> = output.lines().collect();
+    assert_eq!(created.len(), 8, "{output}");
+    let config = project.0.join("requirements").join("config").join("config.toml");
+    assert!(created.contains(&format!("init: created {}", config.display()).as_str()), "{output}");
+
+    assert_eq!(
+        project.run(env!("CARGO_BIN_EXE_lint-only"), ""),
+        (Some(0), "lint passed: no problems found\n".into())
+    );
+    assert_eq!(
+        project.run(env!("CARGO_BIN_EXE_init-only"), ""),
+        (Some(0), "init: nothing to create; every default file exists\n".into())
+    );
 }
 
 #[tokio::test]
@@ -534,16 +594,17 @@ fn programs_take_a_folder() {
     let project = TestProject::new("programs-folder");
     std::fs::rename(project.0.join("requirements"), project.0.join("scratch")).unwrap();
     assert_eq!(
-        project.run_with(env!("CARGO_BIN_EXE_check_only"), "", &["scratch"]),
+        project.run_with(env!("CARGO_BIN_EXE_check-only"), "", &["scratch"]),
         (Some(0), "check passed: no problems found\n".into())
     );
     assert_eq!(
-        project.run_with(env!("CARGO_BIN_EXE_lint_only"), "", &["scratch"]),
+        project.run_with(env!("CARGO_BIN_EXE_lint-only"), "", &["scratch"]),
         (Some(0), "lint passed: no problems found\n".into())
     );
     for (program, name) in [
-        (env!("CARGO_BIN_EXE_check_only"), "check"),
-        (env!("CARGO_BIN_EXE_lint_only"), "lint"),
+        (env!("CARGO_BIN_EXE_check-only"), "check"),
+        (env!("CARGO_BIN_EXE_lint-only"), "lint"),
+        (env!("CARGO_BIN_EXE_init-only"), "init"),
     ] {
         assert_eq!(
             project.run_with(program, "", &["missing"]),

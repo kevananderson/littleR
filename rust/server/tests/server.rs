@@ -23,11 +23,15 @@ fn orm(test: &str, config: &str) -> Orm {
     orm_with(test, config, &PROJECTS)
 }
 
-/// Like [`orm`], with the given project files. The folder is removed again,
-/// since the ORM reads its files only once.
+/// The temp folder of a test. It is left behind, since the ORM may still
+/// write to it when the test ends, and is emptied when the test runs again.
+fn root(test: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("littler-server-test-{test}"))
+}
+
+/// Like [`orm`], with the given project files.
 fn orm_with(test: &str, config: &str, projects: &[(&str, &str)]) -> Orm {
-    let root: PathBuf =
-        std::env::temp_dir().join(format!("server-{}-{test}", std::process::id()));
+    let root = root(test);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [
         ("config/config.toml", config),
@@ -53,6 +57,7 @@ r00000010:
             "r00000001:\n  type: software\n  title: First\n  requirement: The first.\n",
         ),
         ("requirements/interface.yml", ""),
+        ("requirements/environment.yml", ""),
     ]
     .iter()
     .chain(projects)
@@ -62,9 +67,7 @@ r00000010:
         std::fs::write(path, text).unwrap();
     }
     std::fs::create_dir_all(root.join("requirements/projects")).unwrap();
-    let orm = Orm::open_from(&root).unwrap();
-    let _ = std::fs::remove_dir_all(&root);
-    orm
+    Orm::open_from(&root).unwrap()
 }
 
 /// An ORM whose files have one error and one warning.
@@ -230,6 +233,26 @@ async fn text_edits_change_the_requirement() {
 }
 
 #[tokio::test]
+async fn text_edits_are_written_to_the_files() {
+    let orm = orm("edit-write", "");
+    post(&orm, "/requirement/r00000002/text", TEXT_FORM, true).await;
+    orm.write_changes().await.unwrap();
+    // The type changed, so both files are written.
+    let files = root("edit-write").join("requirements/requirements");
+    let service = std::fs::read_to_string(files.join("service.yml")).unwrap();
+    let software = std::fs::read_to_string(files.join("software.yml")).unwrap();
+    assert!(!service.contains("r00000002") && service.contains("r00000010"), "{service}");
+    assert!(software.contains("r00000002:\n  type: software\n  title: New <title>\n"), "{software}");
+}
+
+#[tokio::test]
+async fn the_type_must_be_configured() {
+    let orm = orm("edit-type", "");
+    let (status, answer) = post(&orm, "/requirement/r00000002/text", "type=other", true).await;
+    assert_eq!((status, answer.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "The type `other` is not configured."));
+}
+
+#[tokio::test]
 async fn only_the_fields_sent_are_changed() {
     let orm = orm("edit-some", "");
     let r = "r00000002".parse().unwrap();
@@ -356,6 +379,25 @@ async fn pages_lead_to_the_problems_until_they_are_acknowledged() {
     assert!(page.contains("1 error and 1 warning found."));
     assert!(page.contains(r#"href="/requirements""#));
     assert!(!page.contains("/problems/acknowledge"));
+}
+
+#[tokio::test]
+async fn acknowledging_writes_the_missing_default_files() {
+    let router = router(orm_with_problems("acknowledge-writes"));
+    let folder = root("acknowledge-writes").join("requirements");
+    let config = folder.join("config/config.toml");
+    let environment = folder.join("requirements/environment.yml");
+    let service = folder.join("requirements/service.yml");
+    std::fs::remove_file(&config).unwrap();
+    std::fs::remove_file(&environment).unwrap();
+    std::fs::write(&service, "kept").unwrap();
+
+    send(&router, Request::post("/problems/acknowledge").body(Body::empty()).unwrap()).await;
+    let written = std::fs::read_to_string(&config).unwrap();
+    assert!(written.contains("[server]\nport = 3000\n"), "{written}");
+    assert_eq!(std::fs::read_to_string(&environment).unwrap(), "");
+    // Files that exist are not changed.
+    assert_eq!(std::fs::read_to_string(&service).unwrap(), "kept");
 }
 
 #[tokio::test]

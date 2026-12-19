@@ -12,7 +12,8 @@ use server::Server;
 #[derive(Parser)]
 struct Args {
     /// Use this folder as the requirements folder, instead of searching for
-    /// one from the working directory.
+    /// one from the working directory. Without it, and with no requirements
+    /// folder found, one is made in the working directory.
     folder: Option<PathBuf>,
 }
 
@@ -34,7 +35,7 @@ async fn main() -> ExitCode {
 async fn serve(folder: Option<&Path>) -> Result<(), Box<dyn std::error::Error>> {
     let orm = match folder {
         Some(folder) => Orm::open_folder(folder, Options::default())?,
-        None => Orm::open_with(Path::new("."), Options::default())?,
+        None => Orm::open_or_new(Path::new("."), Options::default())?,
     };
     let server = Server::new(orm).await?;
     let url = server.url();
