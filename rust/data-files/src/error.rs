@@ -9,6 +9,10 @@ pub enum Error {
     #[error("no requirements folder found in {start} or any parent directory")]
     RequirementsNotFound { start: PathBuf },
 
+    /// The folder given as the requirements folder does not exist.
+    #[error("folder not found: {path}")]
+    FolderNotFound { path: PathBuf },
+
     /// A file could not be read.
     #[error("failed to read {path}: {source}")]
     Io {

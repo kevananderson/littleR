@@ -29,3 +29,18 @@ check-only:
 [working-directory: 'rust']
 lint-only:
     cargo run -q -p data-files --bin lint_only
+
+# Start the server on sandbox/scratchpad as the requirements folder
+[working-directory: 'rust']
+server-scratch:
+    cargo run -p server --bin server-only -- ../sandbox/scratchpad
+
+# Check the requirements in sandbox/scratchpad: pass or fail
+[working-directory: 'rust']
+check-scratch:
+    cargo run -q -p data-files --bin check_only -- ../sandbox/scratchpad
+
+# Show every problem in the requirements in sandbox/scratchpad
+[working-directory: 'rust']
+lint-scratch:
+    cargo run -q -p data-files --bin lint_only -- ../sandbox/scratchpad

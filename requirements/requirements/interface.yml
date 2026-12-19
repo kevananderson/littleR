@@ -224,7 +224,7 @@ r00000074:
   type: interface
   title: Exit codes.
   requirement: The check_only and lint_only programs shall exit with 0 if no problems were found, and with 1 otherwise.
-  description: A requirements folder that cannot be found also exits with 1. This lets scripts use the result.
+  description: A requirements folder that cannot be found, or a given folder that does not exist, also exits with 1. Wrong arguments exit with 2, as is usual for command-line programs. This lets scripts use the result.
   label:
   - cli
   - verification
@@ -423,3 +423,27 @@ r00000124:
   label:
   - gui
   - requirement editing
+
+r00000125:
+  type: interface
+  title: Folder argument.
+  requirement: CLI programs shall take an optional folder argument, and use that folder as the requirements folder instead of searching for one from the working directory.
+  description: A relative folder is relative to the working directory. This lets a scratch folder be opened as if it were the requirements folder.
+  label:
+  - cli
+
+r00000127:
+  type: interface
+  title: CLI folder not found.
+  requirement: When a folder path given to a CLI program does not exist, the program shall print that the folder was not found and exit with 1.
+  description: Nothing is created.
+  label:
+  - cli
+
+r00000128:
+  type: interface
+  title: Program usage help.
+  requirement: CLI programs shall print their usage when run with --help.
+  label:
+  - cli
+  - help

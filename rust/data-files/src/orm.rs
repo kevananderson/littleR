@@ -60,9 +60,31 @@ impl Orm {
     /// Problems found in the files do not stop them from being opened. They
     /// are written to the log; see also [`Orm::check`] and [`Options::lint`].
     pub fn open_with(start: &Path, options: Options) -> Result<Self> {
-        let root = find_requirements_dir(start)?;
+        Self::load(&find_requirements_dir(start)?, options)
+    }
+
+    /// Use `folder` as the requirements folder, without searching, and load
+    /// the data as [`Orm::open_with`] does.
+    ///
+    /// The folder must exist. Its `config`, `projects` and `requirements`
+    /// folders are created if they are missing.
+    pub fn open_folder(folder: &Path, options: Options) -> Result<Self> {
+        if !folder.is_dir() {
+            return Err(Error::FolderNotFound {
+                path: folder.to_path_buf(),
+            });
+        }
+        for dir in [CONFIG_FILE[0], PROJECT_FILES_DIR, REQUIREMENT_FILES_DIR] {
+            let path = folder.join(dir);
+            std::fs::create_dir_all(&path).map_err(|source| Error::Io { path, source })?;
+        }
+        Self::load(folder, options)
+    }
+
+    /// Load the data files in the requirements folder `root` and start the actor.
+    fn load(root: &Path, options: Options) -> Result<Self> {
         let mut problems = Vec::new();
-        let config = Config::load(&config_path(&root), &mut problems);
+        let config = Config::load(&config_path(root), &mut problems);
         let requirements = requirement::load_all(
             &root.join(REQUIREMENT_FILES_DIR),
             &config.requirements.types,

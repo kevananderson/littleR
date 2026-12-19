@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 askama.workspace = true
+clap.workspace = true
 axum.workspace = true
 data-files.workspace = true
 env_logger.workspace = true

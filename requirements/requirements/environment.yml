@@ -90,3 +90,12 @@ r00000083:
   label:
   - testing
   - verification
+
+r00000129:
+  type: environment
+  title: Scratch folder commands.
+  requirement: Running just server-scratch, just check-scratch or just lint-scratch shall run the server-only, check_only or lint_only program with the sandbox/scratchpad folder as the requirements folder.
+  description: The path is fixed in the justfile. The folder must exist. To use another folder, give it to the program directly.
+  label:
+  - cli
+  - just

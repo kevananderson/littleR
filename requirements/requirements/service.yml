@@ -78,7 +78,7 @@ r00000066:
   type: service
   title: Server-only program.
   requirement: A program named server-only shall create an ORM, pass it to a new server and run the server.
-  description: It writes the log to the console and opens the index page in the default browser. This tests only the server.
+  description: It writes the log to the console and opens the index page in the default browser. This tests only the server. The ORM uses the requirements folder found from the working directory, or the folder given to the program.
   label:
   - server
   - testing
@@ -86,7 +86,7 @@ r00000066:
 r00000069:
   type: service
   title: Check program.
-  requirement: A program named check_only shall check the requirements of the project in the working directory and print whether they pass.
+  requirement: A program named check_only shall check the requirements of the project in the working directory, or of the folder given to it, and print whether they pass.
   description: It only gives the result. The lint_only program shows the problems. In the future, this requirement will refer to the program "littler check".
   label:
   - cli
@@ -95,7 +95,7 @@ r00000069:
 r00000070:
   type: service
   title: Lint program.
-  requirement: A program named lint_only shall print every problem found in the requirements of the project in the working directory.
+  requirement: A program named lint_only shall print every problem found in the requirements of the project in the working directory, or of the folder given to it.
   description: This helps the user find and correct the problems. In the future, this requirement will refer to the program "littler lint".
   label:
   - cli

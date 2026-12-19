@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
-use data_files::{Orm, Problem, Severity};
+use data_files::{Options, Orm, Problem, Severity};
 
 const CONFIG: &str = "requirements/config/config.toml";
 const SERVICE: &str = "requirements/requirements/service.yml";
@@ -70,7 +70,13 @@ impl TestProject {
     /// Run a program in a folder of this project. Returns its exit code and
     /// what it wrote to the standard output.
     fn run(&self, program: &str, folder: &str) -> (Option<i32>, String) {
-        let output = Command::new(program).current_dir(self.0.join(folder)).output().unwrap();
+        self.run_with(program, folder, &[])
+    }
+
+    /// Like [`TestProject::run`], with arguments for the program.
+    fn run_with(&self, program: &str, folder: &str, args: &[&str]) -> (Option<i32>, String) {
+        let output =
+            Command::new(program).args(args).current_dir(self.0.join(folder)).output().unwrap();
         (output.status.code(), String::from_utf8(output.stdout).unwrap())
     }
 }
@@ -488,5 +494,60 @@ fn programs_fail_without_a_requirements_folder() {
         let (code, output) = project.run(program, "");
         assert_eq!(code, Some(1));
         assert!(output.starts_with(&format!("{name} failed: no requirements folder found in ")), "{output}");
+    }
+}
+
+#[tokio::test]
+async fn a_given_folder_is_used_without_searching() {
+    let project = TestProject::new("given-folder");
+    // A folder with another name cannot be found by searching.
+    std::fs::rename(project.0.join("requirements"), project.0.join("scratch")).unwrap();
+    let orm = Orm::open_folder(&project.0.join("scratch"), Options::default()).unwrap();
+    assert_eq!(orm.problems().await.unwrap(), []);
+    assert_eq!(orm.requirements().await.unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn a_given_folder_gets_its_missing_folders() {
+    let project = TestProject::new("given-empty");
+    let folder = project.0.join("empty");
+    std::fs::create_dir_all(&folder).unwrap();
+    let orm = Orm::open_folder(&folder, Options::default()).unwrap();
+    for dir in ["config", "projects", "requirements"] {
+        assert!(folder.join(dir).is_dir(), "{dir}");
+    }
+    // The config file and the default type files are still missing.
+    let problems = orm.problems().await.unwrap();
+    assert_eq!(brief(&problems), [(Warning, 0, "file not found"); 4]);
+}
+
+#[tokio::test]
+async fn a_given_folder_must_exist() {
+    let project = TestProject::new("given-missing");
+    let err = Orm::open_folder(&project.0.join("missing"), Options::default()).unwrap_err();
+    assert!(matches!(err, data_files::Error::FolderNotFound { .. }), "{err}");
+    assert!(!project.0.join("missing").exists());
+}
+
+#[test]
+fn programs_take_a_folder() {
+    let project = TestProject::new("programs-folder");
+    std::fs::rename(project.0.join("requirements"), project.0.join("scratch")).unwrap();
+    assert_eq!(
+        project.run_with(env!("CARGO_BIN_EXE_check_only"), "", &["scratch"]),
+        (Some(0), "check passed: no problems found\n".into())
+    );
+    assert_eq!(
+        project.run_with(env!("CARGO_BIN_EXE_lint_only"), "", &["scratch"]),
+        (Some(0), "lint passed: no problems found\n".into())
+    );
+    for (program, name) in [
+        (env!("CARGO_BIN_EXE_check_only"), "check"),
+        (env!("CARGO_BIN_EXE_lint_only"), "lint"),
+    ] {
+        assert_eq!(
+            project.run_with(program, "", &["missing"]),
+            (Some(1), format!("{name} failed: folder not found: missing\n"))
+        );
     }
 }

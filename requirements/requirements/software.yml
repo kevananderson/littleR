@@ -335,3 +335,19 @@ r00000123:
   label:
   - gui
   - requirement editing
+
+r00000126:
+  type: software
+  title: Folders structure created if it is not present.
+  requirement: When a requirements folder is opened, its required folders shall be created if they are missing.
+  description: Currently that is the config, requirements, and projects folders. The config file is not created, so the default configuration is used with a warning. This will let the server write out defaults if the errors are accepted.
+  label:
+  - cli
+
+r00000130:
+  type: software
+  title: Command-line arguments.
+  requirement: CLI programs shall read their command-line arguments with the clap library.
+  description: clap gives the usage, the help and the errors for wrong arguments.
+  label:
+  - cli
