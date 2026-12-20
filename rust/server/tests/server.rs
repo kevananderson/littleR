@@ -1166,3 +1166,23 @@ async fn accepting_the_problems_makes_old_labels_follow_the_rules() {
             .unwrap();
     assert!(written.ends_with("  label:\n  - web-gui\n"), "{written}");
 }
+
+#[tokio::test]
+async fn pages_are_loaded_again_when_going_back() {
+    let orm = orm("no-store", "");
+    for path in [
+        "/",
+        "/requirements",
+        "/projects",
+        "/project/p000001",
+        "/requirement/r00000001",
+        "/no/such/page",
+    ] {
+        let (_, headers, page) = send(&router(orm.clone()), get_request(path)).await;
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{path}");
+        assert!(
+            page.contains("if (event.persisted) location.reload();"),
+            "{path}"
+        );
+    }
+}

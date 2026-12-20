@@ -760,3 +760,12 @@ r00000197:
   label:
   - gui
   - requirement type
+
+r00000198:
+  type: interface
+  title: Pages fresh after going back.
+  requirement: Going back to a page with the browser's Back button shall show the page as it is now, with the changes made since it was last shown.
+  description: Every page is sent with Cache-Control no-store, and a page the browser still restores from its back-forward cache is loaded again.
+  label:
+  - gui
+  - server

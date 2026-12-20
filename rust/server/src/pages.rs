@@ -193,8 +193,11 @@ async fn not_found() -> Result<Response, PageError> {
     Ok((StatusCode::NOT_FOUND, page).into_response())
 }
 
+/// The page as HTML. The browser is told not to keep it, so going back to a
+/// page asks for it again and shows the changes made since.
 fn render(page: &impl Template) -> Result<Response, PageError> {
-    Ok(Html(page.render()?).into_response())
+    let html = Html(page.render()?);
+    Ok(([(header::CACHE_CONTROL, "no-store")], html).into_response())
 }
 
 /// A problem that prevents a page from being shown.

@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}littleR{% endblock %}</title>
   <link rel="stylesheet" href="/static/bootstrap.min.css">
+  <script>
+    // A page the browser restores when going back may be out of date: load it again.
+    window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
+  </script>
 </head>
 <body>
   <header class="mb-4">

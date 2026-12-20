@@ -12,8 +12,7 @@ r00000002:
   title: Configuration management by GIT version control.
   requirement: The requirements shall be managed using GIT.
   description: This will have a similar workflow to software development.
-  assumptions: The tool is for software development. Future development could make
-    it easy for non-developers to use.
+  assumptions: The tool is for software development. Future development could make it easy for non-developers to use.
   label:
   - configuration management
   - git
@@ -29,28 +28,25 @@ r00000003:
 
 r00000004:
   type: service
-  title: Project Verification.
-  requirement: There shall be command line interface for project verification. The
-    results will be pass or fail.
+  title: Command Line Program to Verify Top Level Requirements Folder.
+  requirement: There shall be command line interface for requirements folder verification. The results will be pass or fail.
   description: This will allow the user to verify changes to the repository before commit.
   label:
   - verification
 
 r00000005:
   type: service
-  title: CLI Tasks.
-  requirement: There shall be a command line interface to help setup the project and
-    start the GUI.
+  title: CLI to Set Up Project, Edit It, and Keep It Organized.
+  requirement: There shall be a command line interface to help setup the project and start the GUI for editing, and keep the project organized.
   description: This will allow the user perform important tasks related to requirements.
   label:
   - cli
 
 r00000006:
   type: service
-  title: Easy Setup
-  requirement: The task of setting up a project shall be easy. This includes a few
-    simple steps and good documentation.
-  description: This will allow the user to use the project quickly and easily.
+  title: Easy Setup and Usage
+  requirement: The task of setting up and maintaining a project shall be easy.
+  description: This will allow the user to use the project quickly and easily. This includes a few simple steps and good documentation.
 
 r00000007:
   type: service
@@ -60,7 +56,7 @@ r00000007:
 
 r00000041:
   type: service
-  title: Projects.
+  title: Projects Organize Groups of Requirements
   requirement: The user shall be able to organize requirements into projects.
   description: A project selects requirements and arranges them in a tree. The arrangement defines how the requirements relate to each other.
   label:
@@ -190,3 +186,11 @@ r00000137:
   label:
   - cli
   - setup
+
+r00000199:
+  type: service
+  title: Software Requirements.
+  requirement: Software requirements shall be stored, organized, and tracked.
+  description: This service of the program defines requirements organization and what information is stored with the requirements.
+  label:
+  - requirements
