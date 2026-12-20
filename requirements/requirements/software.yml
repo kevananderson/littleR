@@ -551,3 +551,12 @@ r00000175:
   label:
   - project
   - server
+
+r00000187:
+  type: software
+  title: Move and remove addresses.
+  requirement: The organize view shall send a move to /project/<p index>/move with the r index and the r index it goes before or under, and a remove to /project/<p index>/remove with the r index.
+  description: A move with neither goes last at the top level. Like every edit, they send the edit header. The answer is the new outline.
+  label:
+  - project
+  - server

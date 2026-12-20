@@ -31,7 +31,7 @@ lint-only:
     cargo run -q -p data-files --bin lint-only
 
 # Run clippy on the Rust code, then show every problem in the project's requirements
-lint: lint-only
+lint: && lint-only
     cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 
 # Format the Rust code, and the Markdown files with prettier if it is found

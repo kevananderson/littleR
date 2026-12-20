@@ -2,10 +2,13 @@
 <p>This project has no requirements yet.</p>
 {% else %}
 {% for row in outline %}
-<div class="d-flex gap-3 py-1 border-bottom" style="padding-left: {{ row.depth * 2 }}rem">
+<div class="outline-row d-flex align-items-center gap-2 py-1 border-bottom" data-r="{{ row.r }}" data-depth="{{ row.depth }}" style="padding-left: {{ row.depth * 2 }}rem">
+  <span class="outline-handle organize-only" title="Drag to move" aria-hidden="true">&#9776;</span>
+  <button type="button" class="outline-toggle organize-only"{% if !row.has_children %} disabled{% endif %} aria-label="Collapse or expand {{ row.r }}">&#9662;</button>
   <span class="text-body-secondary" style="min-width: 4rem">{{ row.number }}</span>
   <a href="/requirement/{{ row.r }}" class="font-monospace">{{ row.r }}</a>
-  <span>{% if row.text.is_empty() %}<em class="text-body-secondary">(missing)</em>{% else %}{{ row.text }}{% endif %}</span>
+  <span class="flex-grow-1">{% if row.text.is_empty() %}<em class="text-body-secondary">(missing)</em>{% else %}{{ row.text }}{% endif %}</span>
+  <button type="button" class="outline-remove organize-only btn btn-sm btn-danger py-0">remove</button>
 </div>
 {% endfor %}
 {% endif %}

@@ -916,3 +916,172 @@ async fn project_page_explains_undo_and_has_its_script() {
     assert!(content_type.starts_with("text/javascript"));
     assert!(script.contains("x-littler-edit"));
 }
+
+/// A project p000004 holding r00000010 > r00000001, then r00000002.
+fn orm_with_a_branch(test: &str) -> Orm {
+    let project =
+        "config:\n  name: Branch\n\norganization:\n- r00000010:\n  - r00000001\n- r00000002\n";
+    orm_with(test, "", &[("projects/p000004.yml", project)])
+}
+
+fn project_file(test: &str) -> String {
+    std::fs::read_to_string(root(test).join("requirements/projects/p000004.yml")).unwrap()
+}
+
+#[tokio::test]
+async fn only_the_organize_view_has_the_outline_controls() {
+    for (path, organizing) in [
+        ("/project/p000004", true),
+        ("/project/p000004/edit", false),
+        ("/project/p000004/add", false),
+    ] {
+        let (_, _, page) = get_from(orm_with_a_branch("controls"), path).await;
+        assert_eq!(
+            page.contains(r#"<div id="outline" class="mt-3 organizing""#),
+            organizing,
+            "{path}"
+        );
+        // The rows carry what the script needs, in the order shown.
+        let place = |text: &str| {
+            page.find(text)
+                .unwrap_or_else(|| panic!("{text} not found in {path}"))
+        };
+        let row = place(r#"data-r="r00000010" data-depth="0""#);
+        let handle = row + page[row..].find("outline-handle").unwrap();
+        let toggle = row + page[row..].find("outline-toggle").unwrap();
+        let number = row + page[row..].find(">1<").unwrap();
+        let link = row
+            + page[row..]
+                .find(r#"<a href="/requirement/r00000010""#)
+                .unwrap();
+        let remove = row + page[row..].find(">remove</button>").unwrap();
+        assert!(
+            handle < toggle && toggle < number && number < link && link < remove,
+            "{path}"
+        );
+        // Only a row with requirements below it can be collapsed.
+        let leaf = place(r#"data-r="r00000002""#);
+        assert!(page[leaf..].contains(r#"outline-toggle organize-only" disabled"#));
+        let child = place(r#"data-r="r00000001""#);
+        assert!(!page[row..child].contains(" disabled"));
+    }
+}
+
+#[tokio::test]
+async fn a_requirement_is_moved_with_its_branch() {
+    let test = "project-move";
+    let orm = orm_with_a_branch(test);
+    let (status, answer) = post(
+        &orm,
+        "/project/p000004/move",
+        "r=r00000010&before=r00000002",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let (status, answer) = post(
+        &orm,
+        "/project/p000004/move",
+        "r=r00000002&before=r00000010",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    // The answer is the new outline.
+    assert!(
+        answer.find("r00000002").unwrap() < answer.find("r00000010").unwrap(),
+        "{answer}"
+    );
+    orm.write_changes().await.unwrap();
+    assert!(
+        project_file(test).ends_with("- r00000002\n- r00000010:\n  - r00000001\n"),
+        "{}",
+        project_file(test)
+    );
+
+    post(
+        &orm,
+        "/project/p000004/move",
+        "r=r00000002&under=r00000001",
+        true,
+    )
+    .await;
+    post(&orm, "/project/p000004/move", "r=r00000001", true).await;
+    orm.write_changes().await.unwrap();
+    assert!(
+        project_file(test).ends_with("- r00000010\n- r00000001:\n  - r00000002\n"),
+        "{}",
+        project_file(test)
+    );
+
+    // Not into its own branch, and only with the edit header.
+    let (status, answer) = post(
+        &orm,
+        "/project/p000004/move",
+        "r=r00000001&under=r00000002",
+        true,
+    )
+    .await;
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "r00000001 cannot be moved into its own branch."
+        )
+    );
+    let (status, _) = post(
+        &orm,
+        "/project/p000004/move",
+        "r=r00000001&before=r00000010&under=r00000010",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = post(&orm, "/project/p000004/move", "r=r00000001", false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // A move is undone like any change.
+    let (_, answer) = post(&orm, "/project/p000004/undo", "", true).await;
+    assert!(answer.contains(r#""note":"Undone.""#), "{answer}");
+    let project = orm
+        .project("p000004".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        project
+            .indexes()
+            .iter()
+            .map(|r| r.number())
+            .collect::<Vec<_>>(),
+        [10, 1, 2]
+    );
+}
+
+#[tokio::test]
+async fn a_removed_requirement_leaves_the_ones_below_it() {
+    let test = "project-remove";
+    let orm = orm_with_a_branch(test);
+    let (status, answer) = post(&orm, "/project/p000004/remove", "r=r00000010", true).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    orm.write_changes().await.unwrap();
+    assert!(
+        project_file(test).ends_with("organization:\n- r00000001\n- r00000002\n"),
+        "{}",
+        project_file(test)
+    );
+    // It stays a requirement; it is only out of the project.
+    assert!(orm
+        .requirement("r00000010".parse().unwrap())
+        .await
+        .unwrap()
+        .is_some());
+    let (status, answer) = post(&orm, "/project/p000004/remove", "r=r00000010", true).await;
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "r00000010 is not in this project."
+        )
+    );
+}

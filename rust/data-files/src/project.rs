@@ -115,6 +115,79 @@ impl Project {
         }
         None
     }
+
+    /// Move requirement `r`, with everything below it, to `place`.
+    ///
+    /// Refused if `r` or the requirement `place` names is not in the project,
+    /// or if `place` is in the branch being moved.
+    pub fn move_to(&mut self, r: RIndex, place: Place) -> std::result::Result<(), String> {
+        let Some((list, i)) = position_mut(&mut self.organization, r) else {
+            return Err(not_in(r));
+        };
+        let branch = &list[i];
+        if let Place::Before(target) | Place::Under(target) = place {
+            if target == r || branch_contains(&branch.children, target) {
+                return Err(format!("{r} cannot be moved into its own branch."));
+            }
+            if position_mut(&mut self.organization, target).is_none() {
+                return Err(not_in(target));
+            }
+        }
+        let (list, i) = position_mut(&mut self.organization, r).expect("found above");
+        let node = list.remove(i);
+        match place {
+            Place::End => self.organization.push(node),
+            Place::Before(target) => {
+                let (list, i) = position_mut(&mut self.organization, target).expect("found above");
+                list.insert(i, node);
+            }
+            Place::Under(target) => {
+                let (list, i) = position_mut(&mut self.organization, target).expect("found above");
+                list[i].children.push(node);
+            }
+        }
+        Ok(())
+    }
+
+    /// Take requirement `r` out of the project. The requirements directly
+    /// below it take its place, in order.
+    ///
+    /// Refused if `r` is not in the project.
+    pub fn remove(&mut self, r: RIndex) -> std::result::Result<(), String> {
+        let (list, i) = position_mut(&mut self.organization, r).ok_or_else(|| not_in(r))?;
+        let node = list.remove(i);
+        list.splice(i..i, node.children);
+        Ok(())
+    }
+}
+
+/// Where a requirement is put in a project's organization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// Just before this requirement, at its level.
+    Before(RIndex),
+    /// Last of the requirements directly below this one.
+    Under(RIndex),
+    /// Last at the top level.
+    End,
+}
+
+fn not_in(r: RIndex) -> String {
+    format!("{r} is not in this project.")
+}
+
+/// The list that holds requirement `r`, somewhere in `nodes`, and its place
+/// in that list.
+fn position_mut(nodes: &mut Vec<Node>, r: RIndex) -> Option<(&mut Vec<Node>, usize)> {
+    if let Some(i) = nodes.iter().position(|node| node.r == r) {
+        return Some((nodes, i));
+    }
+    (nodes.iter_mut()).find_map(|node| position_mut(&mut node.children, r))
+}
+
+/// Whether requirement `r` is anywhere in `nodes` or below them.
+fn branch_contains(nodes: &[Node], r: RIndex) -> bool {
+    (nodes.iter()).any(|node| node.r == r || branch_contains(&node.children, r))
 }
 
 /// The `config` section of a project file.
@@ -472,5 +545,91 @@ organization:
     - r00000007
 ";
         assert_eq!(to_yml(&project).unwrap(), expected);
+    }
+
+    /// A project holding 1 > (2, 3 > 4), then 5.
+    fn tree() -> Project {
+        Project {
+            config: ProjectConfig {
+                name: "Test".into(),
+            },
+            organization: vec![
+                node(1, vec![node(2, vec![]), node(3, vec![node(4, vec![])])]),
+                node(5, vec![]),
+            ],
+        }
+    }
+
+    fn r(n: u32) -> RIndex {
+        RIndex::new(n).unwrap()
+    }
+
+    #[test]
+    fn a_requirement_moves_with_its_branch() {
+        let mut project = tree();
+        project.move_to(r(3), Place::Before(r(1))).unwrap();
+        assert_eq!(project.organization[0], node(3, vec![node(4, vec![])]));
+        assert_eq!(project.organization[1], node(1, vec![node(2, vec![])]));
+
+        let mut project = tree();
+        project.move_to(r(1), Place::Under(r(5))).unwrap();
+        assert_eq!(
+            project.organization,
+            [node(5, vec![tree().organization[0].clone()])]
+        );
+
+        let mut project = tree();
+        project.move_to(r(2), Place::End).unwrap();
+        assert_eq!(project.indexes(), [r(1), r(3), r(4), r(5), r(2)]);
+        assert_eq!(project.organization[2], node(2, vec![]));
+
+        // Under a requirement means last below it.
+        let mut project = tree();
+        project.move_to(r(5), Place::Under(r(1))).unwrap();
+        assert_eq!(project.indexes(), [r(1), r(2), r(3), r(4), r(5)]);
+        assert_eq!(project.organization[0].children[2], node(5, vec![]));
+    }
+
+    #[test]
+    fn a_requirement_cannot_move_into_its_own_branch() {
+        let mut project = tree();
+        for place in [
+            Place::Before(r(1)),
+            Place::Under(r(1)),
+            Place::Under(r(4)),
+            Place::Before(r(2)),
+        ] {
+            let err = project.move_to(r(1), place).unwrap_err();
+            assert_eq!(err, "r00000001 cannot be moved into its own branch.");
+        }
+        assert_eq!(
+            project.move_to(r(9), Place::End).unwrap_err(),
+            "r00000009 is not in this project."
+        );
+        assert_eq!(
+            project.move_to(r(2), Place::Under(r(9))).unwrap_err(),
+            "r00000009 is not in this project."
+        );
+        assert_eq!(project, tree());
+    }
+
+    #[test]
+    fn a_removed_requirement_leaves_its_children_in_its_place() {
+        let mut project = tree();
+        project.remove(r(1)).unwrap();
+        assert_eq!(
+            project.organization,
+            [
+                node(2, vec![]),
+                node(3, vec![node(4, vec![])]),
+                node(5, vec![])
+            ]
+        );
+        project.remove(r(4)).unwrap();
+        assert_eq!(project.organization[1], node(3, vec![]));
+        assert_eq!(
+            project.remove(r(4)).unwrap_err(),
+            "r00000004 is not in this project."
+        );
     }
 }

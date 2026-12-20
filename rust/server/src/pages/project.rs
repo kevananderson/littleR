@@ -3,7 +3,7 @@
 //! The page has three views, chosen in its submenu:
 //!
 //! - organize, at `/project/<p index>`: the requirements as a numbered
-//!   outline;
+//!   outline, where they can be moved by dragging, collapsed, and removed;
 //! - edit, at `/project/<p index>/edit`: the project's configuration, which
 //!   can be changed, above the outline;
 //! - add, at `/project/<p index>/add`: the outline, and below it the
@@ -16,7 +16,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
-use data_files::project::Node;
+use data_files::project::{Node, Place};
 use data_files::{Item, Orm, PIndex, Project, RIndex, Requirements};
 use serde::{Deserialize, Serialize};
 
@@ -64,6 +64,8 @@ struct OutlineRow {
     /// Its title, or its requirement when it has none. Empty if the
     /// requirement does not exist.
     text: String,
+    /// Whether there are requirements below it, which can be collapsed.
+    has_children: bool,
 }
 
 /// One requirement not in the project.
@@ -142,6 +144,7 @@ fn add_rows(
                 .get(&node.r)
                 .map(shown_title)
                 .unwrap_or_default(),
+            has_children: !node.children.is_empty(),
         });
         add_rows(
             &node.children,
@@ -223,10 +226,7 @@ pub(super) async fn add_requirement(
     Form(form): Form<AddForm>,
 ) -> Result<Response, EditError> {
     let p = start_edit(&p, &headers)?;
-    let r: RIndex = form
-        .r
-        .parse()
-        .map_err(|_| EditError::NotFound(edit::NO_REQUIREMENT))?;
+    let r = parse_r(&form.r)?;
     let project = orm
         .change_project(p, page_of(p), move |project| {
             project.organization.push(Node {
@@ -237,6 +237,69 @@ pub(super) async fn add_requirement(
         })
         .await?;
     Ok(Json(parts(&orm, &project).await?).into_response())
+}
+
+/// A move, as the organize view sends it: the requirement, and where it goes.
+/// With neither `before` nor `under`, it goes last at the top level.
+#[derive(Deserialize)]
+pub(super) struct MoveForm {
+    r: String,
+    before: Option<String>,
+    under: Option<String>,
+}
+
+/// Moves a requirement, with everything below it, and answers with the
+/// outline and the list of requirements not in the project.
+pub(super) async fn move_requirement(
+    State(orm): State<Orm>,
+    Path(p): Path<String>,
+    headers: HeaderMap,
+    Form(form): Form<MoveForm>,
+) -> Result<Response, EditError> {
+    let p = start_edit(&p, &headers)?;
+    let r = parse_r(&form.r)?;
+    let place = match (form.before, form.under) {
+        (Some(before), None) => Place::Before(parse_r(&before)?),
+        (None, Some(under)) => Place::Under(parse_r(&under)?),
+        (None, None) => Place::End,
+        (Some(_), Some(_)) => {
+            return Err(EditError::Invalid(
+                "A requirement goes either before or under another, not both.".into(),
+            ))
+        }
+    };
+    let project = orm
+        .change_project(p, page_of(p), move |project| project.move_to(r, place))
+        .await?;
+    Ok(Json(parts(&orm, &project).await?).into_response())
+}
+
+/// The requirement to remove, as the organize view sends it.
+#[derive(Deserialize)]
+pub(super) struct RemoveForm {
+    r: String,
+}
+
+/// Takes a requirement out of the project, leaving the requirements below it
+/// in its place, and answers with the outline and the list of requirements
+/// not in the project.
+pub(super) async fn remove_requirement(
+    State(orm): State<Orm>,
+    Path(p): Path<String>,
+    headers: HeaderMap,
+    Form(form): Form<RemoveForm>,
+) -> Result<Response, EditError> {
+    let p = start_edit(&p, &headers)?;
+    let r = parse_r(&form.r)?;
+    let project = orm
+        .change_project(p, page_of(p), move |project| project.remove(r))
+        .await?;
+    Ok(Json(parts(&orm, &project).await?).into_response())
+}
+
+fn parse_r(r: &str) -> Result<RIndex, EditError> {
+    r.parse()
+        .map_err(|_| EditError::NotFound(edit::NO_REQUIREMENT))
 }
 
 async fn parts(orm: &Orm, project: &Project) -> Result<Parts, PageError> {

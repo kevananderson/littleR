@@ -590,7 +590,7 @@ r00000168:
   type: interface
   title: Organize view.
   requirement: The organize view shall show the project's outline without its configuration.
-  description: The outline is described in r00000161.
+  description: The outline is described in r00000161. In this view its requirements can be moved, collapsed and removed; see r00000178.
   label:
   - gui
   - project
@@ -628,6 +628,89 @@ r00000174:
   requirement: The changes made on any view of a project shall be undone and redone together, as changes of one page.
   description: After an undo or a redo, the page shows the name, the outline and the list as they are now, and a short note, as the requirement page does.
   component: undo
+  label:
+  - gui
+  - project
+  - undo
+
+r00000178:
+  type: interface
+  title: Organize row layout.
+  requirement: In the organize view, each row of the outline shall show, from left to right, a handle, a triangle, its number, its r index, its title and a red remove button.
+  description: The handle is three horizontal lines. The r index links to the requirement's page, as in r00000161.
+  label:
+  - gui
+  - project
+
+r00000179:
+  type: interface
+  title: Controls shown on hover.
+  requirement: The handle and the remove button shall only be visible while the cursor is over them.
+  description: The cursor turns into a hand over the handle.
+  label:
+  - gui
+  - project
+
+r00000180:
+  type: interface
+  title: Collapse triangle.
+  requirement: A row with requirements below it shall have a triangle that collapses them, hiding them, and expands them again.
+  description: When collapsed, the triangle points right and is always visible. When expanded, it points down and is only visible while the cursor is over it. A row with nothing below it has no triangle.
+  label:
+  - gui
+  - project
+
+r00000181:
+  type: interface
+  title: Collapsed rows remembered.
+  requirement: Which rows of a project are collapsed shall be remembered in the browser, and not written to the files.
+  description: 'Collapsing is not a change: it is not undone, and every browser keeps its own.'
+  label:
+  - gui
+  - project
+
+r00000182:
+  type: interface
+  title: Drag to move.
+  requirement: Grabbing the handle of a row and dropping it elsewhere in the outline shall move that requirement, with everything below it.
+  description: Each move is one change, undone with Ctrl+Z (r00000174). Escape stops a drag without moving anything.
+  label:
+  - gui
+  - project
+  - undo
+
+r00000183:
+  type: interface
+  title: Drop line.
+  requirement: While dragging, a line between two rows shall show that the requirement will go just before the lower row, at its level.
+  description: A line above the first row puts the requirement first at the top level, number 1. A line below the last row puts it last at the top level.
+  label:
+  - gui
+  - project
+
+r00000184:
+  type: interface
+  title: Drop under a requirement.
+  requirement: While dragging over the middle of a row, that row shall be highlighted, to show that the requirement will go last among the requirements below it.
+  description: To make it the first one below a row, drop it on the line just under that row instead.
+  label:
+  - gui
+  - project
+
+r00000185:
+  type: interface
+  title: No drop into its own branch.
+  requirement: A requirement shall not be dropped on itself or on anything below it.
+  description: No line or highlight is shown there, and the ORM refuses such a move.
+  label:
+  - gui
+  - project
+
+r00000186:
+  type: interface
+  title: Remove from a project.
+  requirement: The remove button of a row shall take that requirement out of the project, and the requirements directly below it shall take its place.
+  description: The requirement stays in the requirement files; only the project changes. Each remove is one change, undone with Ctrl+Z.
   label:
   - gui
   - project

@@ -63,6 +63,8 @@ pub fn router(orm: Orm) -> Router {
             "/project/{p}/add",
             get(project::add).post(project::add_requirement),
         )
+        .route("/project/{p}/move", post(project::move_requirement))
+        .route("/project/{p}/remove", post(project::remove_requirement))
         .route("/project/{p}/config", post(project::edit_config))
         .route("/project/{p}/undo", post(project::undo))
         .route("/project/{p}/redo", post(project::redo))

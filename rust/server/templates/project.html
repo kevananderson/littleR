@@ -24,7 +24,10 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
 </form>
 {% endif %}
 
-<div id="outline" class="mt-3">
+{% if mode == "organize" %}
+<p class="text-body-secondary">Drag a requirement by its handle (&#9776;) to move it: a line shows where it goes, and a highlighted requirement means it goes below that one.</p>
+{% endif %}
+<div id="outline" class="mt-3{% if mode == "organize" %} organizing{% endif %}" data-project="{{ p }}" data-move="/project/{{ p }}/move" data-remove="/project/{{ p }}/remove">
 {% include "project_outline.html" %}
 </div>
 
@@ -40,5 +43,22 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
   <span id="problem-text"></span>
   <button type="button" class="btn-close" id="problem-close" aria-label="Close"></button>
 </div>
+<style>
+  /* The controls of the organize view. */
+  #outline:not(.organizing) .organize-only { display: none; }
+  #outline { position: relative; }
+  .outline-row { position: relative; }
+  .outline-handle { cursor: grab; user-select: none; touch-action: none; opacity: 0; }
+  .outline-toggle { border: 0; background: none; padding: 0; width: 1rem; line-height: 1; opacity: 0; }
+  .outline-remove { opacity: 0; }
+  .outline-handle:hover, .outline-toggle:not(:disabled):hover, .outline-remove:hover, .outline-remove:focus { opacity: 1; }
+  .outline-toggle:disabled { visibility: hidden; }
+  .outline-row.collapsed .outline-toggle { opacity: 1; }
+  /* Dragging. */
+  #outline.dragging, #outline.dragging .outline-handle { cursor: grabbing; user-select: none; }
+  .outline-row.moving { opacity: 0.4; }
+  .outline-row.drop-under { background-color: var(--bs-primary-bg-subtle); outline: 2px solid var(--bs-primary); }
+  .drop-line { position: absolute; right: 0; height: 3px; margin-top: -2px; background-color: var(--bs-primary); pointer-events: none; z-index: 10; }
+</style>
 <script src="/static/project.js"></script>
 {% endblock %}

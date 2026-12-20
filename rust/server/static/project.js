@@ -8,6 +8,12 @@
 // Add view: the plus of a requirement adds it at the end of the outline. The
 // answer replaces the outline and the list of requirements not in the project.
 //
+// Organize view: the handle of a row drags it, with everything below it. A
+// line shows where it will go, and a highlighted row means it will go last
+// below that row. The triangle collapses a row; which rows are collapsed is
+// kept in this browser, for each project. The remove button takes a
+// requirement out of the project, and those below it take its place.
+//
 // Ctrl+Z (Cmd+Z on a Mac) undoes the latest change made on this project's
 // views, and Ctrl+Shift+Z (Cmd+Shift+Z) redoes it, everywhere on the page.
 "use strict";
@@ -79,6 +85,7 @@ function inTurn(task) {
 function showParts(parts) {
   outline.innerHTML = parts.outline;
   if (available) available.innerHTML = parts.available;
+  applyCollapsed();
 }
 
 // --- Edit view: the name ---
@@ -162,3 +169,198 @@ function step(url) {
     showNote(note);
   });
 }
+
+// --- Organize view ---
+
+const organizing = outline.classList.contains("organizing");
+
+function rows() {
+  return [...outline.querySelectorAll(".outline-row")];
+}
+
+function depthOf(row) {
+  return Number(row.dataset.depth);
+}
+
+// A row and the rows below it in the outline.
+function branchOf(row) {
+  const all = rows();
+  const branch = [row];
+  for (let i = all.indexOf(row) + 1; i < all.length && depthOf(all[i]) > depthOf(row); i++) {
+    branch.push(all[i]);
+  }
+  return branch;
+}
+
+// Sends a change of the outline and shows the outline the server answers with.
+function changeOutline(url, fields) {
+  inTurn(async () => {
+    const answer = await send(url, new URLSearchParams(fields), false);
+    if (answer === null) return;
+    showParts(JSON.parse(answer));
+    hideProblem();
+  });
+}
+
+// Collapsing: the r indexes of the collapsed rows, kept in this browser.
+const collapsedKey = `littler:collapsed:${outline.dataset.project}`;
+const collapsed = loadCollapsed();
+
+function loadCollapsed() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(collapsedKey)) || []);
+  } catch (error) {
+    return new Set();
+  }
+}
+
+function saveCollapsed() {
+  try {
+    localStorage.setItem(collapsedKey, JSON.stringify([...collapsed]));
+  } catch (error) {
+    // Storage may be turned off; collapsing then lasts until the page closes.
+  }
+}
+
+// Hide the rows below collapsed rows, and point each triangle the right way.
+function applyCollapsed() {
+  if (!organizing) return;
+  let hideBelow = null; // the depth of the collapsed row being hidden under
+  for (const row of rows()) {
+    if (hideBelow !== null && depthOf(row) > hideBelow) {
+      row.classList.add("d-none");
+      continue;
+    }
+    hideBelow = null;
+    row.classList.remove("d-none");
+    const toggle = row.querySelector(".outline-toggle");
+    const closed = !toggle.disabled && collapsed.has(row.dataset.r);
+    row.classList.toggle("collapsed", closed);
+    toggle.textContent = closed ? "\u25B8" : "\u25BE"; // right or down
+    toggle.setAttribute("aria-expanded", String(!closed));
+    if (closed) hideBelow = depthOf(row);
+  }
+}
+
+if (organizing) {
+  applyCollapsed();
+
+  // Listening on the outline also covers the rows it receives later.
+  outline.addEventListener("click", (event) => {
+    const row = event.target.closest(".outline-row");
+    if (!row) return;
+    if (event.target.closest(".outline-toggle")) {
+      const r = row.dataset.r;
+      if (!collapsed.delete(r)) collapsed.add(r);
+      saveCollapsed();
+      applyCollapsed();
+    } else if (event.target.closest(".outline-remove")) {
+      changeOutline(outline.dataset.remove, { r: row.dataset.r });
+    }
+  });
+
+  outline.addEventListener("pointerdown", startDrag);
+}
+
+// Dragging: what is moved, and where it would go if dropped now.
+let drag = null;
+const dropLine = document.createElement("div");
+dropLine.className = "drop-line";
+
+function startDrag(event) {
+  const handle = event.target.closest(".outline-handle");
+  if (!handle || event.button !== 0) return;
+  event.preventDefault();
+  const row = handle.closest(".outline-row");
+  const branch = branchOf(row);
+  drag = { row, branch, pointer: event.pointerId, target: null };
+  for (const moving of branch) moving.classList.add("moving");
+  outline.classList.add("dragging");
+  // The document hears the pointer wherever it goes on the page.
+  document.addEventListener("pointermove", moveDrag);
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", cancelDrag);
+}
+
+// Where a drop at the height `y` would put the dragged branch:
+// { before: row }, { under: row }, or { end: true } for last at the top level.
+function dropTarget(y) {
+  const candidates = rows().filter(
+    (row) => !row.classList.contains("d-none") && !drag.branch.includes(row),
+  );
+  for (let i = 0; i < candidates.length; i++) {
+    const row = candidates[i];
+    const box = row.getBoundingClientRect();
+    if (y >= box.bottom) continue;
+    const part = (y - box.top) / box.height;
+    if (part < 0.25) return { before: row };
+    if (part <= 0.75) return { under: row };
+    const next = candidates[i + 1];
+    return next ? { before: next } : { end: true };
+  }
+  return { end: true };
+}
+
+function moveDrag(event) {
+  if (event.pointerId !== drag.pointer) return;
+  const target = dropTarget(event.clientY);
+  drag.target = target;
+  showTarget(target);
+}
+
+function showTarget(target) {
+  for (const row of outline.querySelectorAll(".drop-under")) row.classList.remove("drop-under");
+  dropLine.remove();
+  if (target.under) {
+    target.under.classList.add("drop-under");
+    return;
+  }
+  let top;
+  let left = 0;
+  if (target.before) {
+    top = target.before.offsetTop;
+    left = parseFloat(target.before.style.paddingLeft) || 0;
+    left = left * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  } else {
+    const shown = rows().filter((row) => !row.classList.contains("d-none"));
+    const last = shown[shown.length - 1];
+    top = last.offsetTop + last.offsetHeight;
+  }
+  dropLine.style.top = `${top}px`;
+  dropLine.style.left = `${left}px`;
+  outline.append(dropLine);
+}
+
+function stopDrag() {
+  const { branch } = drag;
+  document.removeEventListener("pointermove", moveDrag);
+  document.removeEventListener("pointerup", endDrag);
+  document.removeEventListener("pointercancel", cancelDrag);
+  for (const moving of branch) moving.classList.remove("moving");
+  for (const row of outline.querySelectorAll(".drop-under")) row.classList.remove("drop-under");
+  dropLine.remove();
+  outline.classList.remove("dragging");
+  const target = drag.target;
+  drag = null;
+  return target;
+}
+
+function endDrag(event) {
+  if (event.pointerId !== drag.pointer) return;
+  const r = drag.row.dataset.r;
+  const target = stopDrag();
+  if (!target) return; // not moved at all
+  const fields = { r };
+  if (target.before) fields.before = target.before.dataset.r;
+  if (target.under) fields.under = target.under.dataset.r;
+  changeOutline(outline.dataset.move, fields);
+}
+
+function cancelDrag() {
+  if (drag) stopDrag();
+}
+
+// Escape drops nothing.
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && drag) cancelDrag();
+});
