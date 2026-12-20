@@ -1,10 +1,8 @@
 r00000008:
   type: interface
   title: Requirements stored in files by type.
-  requirement: The software shall store requirement files grouped by the type of the 
-    requirement and named {type.yml}.
-  description: The user will want to store requirements to file by type. However, the
-    user will want to store all of the requirements in a directory.
+  requirement: The software shall store requirement files grouped by the type of the requirement and named {type.yml}.
+  description: The user will want to store requirements to file by type. However, the user will want to store all of the requirements in a directory.
   assumptions: The user will want to configure the types available.
 
 r00000017:
@@ -148,7 +146,7 @@ r00000055:
   type: interface
   title: Requirements page.
   requirement: The Requirements menu item shall open a page with a table listing all the requirements.
-  description: The r index of each requirement links to its page, where it can be edited. Sorting and filtering can be added later.
+  description: The r index of each requirement links to its page, where it can be edited. The filter bar above the column headers is described in r00000200.
   label:
   - gui
 
@@ -156,6 +154,7 @@ r00000056:
   type: interface
   title: Requirements table columns.
   requirement: The requirements table shall show the index, type, title, component and labels of each requirement, sorted by r index.
+  description: Another order can be chosen with the column headers; see r00000206.
   label:
   - gui
 
@@ -490,7 +489,7 @@ r00000153:
   type: interface
   title: Undo shown.
   requirement: After an undo or a redo, the requirement page shall show the text fields and labels as they are now, and a short note saying what was done.
-  description: 'The note floats at the bottom of the page and goes away by itself after three seconds. It says "Undone.", "Redone.", or that there is nothing to undo or redo on this page.'
+  description: The note floats at the bottom of the page and goes away by itself after three seconds. It says "Undone.", "Redone.", or that there is nothing to undo or redo on this page.
   label:
   - gui
   - undo
@@ -500,7 +499,6 @@ r00000157:
   title: Undo changes colored.
   requirement: After an undo or a redo, the text and labels it added or changed shall be purple, and the text and labels it removed deep red, for as long as its note is shown. The removed text and labels shall then disappear.
   description: A changed type is shown purple. Removed text is also struck through. The colors end with the note, when the note is closed, and at the next undo or redo.
-  component: undo
   label:
   - gui
   - undo
@@ -510,17 +508,15 @@ r00000158:
   title: Text changes colored word by word.
   requirement: The colors of an undo or a redo shall show which words of a text field were added, changed or removed.
   description: A text box can only show its text in one color, so a colored copy of the text covers the box while the colors show. For very long texts, all of the old text is shown removed and all of the new text added.
-  component: undo
   label:
   - gui
   - undo
 
 r00000159:
   type: interface
-  title: Typing ends the colors.
+  title: Typing ends the colors following an undo or redo operation.
   requirement: Typing or clicking on the requirement page shall end the colors of an undo or a redo straight away.
   description: The colored copy covers the text box, so it must never hide what the user types.
-  component: undo
   label:
   - gui
   - undo
@@ -627,7 +623,6 @@ r00000174:
   title: Undo on the project page.
   requirement: The changes made on any view of a project shall be undone and redone together, as changes of one page.
   description: After an undo or a redo, the page shows the name, the outline and the list as they are now, and a short note, as the requirement page does.
-  component: undo
   label:
   - gui
   - project
@@ -769,3 +764,133 @@ r00000198:
   label:
   - gui
   - server
+
+r00000200:
+  type: interface
+  title: Requirements page layout.
+  requirement: The Requirements page shall show, from the top, the main menu, the title Requirements, the filter bar, the column headers, and the list of matching requirements.
+  description: The page has no submenu. The filter bar is described in r00000202.
+  label:
+  - filter
+  - gui
+
+r00000202:
+  type: interface
+  title: Filter bar.
+  requirement: The filter bar of the Requirements page shall have three rows, with a cell above each column of the requirements list, and the cells of its top row above the Type, Component and Labels columns shall each hold every value of that column, wrapped so that the row holds all of them.
+  description: The values are the ones some requirement has, sorted alphabetically, with no outline around them. They fill the width of their column and wrap onto more lines to fit; they do not make the column wider. The second row holds the chosen values (r00000210) and the third the filter in words (r00000212). The cells above Index and Title are empty.
+  label:
+  - filter
+  - gui
+
+r00000203:
+  type: interface
+  title: Filter bar values.
+  requirement: In the filter bar, types shall be shown in their colored boxes and labels in their label boxes, as in the list, and components in black text with a black outline and a transparent background.
+  description: When some requirement has no component, the component box ends with a (none) value, and likewise for labels. It is shown in gray italic text.
+  label:
+  - filter
+  - gui
+
+r00000206:
+  type: interface
+  title: Sorting by column.
+  requirement: On the Requirements page, clicking the Index, Type or Component column header shall sort the requirements alphabetically by that column, and clicking the same header again shall reverse the order.
+  description: An arrow next to the header shows the column sorted by and the direction. When the page is first opened in a browser, the requirements are sorted by index, A to Z. The Title and Labels headers do not sort.
+  label:
+  - gui
+  - sort
+
+r00000209:
+  type: interface
+  title: Labels shown in dodgerblue.
+  requirement: Wherever labels are shown, each label shall be in a box with dodgerblue as its background and white text.
+  description: This is the Requirements page and the requirement page. The CSS color dodgerblue is
+  label:
+  - gui
+  - label
+
+r00000210:
+  type: interface
+  title: Choosing filter values.
+  requirement: Clicking a value in the top row of the filter bar shall move it to the second row with a green background and white text, clicking a green value shall make it red, and clicking a red value shall return it to the top row.
+  description: A value is chosen in the cell of its own column. In the second row the green values come first and the red ones after them, each in the order they were clicked, so a value just turned red goes after the other red ones. A value returned to the top row goes back to its alphabetical place, with its own look again, for example blue for a label.
+  label:
+  - filter
+  - gui
+
+r00000212:
+  type: interface
+  title: Filter in words.
+  requirement: 'The third row of the filter bar shall say the filter of each column in words: the green values joined by "or", then "and not" with the red values joined by "or", with each value shown in its own box, as in the top row, so that values stand apart from the words. A space separates each parenthesis from the box or parenthesis next to it.'
+  description: 'For green actor and cli and red rust and sort the words are "(actor or cli) and not (rust or sort)". With green actor, cli and workspace they are "(actor, cli, or workspace) and not (rust or sort)". A single value has no parentheses, as in "actor and not rust", and with only red values the words start with "not". A column with no chosen values has no words. A group of values joined with Ctrl (r00000220) reads as its values joined by "and", as in "(actor and concurrency) and not undo".'
+  label:
+  - filter
+  - gui
+
+r00000214:
+  type: interface
+  title: Set column widths.
+  requirement: The columns of the requirements list shall start at set widths that do not change when filter values are chosen or the list is filtered or sorted, and the list shall be only as wide as its columns, not always the whole page.
+  description: The starting widths are Index 8rem, Type 9rem, Title 28rem, Component 10rem and Labels 22rem. Text too long for its column wraps. The filter bar uses the same columns.
+  label:
+  - gui
+
+r00000215:
+  type: interface
+  title: Resizable columns.
+  requirement: Dragging the right edge of a column header of the requirements list shall change the width of that column, and double-clicking the edge shall set the column back to its starting width.
+  description: The edge is marked when the pointer is over it. Clicking the edge does not sort the column.
+  label:
+  - gui
+
+r00000217:
+  type: interface
+  title: Box text size and weight.
+  requirement: On every page, the text in the boxes of types, components and labels, including the values of the filter bar, shall be the same size as the text around it and not bold, with little padding, so that a row with boxes is about as tall as one without.
+  label:
+  - gui
+
+r00000218:
+  type: interface
+  title: Unavailable filter values grayed out.
+  requirement: A value in the top row of the filter bar that none of the listed requirements has shall stay in the top row and be grayed out.
+  description: It shows that the value is filtered out at the moment. It can still be chosen; choosing it green adds it to the values of its column joined by "or", which lists more requirements.
+  label:
+  - filter
+  - gui
+
+r00000219:
+  type: interface
+  title: Clear all filters.
+  requirement: When any value is chosen in the second row of the filter bar, a goldenrod "clear all" button shall show in that row above the Index column, and clicking it shall return every chosen value, in every column, to the top row.
+  description: The button is hidden when no value is chosen.
+  label:
+  - filter
+  - gui
+
+r00000220:
+  type: interface
+  title: Joining filter values with Ctrl.
+  requirement: While Ctrl (Cmd on a Mac) is held, clicking green or red values in the second row of the filter bar shall join them in a group, shown as a black box around them with the values next to each other.
+  description: 'One Ctrl hold makes one group, in one column; releasing Ctrl ends it. A group holds values of one color only: Ctrl-clicking a value of the other color, or in another column, starts a new group. Ctrl-clicking a value already in a group takes it out of the group. A group left with one value is no longer a group. The group takes the place of the first value clicked. For example, with "(actor or concurrency) and not undo", holding Ctrl and clicking actor and concurrency makes it "(actor and concurrency) and not undo".'
+  label:
+  - filter
+  - gui
+
+r00000221:
+  type: interface
+  title: Clicking a filter group.
+  requirement: Clicking a green group without Ctrl shall turn all of its values red, and clicking a red group without Ctrl shall return all of its values to the top row.
+  description: A click on any value of the group, or on its box, acts on the whole group. A group turned red goes after the other red values.
+  label:
+  - filter
+  - gui
+
+r00000223:
+  type: interface
+  title: Requirements list scrolls alone.
+  requirement: On the Requirements page, the main menu, the title, the filter bar and the column headers shall stay at the top of the window, and only the list of requirements shall scroll.
+  description: The page is as tall as the window, and the list fills the space below the column headers. A tall filter bar leaves less room for the list. Other pages scroll as a whole.
+  label:
+  - gui

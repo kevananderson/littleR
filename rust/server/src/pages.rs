@@ -7,6 +7,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use data_files::config::ColorConfig;
 use data_files::{Orm, PIndex, Project, RIndex, Requirement};
+use std::collections::BTreeSet;
 
 mod edit;
 mod problems;
@@ -19,6 +20,8 @@ const BOOTSTRAP_CSS: &str = include_str!("../static/bootstrap.min.css");
 const REQUIREMENT_JS: &str = include_str!("../static/requirement.js");
 /// The script of the project page.
 const PROJECT_JS: &str = include_str!("../static/project.js");
+/// The script of the Requirements page.
+const REQUIREMENTS_JS: &str = include_str!("../static/requirements.js");
 
 /// What every page can use: the data, and whether its problems were
 /// acknowledged.
@@ -72,6 +75,7 @@ pub fn router(orm: Orm) -> Router {
         .route("/static/bootstrap.min.css", get(bootstrap_css))
         .route("/static/requirement.js", get(requirement_js))
         .route("/static/project.js", get(project_js))
+        .route("/static/requirements.js", get(requirements_js))
         .fallback(not_found)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -97,9 +101,53 @@ async fn index(State(orm): State<Orm>) -> Result<Response, PageError> {
 #[derive(Template)]
 #[template(path = "requirements.html")]
 struct RequirementsPage {
+    /// The options shown in the filter bar.
+    filters: FilterBar,
     /// Sorted by r index, each with the text shown as its title and the
     /// style of its type.
     requirements: Vec<(RIndex, Requirement, String, String)>,
+}
+
+/// The options of the filter bar above the requirements table: the values
+/// some requirement has in each column, sorted alphabetically.
+#[derive(Debug, Default, PartialEq)]
+struct FilterBar {
+    /// The types, each with its style.
+    types: Vec<(String, String)>,
+    components: Vec<String>,
+    labels: Vec<String>,
+    /// Whether some requirement has no component.
+    no_component: bool,
+    /// Whether some requirement has no labels.
+    no_label: bool,
+}
+
+impl FilterBar {
+    fn new<'a>(requirements: impl Iterator<Item = &'a Requirement>, colors: &ColorConfig) -> Self {
+        let mut types = BTreeSet::new();
+        let mut components = BTreeSet::new();
+        let mut labels = BTreeSet::new();
+        let mut bar = FilterBar::default();
+        for requirement in requirements {
+            types.insert(requirement.kind.clone());
+            if requirement.component.is_empty() {
+                bar.no_component = true;
+            } else {
+                components.insert(requirement.component.clone());
+            }
+            bar.no_label |= requirement.label.is_empty();
+            labels.extend(requirement.label.iter().cloned());
+        }
+        bar.types = (types.into_iter())
+            .map(|kind| {
+                let style = type_style(colors, &kind);
+                (kind, style)
+            })
+            .collect();
+        bar.components = components.into_iter().collect();
+        bar.labels = labels.into_iter().collect();
+        bar
+    }
 }
 
 async fn requirements(State(orm): State<Orm>) -> Result<Response, PageError> {
@@ -112,7 +160,11 @@ async fn requirements(State(orm): State<Orm>) -> Result<Response, PageError> {
         })
         .collect();
     requirements.sort_by_key(|(r, _, _, _)| *r);
-    render(&RequirementsPage { requirements })
+    let filters = FilterBar::new(requirements.iter().map(|(_, req, _, _)| req), &colors);
+    render(&RequirementsPage {
+        filters,
+        requirements,
+    })
 }
 
 /// The style that gives a requirement type its color from the config, as a
@@ -178,6 +230,13 @@ async fn project_js() -> impl IntoResponse {
     )
 }
 
+async fn requirements_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        REQUIREMENTS_JS,
+    )
+}
+
 #[derive(Template)]
 #[template(path = "error.html")]
 struct ErrorPage {
@@ -232,6 +291,31 @@ mod tests {
             requirement: text.into(),
             ..Requirement::default()
         }
+    }
+
+    #[test]
+    fn the_filter_bar_has_the_values_in_use_sorted() {
+        let mut first = requirement("", "");
+        first.kind = "software".into();
+        first.component = "server".into();
+        first.label = ["web".into(), "gui".into()].into();
+        let mut second = requirement("", "");
+        second.kind = "interface".into();
+        let mut third = requirement("", "");
+        third.kind = "software".into();
+        third.component = "cli".into();
+        third.label = ["gui".into()].into();
+        let colors = ColorConfig::default();
+        let bar = FilterBar::new([&first, &second, &third].into_iter(), &colors);
+        let kinds: Vec<_> = bar.types.iter().map(|(kind, _)| kind.as_str()).collect();
+        assert_eq!(kinds, ["interface", "software"]);
+        assert_eq!(bar.types[1].1, "background-color: azure");
+        assert_eq!(bar.components, ["cli", "server"]);
+        assert_eq!(bar.labels, ["gui", "web"]);
+        assert!(bar.no_component && bar.no_label);
+
+        let bar = FilterBar::new([&first, &third].into_iter(), &colors);
+        assert!(!bar.no_component && !bar.no_label);
     }
 
     #[test]

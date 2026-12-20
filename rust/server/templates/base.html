@@ -5,12 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}littleR{% endblock %}</title>
   <link rel="stylesheet" href="/static/bootstrap.min.css">
+  <style>
+    /* Boxes such as types and labels: the size and weight of the text around
+       them, with little padding, so that they do not make a line taller. */
+    .badge { --bs-badge-font-size: 1em; --bs-badge-font-weight: normal; --bs-badge-padding-y: 0.1em; --bs-badge-padding-x: 0.4em; }
+    /* Labels: white text on dodgerblue. */
+    .label-badge { background-color: dodgerblue; color: #fff; }
+  </style>
   <script>
     // A page the browser restores when going back may be out of date: load it again.
     window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
   </script>
 </head>
-<body>
+<body{% block body_class %}{% endblock %}>
   <header class="mb-4">
   <nav class="navbar navbar-expand bg-body-tertiary border-bottom">
     <div class="container-fluid">

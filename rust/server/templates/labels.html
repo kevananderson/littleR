@@ -1,7 +1,7 @@
 {% for label in requirement.label %}
 <form data-part="remove-label" data-replace="labels" action="/requirement/{{ r }}/labels/remove" method="post" class="d-inline">
   <input type="hidden" name="label" value="{{ label }}">
-  <span class="badge text-bg-secondary me-1">{{ label }}
+  <span class="badge label-badge me-1">{{ label }}
     <button type="submit" class="btn-close btn-close-white ms-1" style="font-size: 0.6em" aria-label="Remove {{ label }}"></button>
   </span>
 </form>

@@ -606,3 +606,56 @@ r00000195:
   - configuration
   - errors
   - lint
+
+r00000207:
+  type: software
+  title: Sort ties and blanks.
+  requirement: When the requirements are sorted by a column, requirements with equal values shall stay in index order, and requirements with no value shall come last in either direction.
+  description: Upper and lower case letters sort together.
+  label:
+  - gui
+  - sort
+
+r00000208:
+  type: software
+  title: Sort kept in the browser.
+  requirement: The column and direction the Requirements page is sorted by shall be kept in the browser, so the page is sorted the same way when it is shown again.
+  description: The choice is kept in the browser's local storage, not in the files.
+  label:
+  - gui
+  - sort
+
+r00000211:
+  type: software
+  title: Filter meaning.
+  requirement: The Requirements page shall list only the requirements that, in every column with green values, have at least one of the green values, and that have none of the red values.
+  description: The columns are combined with and. (none) matches a requirement with no component, or with no labels. When no requirement matches, a note says so. Hidden rows do not break the stripes of the table.
+  label:
+  - filter
+  - gui
+
+r00000213:
+  type: software
+  title: Filter kept in the browser.
+  requirement: The chosen values of the filter bar, whether each is green or red, and their groups, shall be kept in the browser, so the Requirements page shows the same filter when it is shown again.
+  description: The choice is kept in the browser's local storage, not in the files. A chosen value that no requirement has any more is dropped.
+  label:
+  - filter
+  - gui
+
+r00000216:
+  type: software
+  title: Column widths kept in the browser.
+  requirement: The column widths of the requirements list shall be kept in the browser, so the list has the same widths when it is shown again.
+  description: The widths are kept in the browser's local storage, not in the files.
+  label:
+  - gui
+
+r00000222:
+  type: software
+  title: Filter group meaning.
+  requirement: A group of filter values shall match a requirement only when the requirement has every value of the group.
+  description: A green group is one of the values joined by "or", so the requirement is listed if it matches the group or any other green value of the column. A red group hides only the requirements that have all of its values.
+  label:
+  - filter
+  - gui

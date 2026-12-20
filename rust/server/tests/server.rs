@@ -148,6 +148,213 @@ async fn requirements_are_listed_in_index_order() {
 }
 
 #[tokio::test]
+async fn the_requirements_page_has_no_submenu() {
+    let (_, _, page) = get("requirements-no-submenu", "/requirements").await;
+    assert!(!page.contains("Requirements views"));
+    for path in ["/requirements/filter", "/requirements/list"] {
+        let (status, _, _) = get("requirements-no-views", path).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn the_filter_bar_is_between_the_title_and_the_column_headers() {
+    let (_, _, page) = get("requirements-filter-bar", "/requirements").await;
+    let place = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} not found in {page}"))
+    };
+    // Three rows, each with a cell for every column.
+    assert_eq!(page.matches(r#"<tr class="filter-bar">"#).count(), 3);
+    let bar = &page[place(r#"<tr class="filter-bar">"#)..place(r#"data-sort="r">Index"#)];
+    assert_eq!(bar.matches("<td>").count(), 15, "{bar}");
+    assert!(place("<h1>Requirements</h1>") < place(r#"<tr class="filter-bar">"#));
+    // The top row holds the values of Type, Component and Labels; the second
+    // row the chosen values, empty at first; the third row the filter in
+    // words.
+    let order = [
+        "filter-type",
+        "filter-component",
+        "filter-label",
+        "chosen-type",
+        "chosen-component",
+        "chosen-label",
+        "english-type",
+        "english-component",
+        "english-label",
+    ]
+    .map(|id| place(&format!(r#"id="{id}""#)));
+    assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(order[8] < place(r#"data-sort="r">Index"#));
+    for id in ["chosen-type", "chosen-component", "chosen-label"] {
+        place(&format!(r#"<div class="filter-box" id="{id}"></div>"#));
+    }
+    for id in ["english-type", "english-component", "english-label"] {
+        place(&format!(r#"<div class="filter-english" id="{id}"></div>"#));
+    }
+    // Clear all, in goldenrod, is in the second row above Index, hidden until
+    // a value is chosen.
+    let clear = place(
+        r#"<td><button type="button" class="btn btn-sm clear-all d-none" id="clear-all">clear all</button></td>"#,
+    );
+    assert!(order[2] < clear && clear < order[3]);
+    place(".clear-all { background-color: goldenrod;");
+    // Values joined with Ctrl are boxed in black.
+    place(".filter-group { display: inline-flex;");
+    place("border: 1px solid #000; border-radius: var(--bs-border-radius); cursor: pointer; }");
+    let [types, components, labels, ..] = order;
+    // The types in use, alphabetically, in their colored boxes, as buttons.
+    let service = place(
+        r#"<button type="button" class="badge border text-body type-badge filter-option" style="background-color: lightgoldenrodyellow" data-column="type" data-value="service" data-order="1">service</button>"#,
+    );
+    let software =
+        place(r#"data-column="type" data-value="software" data-order="2">software</button>"#);
+    assert!(types < service && service < software && software < components);
+    assert!(!page.contains(">interface</button>"));
+    // The components in black outlined boxes, then (none) since some
+    // requirements have no component.
+    let gui = place(
+        r#"class="badge component-badge filter-option" data-column="component" data-value="gui" data-order="1">gui</button>"#,
+    );
+    let none = place(
+        r#"class="badge none-badge filter-option" data-column="component" data-value="" data-order="2">(none)</button>"#,
+    );
+    assert!(components < gui && gui < none && none < labels);
+    place(
+        ".component-badge { color: #000; background-color: transparent; border: 1px solid #000; }",
+    );
+    // The labels in their blue boxes, then (none).
+    let menu = place(
+        r#"class="badge label-badge filter-option" data-column="label" data-value="menu" data-order="1">menu</button>"#,
+    );
+    let none = place(r#"data-column="label" data-value="" data-order="2">(none)</button>"#);
+    assert!(labels < menu && menu < none);
+    // Chosen values are green or red, with white text.
+    place(".filter-option.include { background-color: var(--bs-success) !important;");
+    place(".filter-option.exclude { background-color: var(--bs-danger) !important;");
+    // The values wrap within their column, with no outline around them.
+    place(".filter-box { display: flex; flex-wrap: wrap; gap: 0.25rem; }");
+    assert!(!page.contains("border: 1px solid var(--bs-border-color); border-radius"));
+    place(
+        r#"<p id="none-shown" class="text-body-secondary d-none">No requirement matches the filter.</p>"#,
+    );
+}
+
+/// The columns have set starting widths that add up to the width of the
+/// table, and each header has an edge to drag.
+#[tokio::test]
+async fn the_columns_start_with_set_widths_and_can_be_resized() {
+    let (_, _, page) = get("requirements-widths", "/requirements").await;
+    let place = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} not found in {page}"))
+    };
+    let widths = [
+        ("r", 8),
+        ("type", 9),
+        ("title", 28),
+        ("component", 10),
+        ("label", 22),
+    ];
+    let cols: Vec<_> = (widths.iter())
+        .map(|(column, rem)| {
+            place(&format!(
+                r#"<col data-column="{column}" style="width: {rem}rem">"#
+            ))
+        })
+        .collect();
+    assert!(cols.windows(2).all(|pair| pair[0] < pair[1]));
+    let total: i32 = widths.iter().map(|(_, rem)| rem).sum();
+    place(&format!(
+        "#requirements {{ table-layout: fixed; width: {total}rem; border-collapse: separate; border-spacing: 0; }}"
+    ));
+    assert_eq!(page.matches(r#"<span class="resize""#).count(), 5);
+    let (_, _, script) = get("requirements-widths-js", "/static/requirements.js").await;
+    assert!(script.contains("littler:widths:requirements"));
+}
+
+/// On the Requirements page only the list scrolls: the page is as tall as
+/// the window, and the filter bar and column headers stay at the top.
+#[tokio::test]
+async fn only_the_requirements_list_scrolls() {
+    let (_, _, page) = get("requirements-scroll", "/requirements").await;
+    let place = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} not found in {page}"))
+    };
+    place(r#"<body class="fixed-top-page">"#);
+    place("body.fixed-top-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }");
+    place("#requirements-scroll { flex: 1; min-height: 0; overflow: auto; }");
+    place("#requirements thead { position: sticky; top: 0; z-index: 2; }");
+    // The table and the note are inside the scrolling area.
+    let area = place(r#"<div id="requirements-scroll">"#);
+    assert!(area < place(r#"<table class="table table-striped table-hover" id="requirements">"#));
+    assert!(area < place(r#"<p id="none-shown""#));
+    // Other pages scroll as a whole.
+    let (_, _, projects) = get("projects-scroll", "/projects").await;
+    assert!(projects.contains("<body>"));
+}
+
+/// Boxes are the size and weight of the text around them, on every page.
+#[tokio::test]
+async fn boxes_are_the_size_and_weight_of_the_text() {
+    let rule = ".badge { --bs-badge-font-size: 1em; --bs-badge-font-weight: normal; --bs-badge-padding-y: 0.1em; --bs-badge-padding-x: 0.4em; }";
+    for path in ["/requirements", "/requirement/r00000002", "/projects"] {
+        let (_, _, page) = get("boxes-size", path).await;
+        assert!(page.contains(rule), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn the_index_type_and_component_headers_sort() {
+    let (_, _, page) = get("requirements-sort", "/requirements").await;
+    let place = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} not found in {page}"))
+    };
+    // At first the rows are sorted by index, A to Z.
+    place(r#"<th scope="col" aria-sort="ascending"><button type="button""#);
+    assert!(
+        place(r#"data-sort="r">Index <span class="sort-arrow">&#9650;</span>"#)
+            < place(r#"data-sort="type">Type"#)
+    );
+    assert!(
+        place(r#"data-sort="type">Type"#) < place(r#"<th scope="col">Title<span class="resize""#)
+    );
+    place(r#"<script src="/static/requirements.js"></script>"#);
+    assert!(
+        place(r#"<th scope="col">Title<span class="resize""#)
+            < place(r#"data-sort="component">Component"#)
+    );
+    place(r#"<th scope="col">Labels<span class="resize""#);
+    assert_eq!(page.matches(r#"class="sort-arrow""#).count(), 3);
+    // The rows carry the values they are sorted by.
+    place(r#"<tr data-r="r00000002" data-type="service" data-component="gui">"#);
+    place(r#"<tr data-r="r00000001" data-type="software" data-component="">"#);
+
+    let (status, content_type, script) =
+        get("requirements-sort-js", "/static/requirements.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(content_type.starts_with("text/javascript"));
+    assert!(script.contains("littler:sort:requirements"));
+}
+
+/// Labels are shown in dodgerblue, with white text, on both pages.
+#[tokio::test]
+async fn labels_are_dodgerblue_with_white_text() {
+    let label = r#"<span class="badge label-badge me-1">menu"#;
+    for path in ["/requirements", "/requirement/r00000002"] {
+        let (_, _, page) = get("labels-blue", path).await;
+        assert!(page.contains(label), "{path}: {page}");
+        assert!(
+            page.contains(".label-badge { background-color: dodgerblue; color: #fff; }"),
+            "{path}"
+        );
+        assert!(!page.contains("text-bg-secondary"), "{path}");
+    }
+}
+
+#[tokio::test]
 async fn projects_are_listed_in_index_order() {
     let (status, _, page) = get("projects", "/projects").await;
     assert_eq!(status, StatusCode::OK);
