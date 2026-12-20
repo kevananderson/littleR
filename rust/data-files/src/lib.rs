@@ -1,3 +1,4 @@
+mod color;
 pub mod config;
 pub mod error;
 mod file;

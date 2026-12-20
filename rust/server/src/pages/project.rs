@@ -16,12 +16,13 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
+use data_files::config::ColorConfig;
 use data_files::project::{Node, Place};
 use data_files::{Item, Orm, PIndex, Project, RIndex, Requirements};
 use serde::{Deserialize, Serialize};
 
 use super::edit::{self, one_line, EditError};
-use super::{not_found, render, shown_title, PageError};
+use super::{not_found, render, shown_title, type_style, PageError};
 
 /// The views of the page.
 const ORGANIZE: &str = "organize";
@@ -66,6 +67,8 @@ struct OutlineRow {
     text: String,
     /// Its type, and its component. Empty if the requirement does not exist.
     kind: String,
+    /// The style of its type's color.
+    kind_style: String,
     component: String,
     /// Whether there are requirements below it, which can be collapsed.
     has_children: bool,
@@ -75,6 +78,8 @@ struct OutlineRow {
 struct AvailableRow {
     r: RIndex,
     kind: String,
+    /// The style of its type's color.
+    kind_style: String,
     /// Its title, or its requirement when it has none.
     text: String,
 }
@@ -106,9 +111,10 @@ async fn show(
         return not_found().await;
     };
     let requirements = orm.requirements().await?;
-    let outline = outline(&project, &requirements);
+    let colors = orm.config().await?.color;
+    let outline = outline(&project, &requirements, &colors);
     let available = if mode == ADD {
-        available(&project, &requirements)
+        available(&project, &requirements, &colors)
     } else {
         Vec::new()
     };
@@ -122,9 +128,16 @@ async fn show(
 }
 
 /// The rows of a project's outline.
-fn outline(project: &Project, requirements: &Requirements) -> Vec<OutlineRow> {
+fn outline(
+    project: &Project,
+    requirements: &Requirements,
+    colors: &ColorConfig,
+) -> Vec<OutlineRow> {
     let mut rows = Vec::new();
     add_rows(&project.organization, "", 0, requirements, &mut rows);
+    for row in &mut rows {
+        row.kind_style = type_style(colors, &row.kind);
+    }
     rows
 }
 
@@ -146,6 +159,7 @@ fn add_rows(
             r: node.r,
             text: requirement.map(shown_title).unwrap_or_default(),
             kind: requirement.map(|r| r.kind.clone()).unwrap_or_default(),
+            kind_style: String::new(),
             component: requirement.map(|r| r.component.clone()).unwrap_or_default(),
             has_children: !node.children.is_empty(),
         });
@@ -160,13 +174,18 @@ fn add_rows(
 }
 
 /// The requirements not in the project, sorted by r index.
-fn available(project: &Project, requirements: &Requirements) -> Vec<AvailableRow> {
+fn available(
+    project: &Project,
+    requirements: &Requirements,
+    colors: &ColorConfig,
+) -> Vec<AvailableRow> {
     let in_project = project.indexes();
     let mut rows: Vec<_> = (requirements.iter())
         .filter(|(r, _)| !in_project.contains(r))
         .map(|(r, requirement)| AvailableRow {
             r: *r,
             kind: requirement.kind.clone(),
+            kind_style: type_style(colors, &requirement.kind),
             text: shown_title(requirement),
         })
         .collect();
@@ -307,13 +326,14 @@ fn parse_r(r: &str) -> Result<RIndex, EditError> {
 
 async fn parts(orm: &Orm, project: &Project) -> Result<Parts, PageError> {
     let requirements = orm.requirements().await?;
+    let colors = orm.config().await?.color;
     Ok(Parts {
         outline: OutlinePart {
-            outline: outline(project, &requirements),
+            outline: outline(project, &requirements, &colors),
         }
         .render()?,
         available: AvailablePart {
-            available: available(project, &requirements),
+            available: available(project, &requirements, &colors),
         }
         .render()?,
     })
@@ -424,7 +444,7 @@ mod tests {
             },
             organization: vec![node(3, vec![node(1, vec![])])],
         };
-        let rows: Vec<_> = available(&project, &requirements)
+        let rows: Vec<_> = available(&project, &requirements, &ColorConfig::default())
             .iter()
             .map(|row| row.r.number())
             .collect();

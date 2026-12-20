@@ -8,7 +8,7 @@
   <span class="text-body-secondary" style="min-width: 4rem">{{ row.number }}</span>
   <a href="/requirement/{{ row.r }}" class="font-monospace">{{ row.r }}</a>
   <span class="flex-grow-1">{% if row.text.is_empty() %}<em class="text-body-secondary">(missing)</em>{% else %}{{ row.text }}{% endif %}</span>
-  <span class="outline-type text-body-secondary">{{ row.kind }}</span>
+  <span class="outline-type">{% if !row.kind.is_empty() %}<span class="badge border text-body type-badge" style="{{ row.kind_style }}">{{ row.kind }}</span>{% endif %}</span>
   <span class="outline-component text-body-secondary">{{ row.component }}</span>
   <button type="button" class="outline-remove organize-only btn btn-sm btn-danger py-0">remove</button>
 </div>

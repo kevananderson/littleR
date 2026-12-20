@@ -149,6 +149,17 @@ document.addEventListener("submit", (event) => {
   });
 });
 
+// --- The type's color ---
+
+// The box takes the color of the type chosen, as each choice in it has.
+const typeSelect = textForm.elements.type;
+
+function colorTypeSelect() {
+  typeSelect.style.backgroundColor = typeSelect.selectedOptions[0]?.style.backgroundColor || "";
+}
+
+typeSelect.addEventListener("change", colorTypeSelect);
+
 // --- Undo and redo ---
 
 document.addEventListener("keydown", (event) => {
@@ -173,6 +184,7 @@ function step(url) {
         if (field.value !== value) highlightField(field, field.value, value);
         field.value = value;
       }
+      colorTypeSelect();
       // The fields now show what the server has.
       refused.clear();
       clearProblem();

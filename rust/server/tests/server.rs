@@ -138,7 +138,7 @@ async fn requirements_are_listed_in_index_order() {
     assert!(place("r00000001") < place("r00000002"));
     assert!(place("r00000002") < place("r00000010"));
     for cell in [
-        "<td>software</td>",
+        r#"<td><span class="badge border text-body type-badge" style="background-color: azure">software</span></td>"#,
         "<td>First</td>",
         "<td>gui</td>",
         ">menu</span>",
@@ -284,8 +284,12 @@ async fn requirement_page_shows_the_requirement() {
         "{page}"
     );
     assert!(page.contains(">The second.</textarea>"));
-    assert!(page.contains(r#"<option value="service" selected>"#));
-    assert!(page.contains(r#"<option value="interface">"#));
+    // Each type, and the box, have the color of the type.
+    assert!(page.contains(r#"<select id="type" name="type" class="form-select" style="background-color: lightgoldenrodyellow">"#));
+    assert!(page.contains(
+        r#"<option value="service" style="background-color: lightgoldenrodyellow" selected>"#
+    ));
+    assert!(page.contains(r#"<option value="interface" style="background-color: lavender">"#));
     assert!(page.contains(r#"<input type="hidden" name="label" value="menu">"#));
     assert!(page.contains(r#"<script src="/static/requirement.js"></script>"#));
     // Editing is from the Requirements part of the menu.
@@ -757,7 +761,9 @@ async fn the_add_view_lists_the_requirements_not_in_the_project() {
         place(r#"data-r="r00000001""#) < place(r#"<a href="/requirement/r00000001">r00000001</a>"#)
     );
     assert!(place(r#"<a href="/requirement/r00000001">"#) < place(r#"data-r="r00000002""#));
-    place("<td>software</td>");
+    place(
+        r#"<td><span class="badge border text-body type-badge" style="background-color: azure">software</span></td>"#,
+    );
     place("<td>First</td>");
     place("&#60;b&#62;Second&#60;/b&#62;");
 }
@@ -957,7 +963,7 @@ async fn only_the_organize_view_has_the_outline_controls() {
         let remove = row + page[row..].find(">remove</button>").unwrap();
         let kind = row
             + page[row..]
-                .find(r#"<span class="outline-type text-body-secondary">service</span>"#)
+                .find(r#"<span class="outline-type"><span class="badge border text-body type-badge" style="background-color: lightgoldenrodyellow">service</span></span>"#)
                 .unwrap();
         let component = row
             + page[row..]
@@ -1096,4 +1102,67 @@ async fn a_removed_requirement_leaves_the_ones_below_it() {
             "r00000010 is not in this project."
         )
     );
+}
+
+const LABEL_RULES: &str = "[labels]\nlower-case = true\ndash-only = true\n";
+
+#[tokio::test]
+async fn new_labels_follow_the_label_rules() {
+    let orm = orm("label-rules", LABEL_RULES);
+    let (status, answer) = post(
+        &orm,
+        "/requirement/r00000002/labels/add",
+        "label=Big+Deal%21",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(answer.contains(r#"value="big deal-""#), "{answer}");
+    // A label that only differs in what the rules change is already there.
+    let (status, answer) = post(
+        &orm,
+        "/requirement/r00000002/labels/add",
+        "label=MENU",
+        true,
+    )
+    .await;
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The requirement already has this label."
+        )
+    );
+}
+
+#[tokio::test]
+async fn accepting_the_problems_makes_old_labels_follow_the_rules() {
+    let test = "label-rules-accept";
+    let interface =
+        "r00000020:\n  type: interface\n  requirement: Twenty.\n  label:\n  - Web/GUI\n";
+    let orm = orm_with(
+        test,
+        LABEL_RULES,
+        &[("requirements/interface.yml", interface)],
+    );
+    let label_warning = "the label `Web/GUI` of r00000020 does not follow the label rules";
+    assert!(orm
+        .problems()
+        .await
+        .unwrap()
+        .iter()
+        .any(|p| p.title == label_warning));
+    let router = router(orm.clone());
+    send(
+        &router,
+        Request::post("/problems/acknowledge")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    orm.write_changes().await.unwrap();
+    let written =
+        std::fs::read_to_string(root(test).join("requirements/requirements/interface.yml"))
+            .unwrap();
+    assert!(written.ends_with("  label:\n  - web-gui\n"), "{written}");
 }

@@ -58,7 +58,38 @@ types = [\"service\", \"software\", \"interface\", \"environment\"]
 
 [server]
 port = 3000
+
+[labels]
+lower-case = false
+dash-only = false
+
+[color.type]
+environment = \"honeydew\"
+interface = \"lavender\"
+service = \"lightgoldenrodyellow\"
+software = \"azure\"
 "
     );
     assert_eq!((read, problems), (Config::default(), Vec::new()));
+}
+
+#[test]
+fn a_color_that_is_not_a_color_is_reported_and_not_used() {
+    let path = temp_file("bad-color.toml");
+    let text = "[color.type]\nservice = \"lavendar\"\nsoftware = \"#abc\"\n";
+    std::fs::write(&path, text).unwrap();
+    let mut problems = Vec::new();
+    let config = Config::load(&path, &mut problems);
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(config.color.kind.len(), 1);
+    assert_eq!(config.color.kind["software"], "#abc");
+    let [problem] = problems.as_slice() else {
+        panic!("expected one problem: {problems:?}");
+    };
+    assert_eq!(
+        problem.title,
+        "`lavendar` is not a color, for the type `service`"
+    );
+    let at = problem.location.as_ref().unwrap();
+    assert_eq!((at.line, at.column, at.length), (2, 11, 10));
 }

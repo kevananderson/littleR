@@ -9,11 +9,23 @@
 //!
 //! [server]
 //! port = 3000
+//!
+//! [labels]
+//! lower-case = false
+//! dash-only = false
+//!
+//! [color.type]
+//! environment = "honeydew"
+//! interface = "lavender"
+//! service = "lightgoldenrodyellow"
+//! software = "azure"
 //! ```
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::color::is_color;
 use crate::error::{Error, Result};
 use crate::file::read_text;
 use crate::problem::{Location, Problem, Severity};
@@ -32,6 +44,10 @@ pub struct Config {
     pub requirements: RequirementsConfig,
     /// The `[server]` section.
     pub server: ServerConfig,
+    /// The `[labels]` section.
+    pub labels: LabelsConfig,
+    /// The `[color]` section.
+    pub color: ColorConfig,
 }
 
 /// The `[directories]` section of `config.toml`.
@@ -83,28 +99,127 @@ impl Default for ServerConfig {
     }
 }
 
+/// The `[labels]` section of `config.toml`: rules every label follows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct LabelsConfig {
+    /// Labels are kept in lower case.
+    pub lower_case: bool,
+    /// Labels hold only letters, digits, spaces and dashes.
+    pub dash_only: bool,
+}
+
+impl LabelsConfig {
+    /// The label as these rules keep it: in lower case if `lower_case`, and
+    /// with every character other than a letter, digit, space or dash turned
+    /// into a dash if `dash_only`.
+    pub fn clean(&self, label: &str) -> String {
+        let label = if self.lower_case {
+            label.to_lowercase()
+        } else {
+            label.to_string()
+        };
+        if !self.dash_only {
+            return label;
+        }
+        let allowed = |c: char| c.is_alphanumeric() || c == ' ' || c == '-';
+        label
+            .chars()
+            .map(|c| if allowed(c) { c } else { '-' })
+            .collect()
+    }
+
+    /// Each of `labels` as these rules keep it. Labels that become the same
+    /// are kept once.
+    pub fn clean_all(&self, labels: &BTreeSet<String>) -> BTreeSet<String> {
+        labels.iter().map(|label| self.clean(label)).collect()
+    }
+}
+
+/// The `[color]` section of `config.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ColorConfig {
+    /// The `[color.type]` table: the background color of each requirement
+    /// type, as an HTML color name or a color hash such as `#ffee88`.
+    #[serde(rename = "type")]
+    pub kind: BTreeMap<String, String>,
+}
+
+impl Default for ColorConfig {
+    fn default() -> Self {
+        let colors = [
+            ("service", "lightgoldenrodyellow"),
+            ("environment", "honeydew"),
+            ("interface", "lavender"),
+            ("software", "azure"),
+        ];
+        Self {
+            kind: colors
+                .map(|(kind, color)| (kind.to_string(), color.to_string()))
+                .into(),
+        }
+    }
+}
+
 impl Config {
     /// Read and parse a config file, falling back to the default config.
     ///
     /// Problems are added to `problems`:
     /// - file missing: warning;
-    /// - file cannot be opened, or is not valid config TOML: error.
+    /// - file cannot be opened, or is not valid config TOML: error;
+    /// - a color is not a color: error, and that color is not used.
     pub fn load(path: &Path, problems: &mut Vec<Problem>) -> Self {
         let Some(text) = read_text(path, DEFAULTS_NOTE, problems) else {
             return Self::default();
         };
-        toml::from_str(&text).unwrap_or_else(|e| {
+        let mut config = Self::parse(path, &text, problems);
+        config.drop_bad_colors(path, &text, problems);
+        config
+    }
+
+    /// Remove the type colors that are not colors, reporting each.
+    fn drop_bad_colors(&mut self, path: &Path, text: &str, problems: &mut Vec<Problem>) {
+        let colors = &mut self.color.kind;
+        let bad: Vec<_> = (colors.iter())
+            .filter(|(_, color)| !is_color(color))
+            .map(|(kind, color)| (kind.clone(), color.clone()))
+            .collect();
+        for (kind, color) in bad {
+            colors.remove(&kind);
+            // Point at the value, written in quotes after the table's header.
+            let table = text.find("[color.type]").unwrap_or(0);
+            let quoted = format!("\"{color}\"");
+            let location = text[table..].find(&quoted).map(|at| {
+                let start = table + at;
+                Location::new(
+                    text,
+                    position(text, start),
+                    position(text, start + quoted.len()),
+                )
+            });
+            problems.push(Problem {
+                severity: Severity::Error,
+                title: format!("`{color}` is not a color, for the type `{kind}`"),
+                note: "the type has no color; use an HTML color name, such as lavender, or a \
+                       color hash, such as #ffee88"
+                    .into(),
+                path: path.to_path_buf(),
+                location,
+            });
+        }
+    }
+
+    /// Parse the text of a config file, falling back to the default config.
+    fn parse(path: &Path, text: &str, problems: &mut Vec<Problem>) -> Self {
+        toml::from_str(text).unwrap_or_else(|e| {
             problems.push(Problem {
                 severity: Severity::Error,
                 title: format!("invalid configuration: {}", e.message().replace('\n', ", ")),
                 note: DEFAULTS_NOTE.into(),
                 path: path.to_path_buf(),
                 location: e.span().map(|span| {
-                    Location::new(
-                        &text,
-                        position(&text, span.start),
-                        position(&text, span.end),
-                    )
+                    Location::new(text, position(text, span.start), position(text, span.end))
                 }),
             });
             Self::default()
@@ -175,5 +290,34 @@ mod tests {
     fn rejects_unknown_field() {
         assert!(toml::from_str::<Config>("[directories]\nother = 1").is_err());
         assert!(toml::from_str::<Config>("[other]").is_err());
+    }
+
+    #[test]
+    fn labels_follow_the_rules_that_are_on() {
+        let rules = |lower_case, dash_only| LabelsConfig {
+            lower_case,
+            dash_only,
+        };
+        let label = "Menu/GUI: v2-b ok";
+        assert_eq!(rules(false, false).clean(label), label);
+        assert_eq!(rules(true, false).clean(label), "menu/gui: v2-b ok");
+        assert_eq!(rules(false, true).clean(label), "Menu-GUI- v2-b ok");
+        assert_eq!(rules(true, true).clean(label), "menu-gui- v2-b ok");
+        assert_eq!(rules(true, true).clean("Été"), "été");
+    }
+
+    #[test]
+    fn parses_labels_and_colors() {
+        let config: Config =
+            toml::from_str("[labels]\nlower-case = true\n\n[color.type]\nservice = \"#ffee88\"\n")
+                .unwrap();
+        assert!(config.labels.lower_case && !config.labels.dash_only);
+        assert_eq!(
+            config.color.kind,
+            BTreeMap::from([("service".into(), "#ffee88".into())])
+        );
+        let default = Config::default();
+        assert_eq!(default.labels, LabelsConfig::default());
+        assert_eq!(default.color.kind["service"], "lightgoldenrodyellow");
     }
 }

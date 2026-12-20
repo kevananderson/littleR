@@ -715,3 +715,48 @@ r00000186:
   - gui
   - project
   - undo
+
+r00000188:
+  type: interface
+  title: Label rules in the config.
+  requirement: The config file shall have a [labels] section with the parameters lower-case and dash-only, each true or false.
+  description: Both are false by default, so labels are kept as they are typed.
+  label:
+  - configuration
+
+r00000193:
+  type: interface
+  title: Type colors in the config.
+  requirement: The config file shall have a [color.type] table that gives requirement types a color, each as an HTML color name or a color hash.
+  description: For example, interface = "lavender" or service = "#ffee88". A type that is not in the table has no color.
+  label:
+  - configuration
+  - gui
+  - requirement type
+
+r00000194:
+  type: interface
+  title: Default type colors.
+  requirement: The default configuration shall give service the color lightgoldenrodyellow, environment honeydew, interface lavender and software azure.
+  label:
+  - configuration
+  - requirement type
+
+r00000196:
+  type: interface
+  title: Type colors in the type box.
+  requirement: On the requirement page, each type in the type box, and the box itself, shall have that type's color as its background.
+  description: The box changes color when another type is chosen, and after an undo or a redo.
+  label:
+  - gui
+  - requirement editing
+  - requirement type
+
+r00000197:
+  type: interface
+  title: Type shown in a colored box.
+  requirement: On the Requirements page, in the project outline and in the add view's list, each requirement's type shall be shown in a box, like the labels, with the type's color as its background.
+  description: A type with no color is shown in a box with no background.
+  label:
+  - gui
+  - requirement type

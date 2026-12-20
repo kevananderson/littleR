@@ -120,6 +120,10 @@ pub(super) async fn acknowledge(State(state): State<AppState>) -> Result<Redirec
     for path in state.orm.init().await? {
         log::info!("created {}", path.display());
     }
+    let cleaned = state.orm.clean_labels().await?;
+    if cleaned > 0 {
+        log::info!("made the labels of {cleaned} requirements follow the label rules");
+    }
     state.acknowledged.0.store(true, Ordering::Relaxed);
     Ok(Redirect::to("/"))
 }

@@ -5,6 +5,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
+use data_files::config::ColorConfig;
 use data_files::{Orm, PIndex, Project, RIndex, Requirement};
 
 mod edit;
@@ -96,19 +97,30 @@ async fn index(State(orm): State<Orm>) -> Result<Response, PageError> {
 #[derive(Template)]
 #[template(path = "requirements.html")]
 struct RequirementsPage {
-    /// Sorted by r index, each with the text shown as its title.
-    requirements: Vec<(RIndex, Requirement, String)>,
+    /// Sorted by r index, each with the text shown as its title and the
+    /// style of its type.
+    requirements: Vec<(RIndex, Requirement, String, String)>,
 }
 
 async fn requirements(State(orm): State<Orm>) -> Result<Response, PageError> {
+    let colors = orm.config().await?.color;
     let mut requirements: Vec<_> = (orm.requirements().await?.into_iter())
         .map(|(r, requirement)| {
             let shown = shown_title(&requirement);
-            (r, requirement, shown)
+            let style = type_style(&colors, &requirement.kind);
+            (r, requirement, shown, style)
         })
         .collect();
-    requirements.sort_by_key(|(r, _, _)| *r);
+    requirements.sort_by_key(|(r, _, _, _)| *r);
     render(&RequirementsPage { requirements })
+}
+
+/// The style that gives a requirement type its color from the config, as a
+/// background. Empty if the type has no color.
+fn type_style(colors: &ColorConfig, kind: &str) -> String {
+    (colors.kind.get(kind))
+        .map(|color| format!("background-color: {color}"))
+        .unwrap_or_default()
 }
 
 /// The most characters of a requirement shown in place of a missing title.

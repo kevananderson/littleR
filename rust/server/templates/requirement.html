@@ -9,9 +9,9 @@ Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (âŒ˜Z and â
 <form data-part="text" action="/requirement/{{ r }}/text" data-undo="/requirement/{{ r }}/undo" data-redo="/requirement/{{ r }}/redo" method="post" class="mb-4">
   <div class="mb-3">
     <label for="type" class="form-label">Type</label>
-    <select id="type" name="type" class="form-select">
-      {% for kind in types %}
-      <option value="{{ kind }}"{% if *kind == requirement.kind %} selected{% endif %}>{{ kind }}</option>
+    <select id="type" name="type" class="form-select" style="{{ type_style }}">
+      {% for (kind, style) in types %}
+      <option value="{{ kind }}" style="{{ style }}"{% if *kind == requirement.kind %} selected{% endif %}>{{ kind }}</option>
       {% endfor %}
     </select>
   </div>

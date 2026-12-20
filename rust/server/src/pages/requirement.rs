@@ -18,16 +18,19 @@ use data_files::{Item, Orm, RIndex, Requirement};
 use serde::{Deserialize, Serialize};
 
 use super::edit::{self, one_line, text, EditError};
-use super::{not_found, render, PageError};
+use super::{not_found, render, type_style, PageError};
 
 #[derive(Template)]
 #[template(path = "requirement.html")]
 struct RequirementPage {
     r: RIndex,
     requirement: Requirement,
-    /// The types to choose from: the configured ones, and the requirement's
+    /// The types to choose from, each with the style of its color: the
+    /// configured ones, and the requirement's
     /// own type if it is not one of them.
-    types: Vec<String>,
+    types: Vec<(String, String)>,
+    /// The style of the requirement's own type.
+    type_style: String,
 }
 
 #[derive(Template)]
@@ -48,14 +51,21 @@ pub(super) async fn page(
     let Some(requirement) = orm.requirement(r).await? else {
         return not_found().await;
     };
-    let mut types = orm.config().await?.requirements.types;
+    let config = orm.config().await?;
+    let mut types = config.requirements.types;
     if !types.contains(&requirement.kind) {
         types.push(requirement.kind.clone());
     }
     render(&RequirementPage {
         r,
+        type_style: type_style(&config.color, &requirement.kind),
         requirement,
-        types,
+        types: (types.into_iter())
+            .map(|kind| {
+                let style = type_style(&config.color, &kind);
+                (kind, style)
+            })
+            .collect(),
     })
 }
 
@@ -119,7 +129,10 @@ pub(super) async fn add_label(
     Form(form): Form<LabelForm>,
 ) -> Result<Response, EditError> {
     let r = start_edit(&r, &headers)?;
-    let label = one_line(&form.label);
+    // The label as the label rules keep it, so a label that only differs in
+    // the way they change is found to be there already.
+    let rules = orm.config().await?.labels;
+    let label = rules.clean(&one_line(&form.label));
     if label.is_empty() {
         return Err(EditError::Invalid("Type a label to add.".into()));
     }

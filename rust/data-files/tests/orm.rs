@@ -449,3 +449,51 @@ async fn an_invalid_project_change_changes_nothing() {
         .unwrap_err();
     assert!(matches!(err, Error::ProjectNotFound(_)), "{err}");
 }
+
+#[tokio::test]
+async fn labels_follow_the_label_rules() {
+    let folder = TempFolder::new("labels");
+    std::fs::write(
+        folder.0.join("config/config.toml"),
+        "[requirements]\ntypes = [\"service\", \"software\"]\n\n[labels]\nlower-case = true\ndash-only = true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        folder.0.join("requirements/service.yml"),
+        "r00000001:\n  type: service\n  requirement: One.\n  label:\n  - Menu/GUI\n  - ok\n\nr00000002:\n  type: service\n  requirement: Two.\n",
+    )
+    .unwrap();
+    let orm = folder.orm();
+    // A label that breaks the rules is a warning, and stays as it is.
+    let problems = orm.problems().await.unwrap();
+    assert!(
+        problems.iter().any(|p| p.title == "the label `Menu/GUI` of r00000001 does not follow the label rules"),
+        "{problems:?}"
+    );
+    let labels = |orm: Orm, n| async move { orm.requirement(r(n)).await.unwrap().unwrap().label };
+    assert!(labels(orm.clone(), 1).await.contains("Menu/GUI"));
+
+    // A new label follows the rules.
+    orm.change_requirement(r(2), "test", |req| {
+        req.label.insert("Big Deal!".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        labels(orm.clone(), 2).await,
+        ["big deal-".to_string()].into()
+    );
+
+    // Cleaning makes the old ones follow them too, and writes them.
+    assert_eq!(orm.clean_labels().await.unwrap(), 1);
+    assert_eq!(orm.clean_labels().await.unwrap(), 0);
+    orm.write_changes().await.unwrap();
+    let written = folder.read("service");
+    assert!(
+        written.contains("  label:\n  - menu-gui\n  - ok\n"),
+        "{written}"
+    );
+    // Cleaning is not a change of a page, so it is not undone.
+    assert!(orm.undo("other").await.unwrap().is_none());
+}

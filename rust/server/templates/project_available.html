@@ -15,7 +15,7 @@
     <tr>
       <td><button type="button" class="btn btn-sm btn-outline-success py-0" data-r="{{ row.r }}" title="Add to the project" aria-label="Add {{ row.r }} to the project">+</button></td>
       <td><a href="/requirement/{{ row.r }}">{{ row.r }}</a></td>
-      <td>{{ row.kind }}</td>
+      <td><span class="badge border text-body type-badge" style="{{ row.kind_style }}">{{ row.kind }}</span></td>
       <td>{{ row.text }}</td>
     </tr>
     {% endfor %}

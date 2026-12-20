@@ -14,10 +14,10 @@
     </tr>
   </thead>
   <tbody>
-    {% for (r, requirement, shown) in requirements %}
+    {% for (r, requirement, shown, style) in requirements %}
     <tr>
       <td><a href="/requirement/{{ r }}">{{ r }}</a></td>
-      <td>{{ requirement.kind }}</td>
+      <td><span class="badge border text-body type-badge" style="{{ style }}">{{ requirement.kind }}</span></td>
       <td>{{ shown }}</td>
       <td>{{ requirement.component }}</td>
       <td>{% for label in requirement.label %}<span class="badge text-bg-secondary me-1">{{ label }}</span>{% endfor %}</td>

@@ -6,3 +6,13 @@ types = ["service", "software", "interface", "environment"]
 
 [server]
 port = 3000
+
+[labels]
+lower-case = false
+dash-only = false
+
+[color.type]
+service = "lightgoldenrodyellow"
+environment = "honeydew"
+interface = "lavender"
+software = "azure"

@@ -95,9 +95,10 @@ impl Orm {
     fn load(root: &Path, options: Options) -> Result<Self> {
         let mut problems = Vec::new();
         let config = Config::load(&config_path(root), &mut problems);
-        let requirements = requirement::load_all(
+        let requirements = requirement::load_all_with_rules(
             &root.join(REQUIREMENT_FILES_DIR),
             &config.requirements.types,
+            &config.labels,
             &mut problems,
         );
         let projects =
@@ -223,6 +224,17 @@ impl Orm {
             reply,
         })
         .await?
+    }
+
+    /// Make every label follow the label rules of the config, and get how many
+    /// requirements changed. Their files are written as for any change, but
+    /// the changes are not kept for undo.
+    ///
+    /// Call it once the user accepts the problems found when the files were
+    /// opened, which include a warning for each label that does not follow
+    /// the rules.
+    pub async fn clean_labels(&self) -> Result<usize> {
+        self.ask(|reply| Request::CleanLabels { reply }).await
     }
 
     /// Undo the latest change made in `scope` that is not undone yet, and get
@@ -353,6 +365,9 @@ enum Request {
     WriteChanges {
         reply: oneshot::Sender<Result<()>>,
     },
+    CleanLabels {
+        reply: oneshot::Sender<usize>,
+    },
     Init {
         reply: oneshot::Sender<Result<Vec<PathBuf>>>,
     },
@@ -442,6 +457,9 @@ impl OrmActor {
             Request::WriteChanges { reply } => {
                 let _ = reply.send(self.write_changes());
             }
+            Request::CleanLabels { reply } => {
+                let _ = reply.send(self.clean_labels());
+            }
             Request::Init { reply } => {
                 let _ = reply.send(self.init());
             }
@@ -463,6 +481,7 @@ impl OrmActor {
         let mut changed = current.clone();
         let refused = |reason: String| Error::InvalidRequirement { r, reason };
         change(&mut changed).map_err(refused)?;
+        changed.label = self.config.labels.clean_all(&changed.label);
         if let Some(reason) = changed.problem() {
             return Err(refused(reason.into()));
         }
@@ -561,6 +580,23 @@ impl OrmActor {
         change.undone = undo;
         files.into_iter().for_each(|file| self.mark_changed(file));
         Ok(Some(to))
+    }
+
+    fn clean_labels(&mut self) -> usize {
+        let rules = self.config.labels.clone();
+        let mut kinds = Vec::new();
+        for requirement in self.requirements.values_mut() {
+            let clean = rules.clean_all(&requirement.label);
+            if clean != requirement.label {
+                requirement.label = clean;
+                kinds.push(requirement.kind.clone());
+            }
+        }
+        let count = kinds.len();
+        kinds
+            .into_iter()
+            .for_each(|kind| self.mark_changed(File::Type(kind)));
+        count
     }
 
     /// Note that a file must be written, and start the timer if it is not

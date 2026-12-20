@@ -560,3 +560,49 @@ r00000187:
   label:
   - project
   - server
+
+r00000189:
+  type: software
+  title: Lower-case labels.
+  requirement: When lower-case is true, labels shall be kept in lower case.
+  description: A new label with capitals is saved in lower case without a message.
+  label:
+  - configuration
+  - requirement editing
+
+r00000190:
+  type: software
+  title: Dash-only labels.
+  requirement: When dash-only is true, each character of a label other than a letter, a digit, a space or a dash shall become a dash.
+  description: A new label is changed without a message, so "web/gui" is saved as "web-gui". Line feeds are already not allowed in labels.
+  label:
+  - configuration
+  - requirement editing
+
+r00000191:
+  type: software
+  title: Labels against the rules reported.
+  requirement: A label in the requirement files that does not follow the label rules shall be a lint warning, and shall be loaded as it is.
+  description: The warning says what the label becomes.
+  label:
+  - configuration
+  - lint
+
+r00000192:
+  type: software
+  title: Labels fixed when the problems are accepted.
+  requirement: When the user accepts the problems in the server, every label shall be made to follow the label rules, and the files that change shall be written.
+  description: Labels are only changed after the user has seen the warnings. These changes are not undone with Ctrl+Z, and labels that become the same are kept once.
+  label:
+  - configuration
+  - orm
+
+r00000195:
+  type: software
+  title: Invalid colors.
+  requirement: A color in the config that is not an HTML color name, or a # followed by 3 or 6 hex digits, shall be a lint error, and its type shall have no color.
+  description: The rest of the config is still used.
+  label:
+  - configuration
+  - errors
+  - lint

@@ -20,6 +20,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::config::LabelsConfig;
 use crate::error::Result;
 use crate::problem::Problem;
 use crate::yml::{self, non_empty, Content, Document, Node, Span};
@@ -148,11 +149,25 @@ pub fn file_path(dir: &Path, kind: &str) -> PathBuf {
 /// - an entry has an invalid r index, bad fields, or an r index already
 ///   loaded: error, entry skipped.
 pub fn load_all(dir: &Path, types: &[String], problems: &mut Vec<Problem>) -> Requirements {
+    load_all_with_rules(dir, types, &LabelsConfig::default(), problems)
+}
+
+/// Like [`load_all`], also warning about each label that does not follow
+/// `labels`, the label rules of the config. Such a label is loaded as it is.
+pub fn load_all_with_rules(
+    dir: &Path,
+    types: &[String],
+    labels: &LabelsConfig,
+    problems: &mut Vec<Problem>,
+) -> Requirements {
     let mut kinds = types.to_vec();
     let names = yml::file_names(dir, problems);
     kinds.extend(names.into_iter().filter(|name| !types.contains(name)));
 
-    let mut loaded = Loaded::default();
+    let mut loaded = Loaded {
+        labels: labels.clone(),
+        ..Loaded::default()
+    };
     for kind in &kinds {
         loaded.read_file(&file_path(dir, kind), kind, types, problems);
     }
@@ -179,6 +194,8 @@ struct Loaded {
     requirements: Requirements,
     /// The place of each requirement, as a link.
     places: HashMap<RIndex, String>,
+    /// The label rules of the config.
+    labels: LabelsConfig,
 }
 
 impl Loaded {
@@ -239,6 +256,7 @@ impl Loaded {
                 r,
                 kind,
                 types,
+                labels: &self.labels,
                 problems,
             }
             .read(key, value);
@@ -271,6 +289,8 @@ struct EntryReader<'a> {
     kind: &'a str,
     /// The types in the config.
     types: &'a [String],
+    /// The label rules of the config.
+    labels: &'a LabelsConfig,
     problems: &'a mut Vec<Problem>,
 }
 
@@ -417,9 +437,30 @@ impl EntryReader<'_> {
                     format!("it comes after `{previous}`; labels are sorted"),
                 );
             }
+            let clean = self.labels.clean(label);
+            if clean != *label {
+                self.warn(
+                    item.span,
+                    format!("the label `{label}` of {r} does not follow the label rules"),
+                    format!(
+                        "it becomes `{clean}` when the problems are accepted in the server; the \
+                         [labels] section of the config asks for {}",
+                        self.rules()
+                    ),
+                );
+            }
             previous = Some(label);
         }
         valid
+    }
+
+    /// The label rules that are on, in words.
+    fn rules(&self) -> &'static str {
+        match (self.labels.lower_case, self.labels.dash_only) {
+            (true, true) => "lower case, and only letters, digits, spaces and dashes",
+            (true, false) => "lower case",
+            _ => "only letters, digits, spaces and dashes",
+        }
     }
 
     fn check_type(&mut self, span: Span, found: &str) {
