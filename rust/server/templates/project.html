@@ -47,6 +47,8 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
   /* The controls of the organize view. */
   #outline:not(.organizing) .organize-only { display: none; }
   #outline { position: relative; }
+  /* The type and component line up in columns, whatever the indent. */
+  .outline-type, .outline-component { flex: 0 0 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .outline-row { position: relative; }
   .outline-handle { cursor: grab; user-select: none; touch-action: none; opacity: 0; }
   .outline-toggle { border: 0; background: none; padding: 0; width: 1rem; line-height: 1; opacity: 0; }

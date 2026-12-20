@@ -537,7 +537,7 @@ r00000160:
 r00000161:
   type: interface
   title: Project outline.
-  requirement: The project page shall show the project's requirements as a numbered outline that follows its organization, with each row showing its number, its r index and its title.
+  requirement: The project page shall show the project's requirements as a numbered outline that follows its organization, with each row showing its number, its r index, its title, its type and its component.
   description: Numbers are like 1, 1.1 and 1.1.1, and each level is indented further. The r index links to the requirement's page.
   label:
   - gui
@@ -636,8 +636,8 @@ r00000174:
 r00000178:
   type: interface
   title: Organize row layout.
-  requirement: In the organize view, each row of the outline shall show, from left to right, a handle, a triangle, its number, its r index, its title and a red remove button.
-  description: The handle is three horizontal lines. The r index links to the requirement's page, as in r00000161.
+  requirement: In the organize view, each row of the outline shall show, from left to right, a handle, a triangle, its number, its r index, its title, its type, its component and a red remove button.
+  description: The handle is three horizontal lines. The r index links to the requirement's page, as in r00000161. The type and component line up in columns at the right of the title, whatever the row's indent; an empty component leaves its column blank.
   label:
   - gui
   - project

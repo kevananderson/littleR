@@ -955,6 +955,18 @@ async fn only_the_organize_view_has_the_outline_controls() {
                 .find(r#"<a href="/requirement/r00000010""#)
                 .unwrap();
         let remove = row + page[row..].find(">remove</button>").unwrap();
+        let kind = row
+            + page[row..]
+                .find(r#"<span class="outline-type text-body-secondary">service</span>"#)
+                .unwrap();
+        let component = row
+            + page[row..]
+                .find(r#"<span class="outline-component text-body-secondary"></span>"#)
+                .unwrap();
+        assert!(
+            link < kind && kind < component && component < remove,
+            "{path}"
+        );
         assert!(
             handle < toggle && toggle < number && number < link && link < remove,
             "{path}"

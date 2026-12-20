@@ -64,6 +64,9 @@ struct OutlineRow {
     /// Its title, or its requirement when it has none. Empty if the
     /// requirement does not exist.
     text: String,
+    /// Its type, and its component. Empty if the requirement does not exist.
+    kind: String,
+    component: String,
     /// Whether there are requirements below it, which can be collapsed.
     has_children: bool,
 }
@@ -136,14 +139,14 @@ fn add_rows(
 ) {
     for (i, node) in nodes.iter().enumerate() {
         let number = format!("{prefix}{}", i + 1);
+        let requirement = requirements.get(&node.r);
         rows.push(OutlineRow {
             number: number.clone(),
             depth,
             r: node.r,
-            text: requirements
-                .get(&node.r)
-                .map(shown_title)
-                .unwrap_or_default(),
+            text: requirement.map(shown_title).unwrap_or_default(),
+            kind: requirement.map(|r| r.kind.clone()).unwrap_or_default(),
+            component: requirement.map(|r| r.component.clone()).unwrap_or_default(),
             has_children: !node.children.is_empty(),
         });
         add_rows(
