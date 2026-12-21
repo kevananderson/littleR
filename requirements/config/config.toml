@@ -16,3 +16,7 @@ service = "lightgoldenrodyellow"
 environment = "honeydew"
 interface = "lavender"
 software = "azure"
+
+[index]
+last-r = "r00000237"
+last-p = "p000001"

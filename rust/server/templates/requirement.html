@@ -47,6 +47,10 @@ Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (âŒ˜Z and â
   <button type="submit" class="btn btn-secondary">Add</button>
 </form>
 
+<div class="mt-5">
+  <button type="button" id="delete" class="btn btn-danger" data-delete="/requirement/{{ r }}/delete" data-projects="{{ projects }}">Delete</button>
+</div>
+
 <div id="problem" class="alert alert-danger alert-dismissible shadow position-fixed bottom-0 start-50 translate-middle-x mb-3 d-none" role="alert" style="max-width: 40rem; z-index: 1050">
   <span id="problem-text"></span>
   <button type="button" class="btn-close" id="problem-close" aria-label="Close"></button>

@@ -9,8 +9,18 @@
     /* Boxes such as types and labels: the size and weight of the text around
        them, with little padding, so that they do not make a line taller. */
     .badge { --bs-badge-font-size: 1em; --bs-badge-font-weight: normal; --bs-badge-padding-y: 0.1em; --bs-badge-padding-x: 0.4em; }
+    /* A page whose top stays in place: the page is as tall as the window, and
+       only the parts of it that are made to scroll do. */
+    body.fixed-top-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+    body.fixed-top-page > header { flex: none; }
+    body.fixed-top-page > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     /* Labels: white text on dodgerblue. */
     .label-badge { background-color: dodgerblue; color: #fff; }
+    /* Requirement indexes: links in a lightgray box with a black outline and
+       black text, which keep their look when visited, focused or hovered. */
+    .index-badge, .index-badge:visited, .index-badge:hover, .index-badge:focus { background-color: lightgray; color: #000; border: 1px solid #000; text-decoration: none; }
+    /* Project indexes: the same, in a lighter gray. */
+    .p-index-badge, .p-index-badge:visited, .p-index-badge:hover, .p-index-badge:focus { background-color: gainsboro; }
   </style>
   <script>
     // A page the browser restores when going back may be out of date: load it again.

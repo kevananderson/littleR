@@ -22,6 +22,9 @@ const REQUIREMENT_JS: &str = include_str!("../static/requirement.js");
 const PROJECT_JS: &str = include_str!("../static/project.js");
 /// The script of the Requirements page.
 const REQUIREMENTS_JS: &str = include_str!("../static/requirements.js");
+/// The script of the filter bar, on the Requirements page and the add/remove
+/// view of a project.
+const FILTER_JS: &str = include_str!("../static/filter.js");
 
 /// What every page can use: the data, and whether its problems were
 /// acknowledged.
@@ -60,22 +63,26 @@ pub fn router(orm: Orm) -> Router {
         )
         .route("/requirement/{r}/undo", post(requirement::undo))
         .route("/requirement/{r}/redo", post(requirement::redo))
+        .route("/requirement/{r}/delete", post(requirement::delete))
         .route("/projects", get(projects))
         .route("/project/{p}", get(project::organize))
-        .route("/project/{p}/edit", get(project::edit))
         .route(
-            "/project/{p}/add",
-            get(project::add).post(project::add_requirement),
+            "/project/{p}/config",
+            get(project::config).post(project::edit_config),
+        )
+        .route(
+            "/project/{p}/add-remove",
+            get(project::add_remove).post(project::add_requirement),
         )
         .route("/project/{p}/move", post(project::move_requirement))
         .route("/project/{p}/remove", post(project::remove_requirement))
-        .route("/project/{p}/config", post(project::edit_config))
         .route("/project/{p}/undo", post(project::undo))
         .route("/project/{p}/redo", post(project::redo))
         .route("/static/bootstrap.min.css", get(bootstrap_css))
         .route("/static/requirement.js", get(requirement_js))
         .route("/static/project.js", get(project_js))
         .route("/static/requirements.js", get(requirements_js))
+        .route("/static/filter.js", get(filter_js))
         .fallback(not_found)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -108,22 +115,25 @@ struct RequirementsPage {
     requirements: Vec<(RIndex, Requirement, String, String)>,
 }
 
-/// The options of the filter bar above the requirements table: the values
-/// some requirement has in each column, sorted alphabetically.
+/// The options of a filter bar: the values some requirement has in each
+/// column, sorted alphabetically.
 #[derive(Debug, Default, PartialEq)]
 struct FilterBar {
     /// The types, each with its style.
-    types: Vec<(String, String)>,
-    components: Vec<String>,
-    labels: Vec<String>,
+    pub(super) types: Vec<(String, String)>,
+    pub(super) components: Vec<String>,
+    pub(super) labels: Vec<String>,
     /// Whether some requirement has no component.
-    no_component: bool,
+    pub(super) no_component: bool,
     /// Whether some requirement has no labels.
-    no_label: bool,
+    pub(super) no_label: bool,
 }
 
 impl FilterBar {
-    fn new<'a>(requirements: impl Iterator<Item = &'a Requirement>, colors: &ColorConfig) -> Self {
+    pub(super) fn new<'a>(
+        requirements: impl Iterator<Item = &'a Requirement>,
+        colors: &ColorConfig,
+    ) -> Self {
         let mut types = BTreeSet::new();
         let mut components = BTreeSet::new();
         let mut labels = BTreeSet::new();
@@ -234,6 +244,13 @@ async fn requirements_js() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         REQUIREMENTS_JS,
+    )
+}
+
+async fn filter_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        FILTER_JS,
     )
 }
 

@@ -1,18 +1,31 @@
 // Sends the changes made on the project page in the background, without
 // reloading the page.
 //
-// Edit view: the first change to the name starts a one-second timer. When it
-// runs out, or when the cursor leaves the box, the name is sent. If the server
-// refuses it, a message explains why.
+// Config view: the first change to the name starts a one-second timer. When
+// it runs out, or when the cursor leaves the box, the name is sent. If the
+// server refuses it, a message explains why.
 //
-// Add view: the plus of a requirement adds it at the end of the outline. The
-// answer replaces the outline and the list of requirements not in the project.
+// Add/remove view: the minus of a requirement in the project takes it out,
+// and those below it take its place; the plus of a requirement not in the
+// project adds it at the end of the outline. The answer replaces both lists.
+// The filter bar between them (filter.js) filters the requirements not in the
+// project. The line above the filter bar is dragged to share the room between
+// the two lists, and the share is kept in this browser.
 //
-// Organize view: the handle of a row drags it, with everything below it. A
-// line shows where it will go, and a highlighted row means it will go last
-// below that row. The triangle collapses a row; which rows are collapsed is
-// kept in this browser, for each project. The remove button takes a
-// requirement out of the project, and those below it take its place.
+// Organize and add/remove views: the handle of a row of the outline drags
+// it, with everything below it. A line shows where it will go, and a
+// highlighted row means it will go last below that row. In the add/remove
+// view, the handle of a requirement not in the project drags it into the
+// outline, which adds it there, and a requirement of the outline dropped on
+// the list of requirements not in the project is removed, as its minus does.
+// Dropped anywhere else, nothing happens.
+//
+// Organize view: the triangle collapses a row; which rows are collapsed is
+// kept in this browser, for each project.
+//
+// Columns: dragging the right edge of a column header changes the width of
+// that column in every list of the page, and double-clicking it sets the
+// starting width again. The widths are kept in this browser.
 //
 // Ctrl+Z (Cmd+Z on a Mac) undoes the latest change made on this project's
 // views, and Ctrl+Shift+Z (Cmd+Shift+Z) redoes it, everywhere on the page.
@@ -25,8 +38,8 @@ const NOTE_MS = 3000;
 const project = document.getElementById("project");
 const shownName = document.getElementById("project-name");
 const outline = document.getElementById("outline");
-const available = document.getElementById("available"); // add view only
-const configForm = document.querySelector('form[data-part="config"]'); // edit view only
+const available = document.getElementById("available"); // add/remove view only
+const configForm = document.querySelector('form[data-part="config"]'); // config view only
 const problem = document.getElementById("problem");
 const problemText = document.getElementById("problem-text");
 
@@ -86,9 +99,10 @@ function showParts(parts) {
   outline.innerHTML = parts.outline;
   if (available) available.innerHTML = parts.available;
   applyCollapsed();
+  if (filterBar) filterBar.apply();
 }
 
-// --- Edit view: the name ---
+// --- Config view: the name ---
 
 let nameChanged = false;
 let nameTimer = null;
@@ -123,8 +137,25 @@ if (configForm) {
   window.addEventListener("pagehide", () => sendName(true));
 }
 
-// --- Add view: the plus of each requirement ---
+// --- Add/remove view ---
 
+// The filter of the requirements not in the project, kept for each project.
+const filterBar = available
+  ? setupFilterBar({
+      key: `littler:filter:project:${outline.dataset.project}`,
+      getRows: () => [...available.querySelectorAll(".available-row")],
+    })
+  : null;
+
+// The minus of each requirement in the project.
+outline.addEventListener("click", (event) => {
+  const button = event.target.closest(".outline-remove");
+  if (!button || !outline.classList.contains("removing")) return;
+  button.disabled = true; // one click, one removal
+  changeOutline(outline.dataset.remove, { r: button.closest(".outline-row").dataset.r });
+});
+
+// The plus of each requirement not in the project.
 if (available) {
   // Listening on the list also covers the buttons of lists received later.
   available.addEventListener("click", (event) => {
@@ -173,6 +204,7 @@ function step(url) {
 // --- Organize view ---
 
 const organizing = outline.classList.contains("organizing");
+const removing = outline.classList.contains("removing");
 
 function rows() {
   return [...outline.querySelectorAll(".outline-row")];
@@ -254,13 +286,11 @@ if (organizing) {
       if (!collapsed.delete(r)) collapsed.add(r);
       saveCollapsed();
       applyCollapsed();
-    } else if (event.target.closest(".outline-remove")) {
-      changeOutline(outline.dataset.remove, { r: row.dataset.r });
     }
   });
-
-  outline.addEventListener("pointerdown", startDrag);
 }
+
+if (organizing || removing) document.addEventListener("pointerdown", startDrag);
 
 // Dragging: what is moved, and where it would go if dropped now.
 let drag = null;
@@ -270,12 +300,15 @@ dropLine.className = "drop-line";
 function startDrag(event) {
   const handle = event.target.closest(".outline-handle");
   if (!handle || event.button !== 0) return;
+  const row = handle.closest(".outline-row, .available-row");
+  if (!row) return;
   event.preventDefault();
-  const row = handle.closest(".outline-row");
-  const branch = branchOf(row);
-  drag = { row, branch, pointer: event.pointerId, target: null };
+  // A requirement not in the project is added where it is dropped.
+  const adding = row.classList.contains("available-row");
+  const branch = adding ? [row] : branchOf(row);
+  drag = { row, branch, adding, pointer: event.pointerId, target: null };
   for (const moving of branch) moving.classList.add("moving");
-  outline.classList.add("dragging");
+  document.body.classList.add("dragging");
   // The document hears the pointer wherever it goes on the page.
   document.addEventListener("pointermove", moveDrag);
   document.addEventListener("pointerup", endDrag);
@@ -301,9 +334,26 @@ function dropTarget(y) {
   return { end: true };
 }
 
+// Whether the pointer is over the outline's part of the page. On the organize
+// view that is the whole page.
+function overOutline(event) {
+  if (!removing) return true;
+  const box = document.getElementById("in-area").getBoundingClientRect();
+  return event.clientY >= box.top && event.clientY <= box.bottom;
+}
+
+// Whether the pointer is over the list of requirements not in the project.
+function overAvailable(event) {
+  if (!removing) return false;
+  const box = document.getElementById("out-area").getBoundingClientRect();
+  return event.clientY >= box.top && event.clientY <= box.bottom;
+}
+
 function moveDrag(event) {
   if (event.pointerId !== drag.pointer) return;
-  const target = dropTarget(event.clientY);
+  let target = null;
+  if (overOutline(event)) target = dropTarget(event.clientY);
+  else if (!drag.adding && overAvailable(event)) target = { remove: true };
   drag.target = target;
   showTarget(target);
 }
@@ -311,23 +361,33 @@ function moveDrag(event) {
 function showTarget(target) {
   for (const row of outline.querySelectorAll(".drop-under")) row.classList.remove("drop-under");
   dropLine.remove();
+  document.getElementById("out-area")?.classList.remove("drop-remove");
+  if (!target) return;
+  if (target.remove) {
+    document.getElementById("out-area").classList.add("drop-remove");
+    return;
+  }
   if (target.under) {
     target.under.classList.add("drop-under");
     return;
   }
   let top;
+  // The line starts at the number, where the indent shows the depth.
   let left = 0;
   if (target.before) {
     top = target.before.offsetTop;
-    left = parseFloat(target.before.style.paddingLeft) || 0;
-    left = left * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const number = target.before.querySelector(".outline-number");
+    const indent = parseFloat(getComputedStyle(number).paddingLeft) || 0;
+    left = number.getBoundingClientRect().left - outline.getBoundingClientRect().left + indent;
   } else {
     const shown = rows().filter((row) => !row.classList.contains("d-none"));
     const last = shown[shown.length - 1];
-    top = last.offsetTop + last.offsetHeight;
+    top = last ? last.offsetTop + last.offsetHeight : 0;
   }
   dropLine.style.top = `${top}px`;
   dropLine.style.left = `${left}px`;
+  const width = outline.querySelector(".outline-row")?.offsetWidth ?? outline.offsetWidth;
+  dropLine.style.width = `${Math.max(0, width - left)}px`;
   outline.append(dropLine);
 }
 
@@ -339,7 +399,8 @@ function stopDrag() {
   for (const moving of branch) moving.classList.remove("moving");
   for (const row of outline.querySelectorAll(".drop-under")) row.classList.remove("drop-under");
   dropLine.remove();
-  outline.classList.remove("dragging");
+  document.getElementById("out-area")?.classList.remove("drop-remove");
+  document.body.classList.remove("dragging");
   const target = drag.target;
   drag = null;
   return target;
@@ -348,12 +409,17 @@ function stopDrag() {
 function endDrag(event) {
   if (event.pointerId !== drag.pointer) return;
   const r = drag.row.dataset.r;
+  const adding = drag.adding;
   const target = stopDrag();
-  if (!target) return; // not moved at all
+  if (!target) return; // not moved at all, or dropped where nothing happens
+  if (target.remove) {
+    changeOutline(outline.dataset.remove, { r });
+    return;
+  }
   const fields = { r };
   if (target.before) fields.before = target.before.dataset.r;
   if (target.under) fields.under = target.under.dataset.r;
-  changeOutline(outline.dataset.move, fields);
+  changeOutline(adding ? available.dataset.add : outline.dataset.move, fields);
 }
 
 function cancelDrag() {
@@ -364,3 +430,108 @@ function cancelDrag() {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && drag) cancelDrag();
 });
+
+// --- Columns ---
+
+const WIDTHS_KEY = "littler:widths:project";
+const MIN_WIDTH = 24; // px
+const root = document.documentElement;
+
+function loadWidths() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(WIDTHS_KEY)) ?? {};
+  } catch {
+    // Keep the starting widths.
+  }
+  for (const [column, width] of Object.entries(saved)) {
+    if (Number(width) > 0) root.style.setProperty(`--c-${column}`, `${Number(width)}px`);
+  }
+}
+
+function saveWidths() {
+  const widths = {};
+  for (const handle of document.querySelectorAll(".pheader .resize")) {
+    const column = handle.dataset.column;
+    const width = root.style.getPropertyValue(`--c-${column}`);
+    if (width) widths[column] = parseFloat(width);
+  }
+  localStorage.setItem(WIDTHS_KEY, JSON.stringify(widths));
+}
+
+document.addEventListener("pointerdown", (event) => {
+  const handle = event.target.closest(".pheader .resize");
+  if (!handle || event.button !== 0) return;
+  event.preventDefault();
+  const column = handle.dataset.column;
+  const start = handle.parentElement.getBoundingClientRect().width;
+  const startX = event.clientX;
+  handle.classList.add("dragging");
+  handle.setPointerCapture(event.pointerId);
+  const move = (e) => {
+    const width = Math.max(MIN_WIDTH, Math.round(start + e.clientX - startX));
+    root.style.setProperty(`--c-${column}`, `${width}px`);
+  };
+  const end = () => {
+    handle.classList.remove("dragging");
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", end);
+    handle.removeEventListener("pointercancel", end);
+    saveWidths();
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+});
+
+document.addEventListener("dblclick", (event) => {
+  const handle = event.target.closest(".pheader .resize");
+  if (!handle) return;
+  root.style.removeProperty(`--c-${handle.dataset.column}`);
+  saveWidths();
+});
+
+loadWidths();
+
+// --- Add/remove view: the room of each list ---
+
+const SPLIT_KEY = "littler:split:project";
+const splitter = document.getElementById("splitter");
+
+// The share of the room given to the list of requirements in the project.
+function setSplit(share) {
+  const top = Math.min(0.9, Math.max(0.1, share));
+  document.getElementById("in-area").style.flexGrow = String(top);
+  document.getElementById("out-area").style.flexGrow = String(1 - top);
+  return top;
+}
+
+if (splitter) {
+  const saved = Number(localStorage.getItem(SPLIT_KEY));
+  setSplit(saved > 0 ? saved : 0.5);
+  splitter.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const inArea = document.getElementById("in-area");
+    const outArea = document.getElementById("out-area");
+    const startY = event.clientY;
+    const inStart = inArea.getBoundingClientRect().height;
+    const room = inStart + outArea.getBoundingClientRect().height;
+    let share = inStart / room;
+    splitter.classList.add("dragging");
+    splitter.setPointerCapture(event.pointerId);
+    const move = (e) => {
+      share = setSplit((inStart + e.clientY - startY) / room);
+    };
+    const end = () => {
+      splitter.classList.remove("dragging");
+      splitter.removeEventListener("pointermove", move);
+      splitter.removeEventListener("pointerup", end);
+      splitter.removeEventListener("pointercancel", end);
+      localStorage.setItem(SPLIT_KEY, String(share));
+    };
+    splitter.addEventListener("pointermove", move);
+    splitter.addEventListener("pointerup", end);
+    splitter.addEventListener("pointercancel", end);
+  });
+}

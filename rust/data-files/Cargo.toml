@@ -11,7 +11,7 @@ serde.workspace = true
 serde_yaml_ng.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "time"] }
-toml.workspace = true
+toml = { workspace = true, features = ["preserve_order"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

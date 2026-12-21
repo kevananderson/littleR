@@ -10,6 +10,9 @@
 // Labels: each form with `data-part` is sent when it is submitted, and the
 // answer replaces the element named by its `data-replace`.
 //
+// Delete: after the browser asks to confirm, the requirement is deleted, and
+// the page goes to the Requirements page. It cannot be undone.
+//
 // Ctrl+Z (Cmd+Z on a Mac) undoes the latest change made on this page, and
 // Ctrl+Shift+Z (Cmd+Shift+Z) redoes it, everywhere on the page, also inside
 // a text box. While the note about it shows, what it added or changed is
@@ -130,6 +133,29 @@ function sendChanges(leaving) {
     else inTurn(task);
   }
 }
+
+// --- Delete ---
+
+const deleteButton = document.getElementById("delete");
+
+deleteButton.addEventListener("click", () => {
+  const title = textForm.elements.title.value.trim();
+  const projects = deleteButton.dataset.projects;
+  let message = `Delete ${index.textContent}${title ? ` "${title}"` : ""}?`;
+  if (projects) message += `\n\nIt will also be removed from ${projects}.`;
+  message += "\n\nThis cannot be undone.";
+  if (!confirm(message)) return;
+  // Changes not sent yet would only be refused once it is gone.
+  clearTimeout(timer);
+  timer = null;
+  changed.clear();
+  refused.clear();
+  inTurn(async () => {
+    if ((await send(deleteButton.dataset.delete, null, false)) !== null) {
+      location.href = "/requirements";
+    }
+  });
+});
 
 // --- Labels ---
 

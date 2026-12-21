@@ -1,0 +1,22 @@
+<style>
+  /* The right edge of a column header, dragged to change the width of its
+     column. */
+  .resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 1; }
+  .resize:hover, .resize.dragging { background-color: var(--bs-border-color); }
+  /* The values of a column of the filter bar, wrapped to the width of the
+     column. */
+  .filter-box { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+  .filter-english { line-height: 1.6; }
+  .filter-option { border: 1px solid transparent; cursor: pointer; }
+  /* A value none of the shown requirements has. */
+  .filter-option.unavailable { opacity: 0.4; filter: grayscale(1); }
+  .component-badge { color: #000; background-color: transparent; border: 1px solid #000; }
+  .none-badge { color: var(--bs-secondary-color); background-color: transparent; border: 1px solid var(--bs-border-color); font-style: italic; }
+  /* A chosen value: green to show the requirements that have it, red to hide them. */
+  .filter-option.include { background-color: var(--bs-success) !important; border-color: var(--bs-success) !important; color: #fff !important; }
+  .filter-option.exclude { background-color: var(--bs-danger) !important; border-color: var(--bs-danger) !important; color: #fff !important; }
+  /* Values joined with Ctrl, which a requirement needs all of. */
+  .filter-group { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; padding: 2px; border: 1px solid #000; border-radius: var(--bs-border-radius); cursor: pointer; }
+  .clear-all { background-color: orange; border-color: orange; color: #000; }
+  .clear-all:hover { background-color: darkorange; border-color: darkorange; color: #000; }
+</style>

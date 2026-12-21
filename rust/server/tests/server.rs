@@ -192,13 +192,13 @@ async fn the_filter_bar_is_between_the_title_and_the_column_headers() {
     for id in ["english-type", "english-component", "english-label"] {
         place(&format!(r#"<div class="filter-english" id="{id}"></div>"#));
     }
-    // Clear all, in goldenrod, is in the second row above Index, hidden until
+    // Clear all, in orange, is in the second row above Index, hidden until
     // a value is chosen.
     let clear = place(
         r#"<td><button type="button" class="btn btn-sm clear-all d-none" id="clear-all">clear all</button></td>"#,
     );
     assert!(order[2] < clear && clear < order[3]);
-    place(".clear-all { background-color: goldenrod;");
+    place(".clear-all { background-color: orange;");
     // Values joined with Ctrl are boxed in black.
     place(".filter-group { display: inline-flex;");
     place("border: 1px solid #000; border-radius: var(--bs-border-radius); cursor: pointer; }");
@@ -362,12 +362,18 @@ async fn projects_are_listed_in_index_order() {
         page.find(text)
             .unwrap_or_else(|| panic!("{text} not found"))
     };
-    let link = |p: &str| format!(r#"<td><a href="/project/{p}">{p}</a></td>"#);
+    let link = |p: &str| {
+        format!(
+            r#"<td><a href="/project/{p}" class="badge index-badge p-index-badge">{p}</a></td>"#
+        )
+    };
     assert!(place(&link("p000001")) < place("<td>Gamma</td>"));
     assert!(place("<td>Gamma</td>") < place(&link("p000002")));
     assert!(place(&link("p000002")) < place(&link("p000010")));
     assert!(place(&link("p000010")) < place("<td>Beta</td>"));
     assert!(!page.contains("There are no projects."));
+    // The p indexes are boxed like the r indexes, in a lighter gray.
+    assert!(page.contains(".p-index-badge, .p-index-badge:visited, .p-index-badge:hover, .p-index-badge:focus { background-color: gainsboro; }"));
 }
 
 #[tokio::test]
@@ -377,35 +383,39 @@ async fn project_page_shows_the_requirements_as_a_numbered_outline() {
     let (status, _, page) = get_from(orm, "/project/p000003").await;
     assert_eq!(status, StatusCode::OK);
     assert!(
-        page.contains(r#"<span id="project-name">Outline</span> <small"#),
+        page.contains(
+            r#"<small class="fs-5" style="color: gainsboro">p000003</small> <span id="project-name">Outline</span></h1>"#
+        ),
         "{page}"
     );
     let place = |text: &str| {
         page.find(text)
             .unwrap_or_else(|| panic!("{text} not found in {page}"))
     };
+    // Only the number is indented; the index and the title are in their own
+    // columns, the same for every row.
     let rows = [
-        ("1<", "r00000010", "Tenth", "0rem"),
-        ("1.1<", "r00000001", "First", "2rem"),
+        ("1", "r00000010", "Tenth", "0rem"),
+        ("1.1", "r00000001", "First", "1rem"),
         (
-            "1.1.1<",
+            "1.1.1",
             "r00000002",
             "&#60;b&#62;Second&#60;/b&#62;",
-            "4rem",
+            "2rem",
         ),
     ];
     let mut last = 0;
     for (number, r, text, indent) in rows {
-        let row = page[last..]
-            .find(&format!("padding-left: {indent}"))
-            .unwrap()
-            + last;
-        let number_at = page[row..].find(&format!(">{number}")).unwrap() + row;
-        let link_at = page[number_at..]
-            .find(&format!(r#"<a href="/requirement/{r}""#))
-            .unwrap()
-            + number_at;
-        let text_at = page[link_at..].find(text).unwrap() + link_at;
+        let number = format!(
+            r#"<span class="outline-number" style="padding-left: {indent}">{number}</span>"#
+        );
+        let number_at = page[last..].find(&number).unwrap() + last;
+        let link = format!(
+            r#"<div class="c-r"><a href="/requirement/{r}" class="badge index-badge">{r}</a></div>"#
+        );
+        let link_at = page[number_at..].find(&link).unwrap() + number_at;
+        let title = format!(r#"<div class="c-title" title="{text}">{text}</div>"#);
+        let text_at = page[link_at..].find(&title).unwrap() + link_at;
         last = text_at;
     }
     // Projects are part of the Projects menu.
@@ -471,10 +481,22 @@ const TEXT_FORM: &str = "type=software&title=New+%3Ctitle%3E&requirement=Line+on
 async fn requirement_indexes_link_to_their_pages() {
     let (_, _, page) = get("index-links", "/requirements").await;
     assert!(
-        page.contains(r#"<td><a href="/requirement/r00000001">r00000001</a></td>"#),
+        page.contains(
+            r#"<td><a href="/requirement/r00000001" class="badge index-badge">r00000001</a></td>"#
+        ),
         "{page}"
     );
     assert!(!page.contains(r#"">First</a>"#), "{page}");
+}
+
+/// Requirement indexes are links in a lightgray box with a black outline.
+#[tokio::test]
+async fn requirement_indexes_are_in_gray_boxes() {
+    let style = ".index-badge, .index-badge:visited, .index-badge:hover, .index-badge:focus { background-color: lightgray; color: #000; border: 1px solid #000; text-decoration: none; }";
+    let (_, _, page) = get("index-boxes", "/requirements").await;
+    assert!(page.contains(style), "{page}");
+    assert!(page.contains(r#"<a href="/requirement/r00000001" class="badge index-badge">"#));
+    // The project lists are checked in the tests of the project views.
 }
 
 #[tokio::test]
@@ -923,8 +945,8 @@ fn orm_with_one_requirement(test: &str) -> Orm {
 async fn project_views_are_chosen_in_a_submenu() {
     let views = [
         ("/project/p000003", "Organize"),
-        ("/project/p000003/edit", "Edit"),
-        ("/project/p000003/add", "Add"),
+        ("/project/p000003/config", "Config"),
+        ("/project/p000003/add-remove", "Add/Remove"),
     ];
     for (path, label) in views {
         let (status, _, page) = get_from(orm_with_one_requirement("views"), path).await;
@@ -946,41 +968,106 @@ async fn project_views_are_chosen_in_a_submenu() {
         );
         let editing =
             page.contains(r#"<input id="name" name="name" class="form-control" value="Small">"#);
-        assert_eq!(editing, label == "Edit", "{path}");
-        let adding = page.contains("Requirements not in this project");
-        assert_eq!(adding, label == "Add", "{path}");
+        assert_eq!(editing, label == "Config", "{path}");
+        let adding = page.contains(r#"<div id="available""#);
+        assert_eq!(adding, label == "Add/Remove", "{path}");
     }
 }
 
 #[tokio::test]
-async fn the_add_view_lists_the_requirements_not_in_the_project() {
-    let (_, _, page) = get_from(orm_with_one_requirement("add-view"), "/project/p000003/add").await;
-    let (top, bottom) = page.split_once("<hr").expect("a bar between the two parts");
-    assert!(top.contains(r#"<a href="/requirement/r00000010""#));
-    assert!(!bottom.contains("r00000010"), "{bottom}");
+async fn the_add_remove_view_has_two_lists_with_the_filter_bar_between() {
+    let (_, _, page) = get_from(
+        orm_with_one_requirement("add-view"),
+        "/project/p000003/add-remove",
+    )
+    .await;
     let place = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} not found in {page}"))
+    };
+    // The page fills the window: the requirements in the project, the line
+    // that shares the room, the filter bar, and the requirements not in it.
+    place(r#"<body class="fixed-top-page">"#);
+    let order = [
+        r#"<div id="in-area" class="list-area">"#,
+        r#"<div id="outline" class="removing""#,
+        r#"<div id="splitter""#,
+        r#"<div id="filter-bar""#,
+        r#"<div id="out-area" class="list-area">"#,
+        r#"<div id="available" data-add="/project/p000003/add-remove">"#,
+    ]
+    .map(&place);
+    assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
+    let (top, bottom) = page.split_at(order[3]);
+    let (bar, bottom) = bottom.split_at(order[4] - order[3]);
+    // Each list has its own column headers; only the bottom one has labels.
+    assert_eq!(top.matches(r#"<div class="pgrid pheader"#).count(), 1);
+    assert_eq!(bottom.matches(r#"<div class="pgrid pheader"#).count(), 1);
+    assert!(!top.contains(r#"<div class="c-label">Labels"#));
+    assert!(bottom.contains(r#"<div class="c-label">Labels"#));
+    // Only the upper list's headers say Number.
+    assert!(top.contains(r#"<div class="c-number">Number<span class="resize""#));
+    assert!(bottom.contains(r#"<div class="c-number"><span class="resize""#));
+    // The requirements not in the project have a handle, to drag them into
+    // the project.
+    assert!(bottom.contains(r#"<div class="c-handle"><span class="outline-handle" title="Drag into the project to add it there""#));
+    // The requirements in the project have a minus.
+    assert!(top.contains(r#"<a href="/requirement/r00000010""#));
+    assert!(top.contains(r#"aria-label="Remove r00000010 from the project">&minus;</button>"#));
+    // The filter bar holds the values of every requirement, also those in the
+    // project: r00000010 is the only one with no component.
+    for value in [
+        r#"data-value="service""#,
+        r#"data-value="software""#,
+        r#"data-value="gui""#,
+        r#"data-value="menu""#,
+    ] {
+        assert!(bar.contains(value), "{value}");
+    }
+    assert!(bar.contains(r#"data-column="component" data-value="" data-order="2">(none)</button>"#));
+    assert!(bar.contains(r#"<div class="c-clear"><button type="button" class="btn btn-sm clear-all d-none" id="clear-all">clear all</button></div>"#));
+    assert!(page.contains(".c-clear { grid-column: 1 / span 4; }"));
+    // The requirements not in the project, sorted by r index, each with a
+    // plus and what the filter needs.
+    assert!(!bottom.contains("r00000010"), "{bottom}");
+    let at = |text: &str| {
         bottom
             .find(text)
             .unwrap_or_else(|| panic!("{text} not found in {bottom}"))
     };
-    // Sorted by r index, each with a plus at the left of its link.
     assert!(
-        place(r#"data-r="r00000001""#) < place(r#"<a href="/requirement/r00000001">r00000001</a>"#)
+        at(
+            r#"<div class="available-row pgrid prow" data-r="r00000001" data-type="software" data-component="">"#
+        ) < at(r#"data-r="r00000002" data-type="service" data-component="gui">"#)
     );
-    assert!(place(r#"<a href="/requirement/r00000001">"#) < place(r#"data-r="r00000002""#));
-    place(
-        r#"<td><span class="badge border text-body type-badge" style="background-color: azure">software</span></td>"#,
+    assert!(
+        at(r#"aria-label="Add r00000001 to the project">+</button>"#)
+            < at(r#"<a href="/requirement/r00000001" class="badge index-badge">r00000001</a>"#)
     );
-    place("<td>First</td>");
-    place("&#60;b&#62;Second&#60;/b&#62;");
+    at(
+        r#"<div class="c-type"><span class="badge border text-body type-badge" style="background-color: azure">software</span></div>"#,
+    );
+    at(r#"<div class="c-title" title="First">First</div>"#);
+    place(".prow > .c-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }");
+    at("&#60;b&#62;Second&#60;/b&#62;");
+    at(r#"<div class="c-label"><span class="badge label-badge me-1">menu</span></div>"#);
+    place(r#"<script src="/static/filter.js"></script>"#);
+    let (status, content_type, script) = get("filter-js", "/static/filter.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(content_type.starts_with("text/javascript"));
+    assert!(script.contains("function setupFilterBar"));
+    // The filter in words shows the values as bold words, not boxes.
+    assert!(script.contains(r#"document.createElement("strong")"#));
 }
 
 #[tokio::test]
 async fn an_unknown_project_view_is_not_found() {
     for path in [
         "/project/p000003/other",
-        "/project/p000099/edit",
-        "/project/p000099/add",
+        "/project/p000003/edit",
+        "/project/p000003/add",
+        "/project/p000099/config",
+        "/project/p000099/add-remove",
     ] {
         let (status, _, _) = get_from(orm_with_one_requirement("view-missing"), path).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
@@ -1022,7 +1109,7 @@ async fn the_project_name_is_edited_and_written() {
 async fn a_requirement_is_added_at_the_end_of_the_project() {
     let test = "project-add";
     let orm = orm_with_one_requirement(test);
-    let (status, answer) = post(&orm, "/project/p000003/add", "r=r00000002", true).await;
+    let (status, answer) = post(&orm, "/project/p000003/add-remove", "r=r00000002", true).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     // The answer has the outline, now ending with it, and the list without it.
     let (outline, available) = answer.split_once(r#""available":"#).unwrap();
@@ -1036,7 +1123,7 @@ async fn a_requirement_is_added_at_the_end_of_the_project() {
         "{available}"
     );
 
-    let (status, answer) = post(&orm, "/project/p000003/add", "r=r00000002", true).await;
+    let (status, answer) = post(&orm, "/project/p000003/add-remove", "r=r00000002", true).await;
     assert_eq!(
         (status, answer.as_str()),
         (
@@ -1044,13 +1131,35 @@ async fn a_requirement_is_added_at_the_end_of_the_project() {
             "r00000002 is already in this project."
         )
     );
-    let (status, _) = post(&orm, "/project/p000003/add", "r=r00000099", true).await;
+    let (status, _) = post(&orm, "/project/p000003/add-remove", "r=r00000099", true).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    let (status, _) = post(&orm, "/project/p000003/add", "r=r00000001", false).await;
+    let (status, _) = post(&orm, "/project/p000003/add-remove", "r=r00000001", false).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
+    // A requirement dragged into the outline is added where it was dropped,
+    // in one change.
+    let (status, answer) = post(
+        &orm,
+        "/project/p000003/add-remove",
+        "r=r00000001&under=r00000010",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(
+        answer.contains(r#"padding-left: 1rem\">1.1</span>"#),
+        "{answer}"
+    );
+    orm.write_changes().await.unwrap();
+    assert!(
+        std::fs::read_to_string(root(test).join("requirements/projects/p000003.yml"))
+            .unwrap()
+            .ends_with("organization:\n- r00000010:\n  - r00000001\n- r00000002\n")
+    );
+    post(&orm, "/project/p000003/undo", "", true).await;
+
     // Once every requirement is in, the list says so.
-    let (_, answer) = post(&orm, "/project/p000003/add", "r=r00000001", true).await;
+    let (_, answer) = post(&orm, "/project/p000003/add-remove", "r=r00000001", true).await;
     assert!(
         answer.contains("Every requirement is in this project."),
         "{answer}"
@@ -1069,7 +1178,7 @@ async fn a_requirement_is_added_at_the_end_of_the_project() {
 async fn project_changes_are_undone_on_any_view_of_the_project() {
     let orm = orm_with_one_requirement("project-undo");
     post(&orm, "/project/p000003/config", "name=Renamed", true).await;
-    post(&orm, "/project/p000003/add", "r=r00000001", true).await;
+    post(&orm, "/project/p000003/add-remove", "r=r00000001", true).await;
     // A change to a requirement is on another page.
     post(&orm, "/requirement/r00000002/text", "title=Elsewhere", true).await;
 
@@ -1142,48 +1251,59 @@ fn project_file(test: &str) -> String {
 }
 
 #[tokio::test]
-async fn only_the_organize_view_has_the_outline_controls() {
-    for (path, organizing) in [
-        ("/project/p000004", true),
-        ("/project/p000004/edit", false),
-        ("/project/p000004/add", false),
+async fn each_view_has_its_own_outline_controls() {
+    for (path, organizing, removing) in [
+        ("/project/p000004", true, false),
+        ("/project/p000004/config", false, false),
+        ("/project/p000004/add-remove", false, true),
     ] {
         let (_, _, page) = get_from(orm_with_a_branch("controls"), path).await;
-        assert_eq!(
-            page.contains(r#"<div id="outline" class="mt-3 organizing""#),
-            organizing,
+        let class = match (organizing, removing) {
+            (true, _) => r#" class="organizing""#,
+            (_, true) => r#" class="removing""#,
+            _ => "",
+        };
+        assert!(
+            page.contains(&format!(
+                r#"<div id="outline"{class} data-project="p000004""#
+            )),
             "{path}"
         );
-        // The rows carry what the script needs, in the order shown.
+        // The rows carry what the script needs, in the order shown: the
+        // triangle and the minus share the first column, then the number,
+        // then the handle in its own column, not indented.
         let place = |text: &str| {
             page.find(text)
                 .unwrap_or_else(|| panic!("{text} not found in {path}"))
         };
         let row = place(r#"data-r="r00000010" data-depth="0""#);
-        let handle = row + page[row..].find("outline-handle").unwrap();
-        let toggle = row + page[row..].find("outline-toggle").unwrap();
-        let number = row + page[row..].find(">1<").unwrap();
-        let link = row
-            + page[row..]
-                .find(r#"<a href="/requirement/r00000010""#)
-                .unwrap();
-        let remove = row + page[row..].find(">remove</button>").unwrap();
-        let kind = row
-            + page[row..]
-                .find(r#"<span class="outline-type"><span class="badge border text-body type-badge" style="background-color: lightgoldenrodyellow">service</span></span>"#)
-                .unwrap();
-        let component = row
-            + page[row..]
-                .find(r#"<span class="outline-component text-body-secondary"></span>"#)
-                .unwrap();
+        let find = |text: &str| {
+            row + page[row..]
+                .find(text)
+                .unwrap_or_else(|| panic!("{text} not found in {path}"))
+        };
+        let toggle = find("outline-toggle organize-only");
+        let handle = find(
+            r#"<div class="c-handle"><span class="outline-handle" title="Drag to move" aria-hidden="true">&#9776;</span></div>"#,
+        );
+        let minus = find(r#"outline-remove remove-only"#);
+        let number = find(r#"<span class="outline-number" style="padding-left: 0rem">1</span>"#);
+        let link = find(r#"<a href="/requirement/r00000010""#);
+        let title = find(r#"<div class="c-title" title="Tenth">Tenth</div>"#);
+        let kind = find(
+            r#"<div class="c-type"><span class="badge border text-body type-badge" style="background-color: lightgoldenrodyellow">service</span></div>"#,
+        );
+        let component = find(r#"<div class="c-component"></div>"#);
         assert!(
-            link < kind && kind < component && component < remove,
+            toggle < minus && minus < number && number < handle,
             "{path}"
         );
         assert!(
-            handle < toggle && toggle < number && number < link && link < remove,
+            handle < link && link < title && title < kind && kind < component,
             "{path}"
         );
+        // There is no remove button with text any more.
+        assert!(!page.contains(">remove</button>"), "{path}");
         // Only a row with requirements below it can be collapsed.
         let leaf = place(r#"data-r="r00000002""#);
         assert!(page[leaf..].contains(r#"outline-toggle organize-only" disabled"#));
@@ -1392,4 +1512,54 @@ async fn pages_are_loaded_again_when_going_back() {
             "{path}"
         );
     }
+}
+
+/// The requirement page has a Delete button, which names the projects that
+/// hold the requirement, for the confirmation.
+#[tokio::test]
+async fn a_requirement_page_has_a_delete_button() {
+    let (_, _, page) = get_from(orm_with_a_branch("delete-button"), "/requirement/r00000010").await;
+    assert!(page.contains(
+        r#"<button type="button" id="delete" class="btn btn-danger" data-delete="/requirement/r00000010/delete" data-projects="p000004 Branch">Delete</button>"#
+    ), "{page}");
+    let (_, _, page) = get_from(orm_with("delete-none", "", &[]), "/requirement/r00000010").await;
+    assert!(
+        page.contains(r#"data-projects="">Delete</button>"#),
+        "{page}"
+    );
+    let (_, _, script) = get("delete-script", "/static/requirement.js").await;
+    assert!(script.contains("if (!confirm(message)) return;"));
+    assert!(script.contains(r#"location.href = "/requirements";"#));
+}
+
+/// Deleting takes the requirement out of its file and its projects, and
+/// records the highest indexes ever used in the config file.
+#[tokio::test]
+async fn a_requirement_is_deleted() {
+    let test = "delete";
+    let orm = orm_with_a_branch(test);
+    let path = "/requirement/r00000010/delete";
+    let (status, _) = post(&orm, path, "", false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = post(&orm, path, "", true).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = get_from(orm.clone(), "/requirement/r00000010").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, answer) = post(&orm, path, "", true).await;
+    assert_eq!(
+        (status, answer.as_str()),
+        (StatusCode::NOT_FOUND, "The requirement does not exist.")
+    );
+    // The requirement below it takes its place in the project.
+    orm.write_changes().await.unwrap();
+    assert_eq!(
+        project_file(test),
+        "config:\n  name: Branch\n\norganization:\n- r00000001\n- r00000002\n"
+    );
+    let config =
+        std::fs::read_to_string(root(test).join("requirements/config/config.toml")).unwrap();
+    assert!(
+        config.ends_with("[index]\nlast-r = \"r00000010\"\nlast-p = \"p000004\"\n"),
+        "{config}"
+    );
 }

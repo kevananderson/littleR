@@ -103,6 +103,10 @@ impl Orm {
         );
         let projects =
             project::load_all(&root.join(PROJECT_FILES_DIR), &requirements, &mut problems);
+        let mut config = config;
+        let index = &mut config.index;
+        index.last_r = index.last_r.max(requirements.keys().max().copied());
+        index.last_p = index.last_p.max(projects.keys().max().copied());
 
         // Report them file by file, in the order they are in each file.
         problems.sort_by_key(|p| {
@@ -226,6 +230,21 @@ impl Orm {
         .await?
     }
 
+    /// Delete the requirement with index `r`, and take it out of every
+    /// project that holds it; the requirements directly below it there take
+    /// its place. Get the projects it was taken out of, in index order.
+    ///
+    /// The highest indexes ever used are written to the `[index]` section of
+    /// the config file first, so the index is not used again; if that fails,
+    /// nothing is deleted. The delete cannot be undone. Its files are written
+    /// as for any change.
+    ///
+    /// Fails if there is no requirement with index `r`.
+    pub async fn delete_requirement(&self, r: RIndex) -> Result<Vec<PIndex>> {
+        self.ask(|reply| Request::DeleteRequirement { r, reply })
+            .await?
+    }
+
     /// Make every label follow the label rules of the config, and get how many
     /// requirements changed. Their files are written as for any change, but
     /// the changes are not kept for undo.
@@ -340,6 +359,10 @@ enum Request {
         change: Change,
         reply: oneshot::Sender<Result<Requirement>>,
     },
+    DeleteRequirement {
+        r: RIndex,
+        reply: oneshot::Sender<Result<Vec<PIndex>>>,
+    },
     /// Undo or redo.
     Step {
         scope: String,
@@ -442,6 +465,9 @@ impl OrmActor {
             } => {
                 let _ = reply.send(self.change_project(p, scope, change));
             }
+            Request::DeleteRequirement { r, reply } => {
+                let _ = reply.send(self.delete_requirement(r));
+            }
             Request::Step { scope, undo, reply } => {
                 let _ = reply.send(self.step(&scope, undo));
             }
@@ -528,6 +554,23 @@ impl OrmActor {
         let after = Item::Project(p, changed.clone());
         self.history.record(scope, Item::Project(p, before), after);
         Ok(changed)
+    }
+
+    fn delete_requirement(&mut self, r: RIndex) -> Result<Vec<PIndex>> {
+        let Some(kind) = self.requirements.get(&r).map(|req| req.kind.clone()) else {
+            return Err(Error::RequirementNotFound(r));
+        };
+        self.config.index.write_into(&config_path(&self.root))?;
+        self.requirements.remove(&r);
+        self.mark_changed(File::Type(kind));
+        let mut removed_from: Vec<PIndex> = (self.projects.iter_mut())
+            .filter_map(|(p, project)| project.remove(r).ok().map(|()| *p))
+            .collect();
+        removed_from.sort();
+        for &p in &removed_from {
+            self.mark_changed(File::Project(p));
+        }
+        Ok(removed_from)
     }
 
     /// Undo or redo a change in `scope`.

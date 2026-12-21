@@ -3,11 +3,13 @@
 //! The page has three views, chosen in its submenu:
 //!
 //! - organize, at `/project/<p index>`: the requirements as a numbered
-//!   outline, where they can be moved by dragging, collapsed, and removed;
-//! - edit, at `/project/<p index>/edit`: the project's configuration, which
-//!   can be changed, above the outline;
-//! - add, at `/project/<p index>/add`: the outline, and below it the
-//!   requirements not in the project, each with a plus that adds it.
+//!   outline, where they can be moved by dragging and collapsed;
+//! - config, at `/project/<p index>/config`: the project's configuration,
+//!   which can be changed, above the outline;
+//! - add/remove, at `/project/<p index>/add-remove`: the outline, each
+//!   requirement with a minus that removes it; below it a filter bar; and
+//!   below that the requirements not in the project that pass the filter,
+//!   each with a plus that adds it.
 //!
 //! Every change is kept under `/project/<p index>`, whatever the view, so
 //! Ctrl+Z on any view of a project undoes the changes made on its views.
@@ -22,23 +24,27 @@ use data_files::{Item, Orm, PIndex, Project, RIndex, Requirements};
 use serde::{Deserialize, Serialize};
 
 use super::edit::{self, one_line, EditError};
-use super::{not_found, render, shown_title, type_style, PageError};
+use super::{not_found, render, shown_title, type_style, FilterBar, PageError};
 
 /// The views of the page.
 const ORGANIZE: &str = "organize";
-const EDIT: &str = "edit";
-const ADD: &str = "add";
+const CONFIG: &str = "config";
+const ADD_REMOVE: &str = "add-remove";
 
 #[derive(Template)]
 #[template(path = "project.html")]
 struct ProjectPage {
     p: PIndex,
     project: Project,
-    /// The view shown: [`ORGANIZE`], [`EDIT`] or [`ADD`].
+    /// The view shown: [`ORGANIZE`], [`CONFIG`] or [`ADD_REMOVE`].
     mode: &'static str,
     outline: Vec<OutlineRow>,
-    /// In the add view, the requirements not in the project; otherwise empty.
+    /// In the add/remove view, the requirements not in the project;
+    /// otherwise empty.
     available: Vec<AvailableRow>,
+    /// The values of every requirement, in or out of the project, for the
+    /// filter bar of the add/remove view.
+    filters: FilterBar,
 }
 
 /// The outline, as the page shows it.
@@ -48,7 +54,7 @@ struct OutlinePart {
     outline: Vec<OutlineRow>,
 }
 
-/// The requirements not in the project, as the add view shows them.
+/// The requirements not in the project, as the add/remove view shows them.
 #[derive(Template)]
 #[template(path = "project_available.html")]
 struct AvailablePart {
@@ -82,6 +88,8 @@ struct AvailableRow {
     kind_style: String,
     /// Its title, or its requirement when it has none.
     text: String,
+    component: String,
+    labels: Vec<String>,
 }
 
 /// Shows the organize view at `/project/<p index>`.
@@ -89,14 +97,14 @@ pub(super) async fn organize(orm: State<Orm>, p: Path<String>) -> Result<Respons
     show(orm, p, ORGANIZE).await
 }
 
-/// Shows the edit view at `/project/<p index>/edit`.
-pub(super) async fn edit(orm: State<Orm>, p: Path<String>) -> Result<Response, PageError> {
-    show(orm, p, EDIT).await
+/// Shows the config view at `/project/<p index>/config`.
+pub(super) async fn config(orm: State<Orm>, p: Path<String>) -> Result<Response, PageError> {
+    show(orm, p, CONFIG).await
 }
 
-/// Shows the add view at `/project/<p index>/add`.
-pub(super) async fn add(orm: State<Orm>, p: Path<String>) -> Result<Response, PageError> {
-    show(orm, p, ADD).await
+/// Shows the add/remove view at `/project/<p index>/add-remove`.
+pub(super) async fn add_remove(orm: State<Orm>, p: Path<String>) -> Result<Response, PageError> {
+    show(orm, p, ADD_REMOVE).await
 }
 
 async fn show(
@@ -113,10 +121,13 @@ async fn show(
     let requirements = orm.requirements().await?;
     let colors = orm.config().await?.color;
     let outline = outline(&project, &requirements, &colors);
-    let available = if mode == ADD {
-        available(&project, &requirements, &colors)
+    let (available, filters) = if mode == ADD_REMOVE {
+        (
+            available(&project, &requirements, &colors),
+            FilterBar::new(requirements.values(), &colors),
+        )
     } else {
-        Vec::new()
+        (Vec::new(), FilterBar::default())
     };
     render(&ProjectPage {
         p,
@@ -124,6 +135,7 @@ async fn show(
         mode,
         outline,
         available,
+        filters,
     })
 }
 
@@ -187,6 +199,8 @@ fn available(
             kind: requirement.kind.clone(),
             kind_style: type_style(colors, &requirement.kind),
             text: shown_title(requirement),
+            component: requirement.component.clone(),
+            labels: requirement.label.iter().cloned().collect(),
         })
         .collect();
     rows.sort_by_key(|row| row.r);
@@ -199,7 +213,7 @@ fn page_of(p: PIndex) -> String {
     format!("/project/{p}")
 }
 
-/// The configuration, as the edit view sends it.
+/// The configuration, as the config view sends it.
 #[derive(Deserialize)]
 pub(super) struct ConfigForm {
     name: Option<String>,
@@ -224,10 +238,14 @@ pub(super) async fn edit_config(
     Ok(StatusCode::OK.into_response())
 }
 
-/// The requirement to add, as the add view sends it.
+/// The requirement to add, as the add/remove view sends it, and where it
+/// goes when it was dragged into the outline. With neither `before` nor
+/// `under`, it goes last at the top level.
 #[derive(Deserialize)]
 pub(super) struct AddForm {
     r: String,
+    before: Option<String>,
+    under: Option<String>,
 }
 
 /// The outline and the list of requirements not in the project, as they are
@@ -238,9 +256,10 @@ struct Parts {
     available: String,
 }
 
-/// Adds a requirement at the end of the top level of the project's
-/// organization, and answers with the outline and the list of requirements
-/// not in the project.
+/// Adds a requirement to the project's organization, at the place it was
+/// dropped or else at the end of the top level, and answers with the outline
+/// and the list of requirements not in the project. Adding it and placing it
+/// is one change.
 pub(super) async fn add_requirement(
     State(orm): State<Orm>,
     Path(p): Path<String>,
@@ -249,13 +268,17 @@ pub(super) async fn add_requirement(
 ) -> Result<Response, EditError> {
     let p = start_edit(&p, &headers)?;
     let r = parse_r(&form.r)?;
+    let place = parse_place(form.before, form.under)?;
     let project = orm
         .change_project(p, page_of(p), move |project| {
             project.organization.push(Node {
                 r,
                 children: Vec::new(),
             });
-            Ok(())
+            match place {
+                Place::End => Ok(()),
+                place => project.move_to(r, place),
+            }
         })
         .await?;
     Ok(Json(parts(&orm, &project).await?).into_response())
@@ -280,23 +303,14 @@ pub(super) async fn move_requirement(
 ) -> Result<Response, EditError> {
     let p = start_edit(&p, &headers)?;
     let r = parse_r(&form.r)?;
-    let place = match (form.before, form.under) {
-        (Some(before), None) => Place::Before(parse_r(&before)?),
-        (None, Some(under)) => Place::Under(parse_r(&under)?),
-        (None, None) => Place::End,
-        (Some(_), Some(_)) => {
-            return Err(EditError::Invalid(
-                "A requirement goes either before or under another, not both.".into(),
-            ))
-        }
-    };
+    let place = parse_place(form.before, form.under)?;
     let project = orm
         .change_project(p, page_of(p), move |project| project.move_to(r, place))
         .await?;
     Ok(Json(parts(&orm, &project).await?).into_response())
 }
 
-/// The requirement to remove, as the organize view sends it.
+/// The requirement to remove, as the add/remove view sends it.
 #[derive(Deserialize)]
 pub(super) struct RemoveForm {
     r: String,
@@ -317,6 +331,21 @@ pub(super) async fn remove_requirement(
         .change_project(p, page_of(p), move |project| project.remove(r))
         .await?;
     Ok(Json(parts(&orm, &project).await?).into_response())
+}
+
+/// Where a requirement goes: before or under another, or else last at the top
+/// level.
+fn parse_place(before: Option<String>, under: Option<String>) -> Result<Place, EditError> {
+    Ok(match (before, under) {
+        (Some(before), None) => Place::Before(parse_r(&before)?),
+        (None, Some(under)) => Place::Under(parse_r(&under)?),
+        (None, None) => Place::End,
+        (Some(_), Some(_)) => {
+            return Err(EditError::Invalid(
+                "A requirement goes either before or under another, not both.".into(),
+            ))
+        }
+    })
 }
 
 fn parse_r(r: &str) -> Result<RIndex, EditError> {

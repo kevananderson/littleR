@@ -19,6 +19,10 @@
 //! interface = "lavender"
 //! service = "lightgoldenrodyellow"
 //! software = "azure"
+//!
+//! [index]
+//! last-r = "r00000232"
+//! last-p = "p000001"
 //! ```
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -29,6 +33,8 @@ use crate::color::is_color;
 use crate::error::{Error, Result};
 use crate::file::read_text;
 use crate::problem::{Location, Problem, Severity};
+use crate::project::PIndex;
+use crate::requirement::RIndex;
 
 const DEFAULTS_NOTE: &str = "the default configuration is used instead of this file";
 
@@ -48,6 +54,9 @@ pub struct Config {
     pub labels: LabelsConfig,
     /// The `[color]` section.
     pub color: ColorConfig,
+    /// The `[index]` section.
+    #[serde(skip_serializing_if = "IndexConfig::is_empty")]
+    pub index: IndexConfig,
 }
 
 /// The `[directories]` section of `config.toml`.
@@ -162,6 +171,60 @@ impl Default for ColorConfig {
     }
 }
 
+/// The `[index]` section of `config.toml`: the highest indexes ever used, so
+/// that the indexes of deleted requirements and projects are not used again.
+///
+/// When the files are opened, each is raised to the highest index in the
+/// files, if that is higher. It is written when a requirement is deleted.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct IndexConfig {
+    /// The highest r index ever used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_r: Option<RIndex>,
+    /// The highest p index ever used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_p: Option<PIndex>,
+}
+
+impl IndexConfig {
+    /// Whether no index is kept.
+    pub fn is_empty(&self) -> bool {
+        self.last_r.is_none() && self.last_p.is_none()
+    }
+
+    /// Write this section into the config file, leaving the rest of the file
+    /// as it is, so that a file with problems is not replaced by the config
+    /// that was used instead. A missing file is created.
+    ///
+    /// Fails, writing nothing, if the file cannot be read or is not TOML.
+    pub fn write_into(&self, path: &Path) -> Result<()> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(source) => {
+                return Err(Error::Io {
+                    path: path.to_path_buf(),
+                    source,
+                })
+            }
+        };
+        let mut table: toml::Table = toml::from_str(&text).map_err(|source| Error::Toml {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        let to_toml = |source| Error::TomlWrite {
+            path: path.to_path_buf(),
+            source,
+        };
+        table.insert(
+            "index".into(),
+            toml::Value::try_from(self).map_err(to_toml)?,
+        );
+        write_text(path, &toml::to_string(&table).map_err(to_toml)?)
+    }
+}
+
 impl Config {
     /// Read and parse a config file, falling back to the default config.
     ///
@@ -232,15 +295,20 @@ impl Config {
             path: path.to_path_buf(),
             source,
         })?;
-        let io_error = |source| Error::Io {
-            path: path.to_path_buf(),
-            source,
-        };
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(io_error)?;
-        }
-        std::fs::write(path, text).map_err(io_error)
+        write_text(path, &text)
     }
+}
+
+/// Write a file, creating its folder if needed.
+fn write_text(path: &Path, text: &str) -> Result<()> {
+    let io_error = |source| Error::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(io_error)?;
+    }
+    std::fs::write(path, text).map_err(io_error)
 }
 
 /// The line and column, both starting at 1, of a byte in `text`.
@@ -304,6 +372,45 @@ mod tests {
         assert_eq!(rules(false, true).clean(label), "Menu-GUI- v2-b ok");
         assert_eq!(rules(true, true).clean(label), "menu-gui- v2-b ok");
         assert_eq!(rules(true, true).clean("Été"), "été");
+    }
+
+    #[test]
+    fn parses_and_writes_the_highest_indexes() {
+        let config: Config =
+            toml::from_str("[index]\nlast-r = \"r00000012\"\nlast-p = \"p000003\"\n").unwrap();
+        assert_eq!(config.index.last_r, RIndex::new(12));
+        assert_eq!(config.index.last_p, PIndex::new(3));
+        assert!(toml::from_str::<Config>("[index]\nlast-r = \"12\"").is_err());
+        // No [index] section is written while there is nothing in it.
+        assert!(!toml::to_string(&Config::default())
+            .unwrap()
+            .contains("[index]"));
+    }
+
+    #[test]
+    fn the_index_section_is_written_into_the_file_as_it_is() {
+        let dir = std::env::temp_dir().join(format!("littler-index-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        let index = IndexConfig {
+            last_r: RIndex::new(7),
+            last_p: PIndex::new(2),
+        };
+        // A color that is not a color stays, and the sections keep their order.
+        let text = "[server]\nport = 1\n\n[color.type]\nservice = \"nope\"\n";
+        write_text(&path, text).unwrap();
+        index.write_into(&path).unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(written.starts_with("[server]\nport = 1\n"), "{written}");
+        assert!(written.contains("service = \"nope\""), "{written}");
+        assert!(
+            written.ends_with("[index]\nlast-r = \"r00000007\"\nlast-p = \"p000002\"\n"),
+            "{written}"
+        );
+        // A file that is not TOML is left alone.
+        write_text(&path, "[server\n").unwrap();
+        assert!(index.write_into(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[server\n");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

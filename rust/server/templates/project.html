@@ -1,21 +1,34 @@
 {% extends "base.html" %}
 {% block title %}{{ project.config.name }} - littleR{% endblock %}
 {% block projects_active %} active{% endblock %}
+{% block body_class %}{% if mode == "add-remove" %} class="fixed-top-page"{% endif %}{% endblock %}
 {% block submenu %}
 <nav class="bg-body-tertiary border-bottom px-3" aria-label="Project views">
   <ul class="nav nav-underline">
     <li class="nav-item"><a class="nav-link{% if mode == "organize" %} active{% endif %}"{% if mode == "organize" %} aria-current="page"{% endif %} href="/project/{{ p }}">Organize</a></li>
-    <li class="nav-item"><a class="nav-link{% if mode == "edit" %} active{% endif %}"{% if mode == "edit" %} aria-current="page"{% endif %} href="/project/{{ p }}/edit">Edit</a></li>
-    <li class="nav-item"><a class="nav-link{% if mode == "add" %} active{% endif %}"{% if mode == "add" %} aria-current="page"{% endif %} href="/project/{{ p }}/add">Add</a></li>
+    <li class="nav-item"><a class="nav-link{% if mode == "config" %} active{% endif %}"{% if mode == "config" %} aria-current="page"{% endif %} href="/project/{{ p }}/config">Config</a></li>
+    <li class="nav-item"><a class="nav-link{% if mode == "add-remove" %} active{% endif %}"{% if mode == "add-remove" %} aria-current="page"{% endif %} href="/project/{{ p }}/add-remove">Add/Remove</a></li>
   </ul>
 </nav>
 {% endblock %}
+{% macro header(lower) %}
+<div class="pgrid pheader fw-bold border-bottom">
+  <div class="c-ctl"><span class="resize" data-column="ctl"></span></div>
+  <div class="c-number">{% if !lower %}Number{% endif %}<span class="resize" data-column="number"></span></div>
+  <div class="c-handle"><span class="resize" data-column="handle"></span></div>
+  <div class="c-r">Index<span class="resize" data-column="r"></span></div>
+  <div class="c-title">Title<span class="resize" data-column="title"></span></div>
+  <div class="c-type">Type<span class="resize" data-column="type"></span></div>
+  <div class="c-component">Component<span class="resize" data-column="component"></span></div>
+  <div class="c-label">{% if lower %}Labels{% endif %}<span class="resize" data-column="label"></span></div>
+</div>
+{% endmacro %}
 {% block content %}
-<h1 id="project" data-undo="/project/{{ p }}/undo" data-redo="/project/{{ p }}/redo"><span id="project-name">{{ project.config.name }}</span> <small class="text-body-secondary fs-5">{{ p }}</small></h1>
+<h1 id="project" data-undo="/project/{{ p }}/undo" data-redo="/project/{{ p }}/redo"><small class="fs-5" style="color: gainsboro">{{ p }}</small> <span id="project-name">{{ project.config.name }}</span></h1>
 <p class="text-body-secondary">Changes are saved to the files within a second.
 Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it (⌘Z and ⌘⇧Z on a Mac).</p>
 
-{% if mode == "edit" %}
+{% if mode == "config" %}
 <form data-part="config" action="/project/{{ p }}/config" method="post" class="mb-4" style="max-width: 40rem">
   <div class="mb-3">
     <label for="name" class="form-label">Name</label>
@@ -27,40 +40,105 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
 {% if mode == "organize" %}
 <p class="text-body-secondary">Drag a requirement by its handle (&#9776;) to move it: a line shows where it goes, and a highlighted requirement means it goes below that one.</p>
 {% endif %}
-<div id="outline" class="mt-3{% if mode == "organize" %} organizing{% endif %}" data-project="{{ p }}" data-move="/project/{{ p }}/move" data-remove="/project/{{ p }}/remove">
-{% include "project_outline.html" %}
-</div>
-
-{% if mode == "add" %}
-<hr class="my-4 border border-2 opacity-75">
-<h2 class="h5">Requirements not in this project</h2>
-<div id="available" data-add="/project/{{ p }}/add">
-{% include "project_available.html" %}
-</div>
+{% if mode == "add-remove" %}
+<p class="text-body-secondary">Drag a requirement by its handle (&#9776;) to move it in the project, from the lower list into the project to add it there, or from the project onto the lower list to remove it.</p>
 {% endif %}
+
+<div id="lists" class="mode-{{ mode }}">
+  <div id="in-area" class="list-area">
+    {% call header(false) %}{% endcall %}
+    <div id="outline"{% if mode == "organize" %} class="organizing"{% endif %}{% if mode == "add-remove" %} class="removing"{% endif %} data-project="{{ p }}" data-move="/project/{{ p }}/move" data-remove="/project/{{ p }}/remove">
+{% include "project_outline.html" %}
+    </div>
+  </div>
+{% if mode == "add-remove" %}
+  <div id="splitter" title="Drag to share the room between the two lists" aria-hidden="true"></div>
+  <div id="filter-bar" class="border-top border-bottom">
+    <div class="pgrid filter-row">
+      <div class="c-ctl"></div><div class="c-number"></div><div class="c-handle"></div><div class="c-r"></div><div class="c-title"></div>
+      <div class="c-type"><div class="filter-box" id="filter-type">
+        {% for (kind, style) in filters.types %}<button type="button" class="badge border text-body type-badge filter-option" style="{{ style }}" data-column="type" data-value="{{ kind }}" data-order="{{ loop.index }}">{{ kind }}</button>{% endfor %}
+      </div></div>
+      <div class="c-component"><div class="filter-box" id="filter-component">
+        {% for component in filters.components %}<button type="button" class="badge component-badge filter-option" data-column="component" data-value="{{ component }}" data-order="{{ loop.index }}">{{ component }}</button>{% endfor %}
+        {% if filters.no_component %}<button type="button" class="badge none-badge filter-option" data-column="component" data-value="" data-order="{{ filters.components.len() + 1 }}">(none)</button>{% endif %}
+      </div></div>
+      <div class="c-label"><div class="filter-box" id="filter-label">
+        {% for label in filters.labels %}<button type="button" class="badge label-badge filter-option" data-column="label" data-value="{{ label }}" data-order="{{ loop.index }}">{{ label }}</button>{% endfor %}
+        {% if filters.no_label %}<button type="button" class="badge none-badge filter-option" data-column="label" data-value="" data-order="{{ filters.labels.len() + 1 }}">(none)</button>{% endif %}
+      </div></div>
+    </div>
+    <div class="pgrid filter-row">
+      <div class="c-clear"><button type="button" class="btn btn-sm clear-all d-none" id="clear-all">clear all</button></div>
+      <div class="c-title"></div>
+      <div class="c-type"><div class="filter-box" id="chosen-type"></div></div>
+      <div class="c-component"><div class="filter-box" id="chosen-component"></div></div>
+      <div class="c-label"><div class="filter-box" id="chosen-label"></div></div>
+    </div>
+    <div class="pgrid filter-row">
+      <div class="c-ctl"></div><div class="c-number"></div><div class="c-handle"></div><div class="c-r"></div><div class="c-title"></div>
+      <div class="c-type"><div class="filter-english" id="english-type"></div></div>
+      <div class="c-component"><div class="filter-english" id="english-component"></div></div>
+      <div class="c-label"><div class="filter-english" id="english-label"></div></div>
+    </div>
+  </div>
+  <div id="out-area" class="list-area">
+    {% call header(true) %}{% endcall %}
+    <div id="available" data-add="/project/{{ p }}/add-remove">
+{% include "project_available.html" %}
+    </div>
+    <p id="none-shown" class="text-body-secondary d-none px-2">No requirement matches the filter.</p>
+  </div>
+{% endif %}
+</div>
 
 <div id="problem" class="alert alert-danger alert-dismissible shadow position-fixed bottom-0 start-50 translate-middle-x mb-3 d-none" role="alert" style="max-width: 40rem; z-index: 1050">
   <span id="problem-text"></span>
   <button type="button" class="btn-close" id="problem-close" aria-label="Close"></button>
 </div>
 <style>
-  /* The controls of the organize view. */
+  /* The columns, shared by the lists and the filter bar so that they line up.
+     Their widths can be changed by dragging the edges of the headers. */
+  :root { --c-ctl: 3rem; --c-number: 5rem; --c-handle: 2rem; --c-r: 7rem; --c-title: 26rem; --c-type: 8rem; --c-component: 9rem; --c-label: 20rem; }
+  .pgrid { display: grid; width: max-content; grid-template-columns: var(--c-ctl) var(--c-number) var(--c-handle) var(--c-r) var(--c-title) var(--c-type) var(--c-component) var(--c-label); }
+  .pgrid > * { position: relative; min-width: 0; padding: 0.25rem 0.5rem; overflow-wrap: anywhere; }
+  .prow { border-bottom: 1px solid var(--bs-border-color); align-items: center; }
+  /* A title too long for its column is cut, with "...", and shown whole on hover. */
+  .prow > .c-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .filter-row > * { padding-top: 0.15rem; padding-bottom: 0.15rem; }
+  /* Clear all spans the columns of the buttons, number, handle and index. */
+  .c-clear { grid-column: 1 / span 4; }
+  /* Organize and config have no labels column. */
+  #lists:not(.mode-add-remove) .pgrid { grid-template-columns: var(--c-ctl) var(--c-number) var(--c-handle) var(--c-r) var(--c-title) var(--c-type) var(--c-component); }
+  #lists:not(.mode-add-remove) .c-label { display: none; }
+  .pheader { position: sticky; top: 0; z-index: 2; background-color: var(--bs-body-bg); }
+  /* The controls of each view. */
   #outline:not(.organizing) .organize-only { display: none; }
+  #outline:not(.removing) .remove-only { display: none; }
+  /* The handle drags a requirement, on the organize and add/remove views. */
+  #outline:not(.organizing):not(.removing) .outline-handle { display: none; }
   #outline { position: relative; }
-  /* The type and component line up in columns, whatever the indent. */
-  .outline-type, .outline-component { flex: 0 0 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .outline-row { position: relative; }
-  .outline-handle { cursor: grab; user-select: none; touch-action: none; opacity: 0; }
-  .outline-toggle { border: 0; background: none; padding: 0; width: 1rem; line-height: 1; opacity: 0; }
-  .outline-remove { opacity: 0; }
-  .outline-handle:hover, .outline-toggle:not(:disabled):hover, .outline-remove:hover, .outline-remove:focus { opacity: 1; }
+  .outline-handle { cursor: grab; user-select: none; touch-action: none; }
+  .outline-toggle { border: 0; background: none; padding: 0; width: 2rem; font-size: 2em; line-height: 1; opacity: 0; }
+  .outline-toggle:not(:disabled):hover { opacity: 1; }
   .outline-toggle:disabled { visibility: hidden; }
   .outline-row.collapsed .outline-toggle { opacity: 1; }
   /* Dragging. */
-  #outline.dragging, #outline.dragging .outline-handle { cursor: grabbing; user-select: none; }
+  body.dragging, body.dragging .outline-handle { cursor: grabbing; user-select: none; }
   .outline-row.moving { opacity: 0.4; }
   .outline-row.drop-under { background-color: var(--bs-primary-bg-subtle); outline: 2px solid var(--bs-primary); }
-  .drop-line { position: absolute; right: 0; height: 3px; margin-top: -2px; background-color: var(--bs-primary); pointer-events: none; z-index: 10; }
+  .drop-line { position: absolute; height: 3px; margin-top: -2px; background-color: var(--bs-primary); pointer-events: none; z-index: 10; }
+  /* Add/remove: the two lists scroll on their own, with the filter bar between
+     them; the line above the filter bar is dragged to share the room. */
+  #lists.mode-add-remove { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #lists.mode-add-remove .list-area { flex: 1 1 0; min-height: 3rem; overflow: auto; }
+  #lists.mode-add-remove #filter-bar { flex: none; }
+  /* A requirement of the outline dragged over the lower list is removed when dropped. */
+  #out-area.drop-remove { outline: 2px solid var(--bs-danger); outline-offset: -2px; background-color: var(--bs-danger-bg-subtle); }
+  #splitter { flex: none; height: 6px; cursor: row-resize; background-color: var(--bs-secondary-bg); }
+  #splitter:hover, #splitter.dragging { background-color: var(--bs-border-color); }
 </style>
+{% include "filter_style.html" %}
+{% if mode == "add-remove" %}<script src="/static/filter.js"></script>{% endif %}
 <script src="/static/project.js"></script>
 {% endblock %}

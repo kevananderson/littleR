@@ -72,6 +72,7 @@ r00000028:
   type: software
   title: New r index allocation.
   requirement: A new r index shall be one larger than the largest r index ever used; indexes of deleted requirements shall not be reused.
+  description: The largest ever used is kept in the [index] section of the config file (r00000236).
   label:
   - index
 
@@ -546,7 +547,7 @@ r00000173:
 r00000175:
   type: software
   title: Project edit addresses.
-  requirement: The project page shall send its configuration to /project/<p index>/config, a requirement to add to /project/<p index>/add, an undo to /project/<p index>/undo and a redo to /project/<p index>/redo.
+  requirement: The project page shall send its configuration to /project/<p index>/config, a requirement to add to /project/<p index>/add-remove, with the r index it goes before or under when it was dragged, an undo to /project/<p index>/undo and a redo to /project/<p index>/redo.
   description: Like the requirement page, every edit sends the edit header, and the server refuses edits without it.
   label:
   - project
@@ -555,7 +556,7 @@ r00000175:
 r00000187:
   type: software
   title: Move and remove addresses.
-  requirement: The organize view shall send a move to /project/<p index>/move with the r index and the r index it goes before or under, and a remove to /project/<p index>/remove with the r index.
+  requirement: The organize view shall send a move to /project/<p index>/move with the r index and the r index it goes before or under, and the add/remove view shall send a remove to /project/<p index>/remove with the r index.
   description: A move with neither goes last at the top level. Like every edit, they send the edit header. The answer is the new outline.
   label:
   - project
@@ -659,3 +660,41 @@ r00000222:
   label:
   - filter
   - gui
+
+r00000226:
+  type: software
+  title: Project view layout kept in the browser.
+  requirement: The column widths of the project pages and the share of room between the add/remove view's lists shall be kept in the browser, the same for every project.
+  description: They are kept in the browser's local storage, not in the files.
+  label:
+  - gui
+  - project
+
+r00000228:
+  type: software
+  title: Add/remove filter kept for each project.
+  requirement: The filter of the add/remove view shall be kept in the browser for each project separately, and apart from the filter of the Requirements page.
+  description: It is kept in the browser's local storage, not in the files, and stays when the lists change after an add, a remove or an undo.
+  label:
+  - filter
+  - gui
+  - project
+
+r00000235:
+  type: software
+  title: Deleting a requirement.
+  requirement: Deleting a requirement shall remove it from the file of its type and from every project that holds it, and shall not be undoable.
+  description: In a project, the requirements directly below it take its place, as when it is removed there (r00000186). Earlier changes that no longer match the files, such as a change to a project that held it, are refused if undone. The highest indexes ever used are written to the config file first (r00000236), so its index is not used again (r00000028).
+  label:
+  - orm
+  - project
+  - requirement editing
+
+r00000237:
+  type: software
+  title: Delete address.
+  requirement: The requirement page shall delete its requirement by posting to /requirement/<r index>/delete.
+  description: Like edits, it needs the header the page script sends. The answer has no text when the requirement is deleted; a requirement that does not exist is not found.
+  label:
+  - gui
+  - server

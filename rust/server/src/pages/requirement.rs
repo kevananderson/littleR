@@ -31,6 +31,9 @@ struct RequirementPage {
     types: Vec<(String, String)>,
     /// The style of the requirement's own type.
     type_style: String,
+    /// The projects that hold the requirement, as "p000001 littleR", in
+    /// index order and separated by commas; empty if there are none.
+    projects: String,
 }
 
 #[derive(Template)]
@@ -52,6 +55,14 @@ pub(super) async fn page(
         return not_found().await;
     };
     let config = orm.config().await?;
+    let mut holding: Vec<_> = (orm.projects().await?.into_iter())
+        .filter(|(_, project)| project.indexes().contains(&r))
+        .collect();
+    holding.sort_by_key(|(p, _)| *p);
+    let projects = (holding.iter())
+        .map(|(p, project)| format!("{p} {}", project.config.name))
+        .collect::<Vec<_>>()
+        .join(", ");
     let mut types = config.requirements.types;
     if !types.contains(&requirement.kind) {
         types.push(requirement.kind.clone());
@@ -59,6 +70,7 @@ pub(super) async fn page(
     render(&RequirementPage {
         r,
         type_style: type_style(&config.color, &requirement.kind),
+        projects,
         requirement,
         types: (types.into_iter())
             .map(|kind| {
@@ -201,6 +213,18 @@ struct TextFields {
     description: String,
     assumptions: String,
     component: String,
+}
+
+/// Deletes the requirement, and takes it out of every project. It cannot be
+/// undone. Answers with no text when it is deleted.
+pub(super) async fn delete(
+    State(orm): State<Orm>,
+    Path(r): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, EditError> {
+    let r = start_edit(&r, &headers)?;
+    orm.delete_requirement(r).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 /// Undoes the latest change made on the requirement's page.

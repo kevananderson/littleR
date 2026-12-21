@@ -54,7 +54,7 @@
   <tbody>
     {% for (r, requirement, shown, style) in requirements %}
     <tr data-r="{{ r }}" data-type="{{ requirement.kind }}" data-component="{{ requirement.component }}">
-      <td><a href="/requirement/{{ r }}">{{ r }}</a></td>
+      <td><a href="/requirement/{{ r }}" class="badge index-badge">{{ r }}</a></td>
       <td><span class="badge border text-body type-badge" style="{{ style }}">{{ requirement.kind }}</span></td>
       <td>{{ shown }}</td>
       <td>{{ requirement.component }}</td>
@@ -66,12 +66,6 @@
 <p id="none-shown" class="text-body-secondary d-none">No requirement matches the filter.</p>
 </div>
 <style>
-  /* Everything above the list stays at the top of the window: the page is as
-     tall as the window, and only the list scrolls, under the filter bar and
-     the column headers. */
-  body.fixed-top-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
-  body.fixed-top-page > header { flex: none; }
-  body.fixed-top-page > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #requirements-scroll { flex: 1; min-height: 0; overflow: auto; }
   #requirements thead { position: sticky; top: 0; z-index: 2; }
   #requirements thead, #requirements thead > tr > * { background-color: var(--bs-body-bg); }
@@ -80,25 +74,9 @@
   #requirements { table-layout: fixed; width: 77rem; border-collapse: separate; border-spacing: 0; }
   #requirements td, #requirements th { overflow-wrap: anywhere; }
   #requirements th { position: relative; }
-  /* The right edge of a header, dragged to change the width of its column. */
-  .resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 1; }
-  .resize:hover, .resize.dragging { background-color: var(--bs-border-color); }
   .filter-bar td { vertical-align: top; }
-  /* The values of a column, wrapped to the width of the column. */
-  .filter-box { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-  .filter-english { line-height: 1.6; }
-  .filter-option { border: 1px solid transparent; cursor: pointer; }
-  /* A value none of the shown requirements has. */
-  .filter-option.unavailable { opacity: 0.4; filter: grayscale(1); }
-  .component-badge { color: #000; background-color: transparent; border: 1px solid #000; }
-  .none-badge { color: var(--bs-secondary-color); background-color: transparent; border: 1px solid var(--bs-border-color); font-style: italic; }
-  /* A chosen value: green to show the requirements that have it, red to hide them. */
-  .filter-option.include { background-color: var(--bs-success) !important; border-color: var(--bs-success) !important; color: #fff !important; }
-  /* Values joined with Ctrl, which a requirement needs all of. */
-  .filter-group { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; padding: 2px; border: 1px solid #000; border-radius: var(--bs-border-radius); cursor: pointer; }
-  .clear-all { background-color: goldenrod; border-color: goldenrod; color: #000; }
-  .clear-all:hover { background-color: darkgoldenrod; border-color: darkgoldenrod; color: #000; }
-  .filter-option.exclude { background-color: var(--bs-danger) !important; border-color: var(--bs-danger) !important; color: #fff !important; }
 </style>
+{% include "filter_style.html" %}
+<script src="/static/filter.js"></script>
 <script src="/static/requirements.js"></script>
 {% endblock %}

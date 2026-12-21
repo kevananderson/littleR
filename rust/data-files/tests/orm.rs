@@ -22,10 +22,15 @@ fn project_config_file() -> std::path::PathBuf {
 async fn actor_returns_config_from_file() {
     let orm = Orm::open_from(crate_dir()).unwrap();
     let config = orm.config().await.unwrap();
-    assert_eq!(
-        config,
-        Config::load(&project_config_file(), &mut Vec::new())
-    );
+    let in_file = Config::load(&project_config_file(), &mut Vec::new());
+    // The highest indexes are raised to those in the files.
+    let highest = project_requirements().keys().max().copied();
+    assert_eq!(config.index.last_r, in_file.index.last_r.max(highest));
+    let no_index = |config: Config| Config {
+        index: Default::default(),
+        ..config
+    };
+    assert_eq!(no_index(config), no_index(in_file));
 }
 
 #[tokio::test]
@@ -398,6 +403,58 @@ async fn projects_are_changed_written_and_undone() {
         orm.project(p1()).await.unwrap().unwrap().config.name,
         "Renamed"
     );
+}
+
+#[tokio::test]
+async fn a_deleted_requirement_leaves_its_file_and_projects() {
+    let folder = TempFolder::new("delete");
+    let orm = folder.orm();
+    // r00000002 below r00000001 in the project.
+    orm.change_project(p1(), "project page", |project| {
+        project.organization[0].children.push(Node {
+            r: r(2),
+            children: vec![],
+        });
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(orm.delete_requirement(r(1)).await.unwrap(), [p1()]);
+    assert_eq!(orm.requirement(r(1)).await.unwrap(), None);
+    // The highest indexes ever used are written before anything is deleted.
+    let config = std::fs::read_to_string(folder.0.join("config/config.toml")).unwrap();
+    assert_eq!(
+        config,
+        "[requirements]\ntypes = [\"service\", \"software\"]\n\n[index]\nlast-r = \"r00000002\"\nlast-p = \"p000001\"\n"
+    );
+    orm.write_changes().await.unwrap();
+    assert_eq!(
+        folder.read("service"),
+        "r00000002:\n  type: service\n  requirement: Two.\n"
+    );
+    // The requirement below it takes its place.
+    assert_eq!(
+        folder.read_project(),
+        "config:\n  name: Test\n\norganization:\n- r00000002\n"
+    );
+    // The change to the project no longer matches it, so it is not undone.
+    assert!(orm.undo("project page").await.is_err());
+
+    // Deleting the highest keeps it as the highest ever used.
+    assert_eq!(orm.delete_requirement(r(2)).await.unwrap(), [p1()]);
+    assert_eq!(orm.project(p1()).await.unwrap().unwrap().indexes(), []);
+    assert_eq!(orm.config().await.unwrap().index.last_r, Some(r(2)));
+    assert!(matches!(
+        orm.delete_requirement(r(2)).await,
+        Err(Error::RequirementNotFound(_))
+    ));
+    // Opened again, the highest ever used is read from the config file.
+    orm.write_changes().await.unwrap();
+    drop(orm);
+    let config = folder.orm().config().await.unwrap();
+    assert_eq!(config.index.last_r, Some(r(2)));
+    assert_eq!(config.index.last_p, Some(p1()));
 }
 
 #[tokio::test]
