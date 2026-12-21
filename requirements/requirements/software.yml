@@ -108,6 +108,14 @@ r00000036:
   - errors
   - rust
 
+r00000042:
+  type: software
+  title: Requirements shared between projects.
+  requirement: A requirement shall be able to be part of more than one project.
+  description: Each project can arrange the same requirements differently.
+  label:
+  - project
+
 r00000049:
   type: software
   title: Missing requirements dropped from projects.
@@ -601,7 +609,7 @@ r00000192:
 r00000195:
   type: software
   title: Invalid colors.
-  requirement: A color in the config that is not an HTML color name, or a # followed by 3 or 6 hex digits, shall be a lint error, and its type shall have no color.
+  requirement: A color in the config that is not an HTML color name, or a
   description: The rest of the config is still used.
   label:
   - configuration

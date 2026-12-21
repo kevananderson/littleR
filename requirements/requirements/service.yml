@@ -1,12 +1,3 @@
-r00000001:
-  type: service
-  title: Requirements captured in human readable format.
-  requirement: The requirements shall be captured in the human readable format YML.
-  description: Considered JSON, YML, and XML. YML was chosen for its ease of reading.
-  assumptions: There is an established serde library for parsing YAML.
-  label:
-  - data storage
-
 r00000002:
   type: service
   title: Configuration management by GIT version control.
@@ -26,19 +17,12 @@ r00000003:
   label:
   - gui
 
-r00000004:
-  type: service
-  title: Command Line Program to Verify Top Level Requirements Folder.
-  requirement: There shall be command line interface for requirements folder verification. The results will be pass or fail.
-  description: This will allow the user to verify changes to the repository before commit.
-  label:
-  - verification
-
 r00000005:
   type: service
-  title: CLI to Set Up Project, Edit It, and Keep It Organized.
-  requirement: There shall be a command line interface to help setup the project and start the GUI for editing, and keep the project organized.
-  description: This will allow the user perform important tasks related to requirements.
+  title: CLI `littleR` to set up Project, edit it, and keep it organized
+  requirement: There shall be a command line interface program accessed by `littleR` to help setup the project and start the GUI for editing, and keep the project organized.
+  description: This will allow the user perform important tasks related to requirements. Can be typed `littleR` or littler on a windows computer, `littler` everywhere.
+  component: cli
   label:
   - cli
 
@@ -56,55 +40,11 @@ r00000007:
 
 r00000041:
   type: service
-  title: Projects Organize Groups of Requirements
+  title: Projects organize groups of Requirements
   requirement: The user shall be able to organize requirements into projects.
   description: A project selects requirements and arranges them in a tree. The arrangement defines how the requirements relate to each other.
   label:
   - project
-
-r00000042:
-  type: service
-  title: Requirements shared between projects.
-  requirement: A requirement shall be able to be part of more than one project.
-  description: Each project can arrange the same requirements differently.
-  label:
-  - project
-
-r00000066:
-  type: service
-  title: Server-only program.
-  requirement: A program named server-only shall create an ORM, pass it to a new server and run the server.
-  description: It writes the log to the console and opens the index page in the default browser. This tests only the server. The ORM uses the requirements folder found from the working directory, or the folder given to the program.
-  label:
-  - server
-  - testing
-
-r00000069:
-  type: service
-  title: Check program.
-  requirement: A program named check-only shall check the requirements of the project in the working directory, or of the folder given to it, and print whether they pass.
-  description: It only gives the result. The lint-only program shows the problems. In the future, this requirement will refer to the program "littler check".
-  label:
-  - cli
-  - verification
-
-r00000070:
-  type: service
-  title: Lint program.
-  requirement: A program named lint-only shall print every problem found in the requirements of the project in the working directory, or of the folder given to it.
-  description: This helps the user find and correct the problems. In the future, this requirement will refer to the program "littler lint".
-  label:
-  - cli
-  - verification
-
-r00000090:
-  type: service
-  title: Edit requirements in the user interface.
-  requirement: The user shall be able to edit a requirement from the user interface.
-  description: The changes are saved to the files as they are made.
-  label:
-  - gui
-  - requirement editing
 
 r00000101:
   type: service
@@ -114,15 +54,6 @@ r00000101:
   label:
   - cli
   - installation
-
-r00000102:
-  type: service
-  title: Project setup command.
-  requirement: Running littler in a project that has no requirements folder shall create one, with the structure littleR uses.
-  description: This is the first step for a new project. See also the new project template, r00000007.
-  label:
-  - cli
-  - setup
 
 r00000103:
   type: service
@@ -142,50 +73,6 @@ r00000104:
   - configuration management
   - git
   - verification
-
-r00000105:
-  type: service
-  title: Editor saves without asking.
-  requirement: The user interface shall write each change to the files without asking the user to confirm overwriting them.
-  description: The files are under source control, which keeps every earlier version. Edits made elsewhere can be checked with check and lint, and the problems landing page shows what would be overwritten.
-  label:
-  - gui
-  - requirement editing
-
-r00000106:
-  type: service
-  title: Problems acknowledged before editing.
-  requirement: If problems were found when the files were opened, the user shall acknowledge that saving will overwrite them before using the rest of the user interface.
-  description: Saving rewrites a file from what was read, so skipped entries, comments and layout are lost.
-  label:
-  - gui
-  - verification
-
-r00000107:
-  type: service
-  title: littler command.
-  requirement: littleR shall be used from the command line through one command named littler, with subcommands for its tasks.
-  description: On Windows, where commands are not case sensitive, littleR works too.
-  label:
-  - cli
-
-r00000131:
-  type: service
-  title: Changes saved to the files.
-  requirement: Changes made in the user interface shall be saved to the orm controlled files.
-  description: The whole file of the type is written in the standard layout. Entries skipped because of errors and comments are lost, which is why the problems must be acknowledged first.
-  label:
-  - data storage
-  - requirement editing
-
-r00000137:
-  type: service
-  title: Init program.
-  requirement: A CLI program named init-only shall create the missing folders of the requirements folder and write its missing default files.
-  description: The default files are the config file with the default configuration, and an empty type file for each configured type. In the future, this requirement will refer to the program "littler init".
-  label:
-  - cli
-  - setup
 
 r00000199:
   type: service

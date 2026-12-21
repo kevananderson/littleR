@@ -7,59 +7,61 @@ default:
     @just --list
 
 # Run all the test cases in the workspace
-run-tests: rust-tests
-
+test: rust-test lint-req
 
 # Run all Rust tests in the workspace
 [working-directory: 'rust']
-rust-tests:
+rust-test:
     cargo test
-
-# Start the user interface server and open it in the browser
-[working-directory: 'rust']
-server-only:
-    cargo run -p server --bin server-only
-
-# Check the project's requirements: pass or fail
-[working-directory: 'rust']
-check-only:
-    cargo run -q -p data-files --bin check-only
-
-# Show every problem in the project's requirements
-[working-directory: 'rust']
-lint-only:
-    cargo run -q -p data-files --bin lint-only
-
-# Run clippy on the Rust code, then show every problem in the project's requirements
-lint: && lint-only
-    cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 
 # Format the Rust code, and the Markdown files with prettier if it is found
 fmt:
     cargo fmt --manifest-path rust/Cargo.toml
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/prettier.ps1 --write "**/*.md"
 
+# Start the user interface server and open it in the browser
+[working-directory: 'rust']
+gui:
+    cargo run -p server --bin server-only
+
+# Check the project's requirements: pass or fail
+[working-directory: 'rust']
+check:
+    cargo run -q -p data-files --bin check-only
+
+# Lint rust and the project requirements
+lint: lint-rust lint-req
+
+# Run clippy on the Rust code
+lint-rust:
+    cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+
+# Show every problem in the project's requirements
+[working-directory: 'rust']
+lint-req:
+    cargo run -q -p data-files --bin lint-only
+
 # Write the default files missing from the project's requirements folder
 [working-directory: 'rust']
-init-only:
+init:
     cargo run -q -p data-files --bin init-only
 
 # Start the server on sandbox/scratchpad as the requirements folder
 [working-directory: 'rust']
-server-scratch:
-    cargo run -p server --bin server-only -- ../sandbox/scratchpad
+gui-sandbox:
+    cargo run -p server --bin server-only -- ../sandbox
 
 # Check the requirements in sandbox/scratchpad: pass or fail
 [working-directory: 'rust']
-check-scratch:
-    cargo run -q -p data-files --bin check-only -- ../sandbox/scratchpad
+check-sandbox:
+    cargo run -q -p data-files --bin check-only -- ../sandbox
 
 # Write the default files missing from sandbox/scratchpad
 [working-directory: 'rust']
-init-scratch:
-    cargo run -q -p data-files --bin init-only -- ../sandbox/scratchpad
+init-sandbox:
+    cargo run -q -p data-files --bin init-only -- ../sandbox
 
 # Show every problem in the requirements in sandbox/scratchpad
 [working-directory: 'rust']
-lint-scratch:
-    cargo run -q -p data-files --bin lint-only -- ../sandbox/scratchpad
+lint-sandbox:
+    cargo run -q -p data-files --bin lint-only -- ../sandbox

@@ -2,7 +2,7 @@ r00000011:
   type: environment
   title: Rust implementation.
   requirement: littleR shall be implemented in Rust, as a Cargo workspace in the rust folder.
-  description: The Python version is being re-implemented in Rust. Each part of the tool is a crate in the workspace.
+  description: The Python version is re-implemented in Rust. Each part of the tool is a crate in the workspace.
   label:
   - rust
   - workspace
@@ -26,17 +26,17 @@ r00000037:
 
 r00000038:
   type: environment
-  title: List available commands.
-  requirement: Running just with no arguments shall list the available commands.
+  title: Just `just` shows available just commands.
+  requirement: Running `just` with no arguments shall list the available commands.
   label:
   - just
   - tooling
 
 r00000039:
   type: environment
-  title: Run all tests.
-  requirement: Running just run-tests shall run all the tests in the project.
-  description: This currently runs the Rust tests with cargo test in the rust folder.
+  title: Shortcut to run all tests.
+  requirement: Running `just test` shall run all the tests in the project.
+  description: 'This currently runs:  The Rust tests with `cargo test` in the rust folder. The lint of the requirements with `littleR lint` (for now `lint-only`). '
   label:
   - just
   - testing
@@ -46,6 +46,7 @@ r00000040:
   title: Just task runner.
   requirement: The project shall use the just task runner to run common project tasks.
   description: The tasks are defined in a justfile in the repository root.
+  component: task-runner
   label:
   - just
   - tooling
@@ -60,26 +61,30 @@ r00000043:
 
 r00000067:
   type: environment
-  title: Start the server-only program.
-  requirement: Running just server-only shall build and start the server-only program.
+  title: Shortcut to build and run `littler gui`
+  requirement: Running `just gui`  shall build and start the gui program, `littler gui`.
+  description: Currently we are running `server-only` until littler is created.
   label:
   - just
   - server
 
 r00000081:
   type: environment
-  title: Run the check program.
-  requirement: Running just check-only shall build and run the check-only program on the requirements of littleR.
+  title: Shortcut to build and run `littler check`
+  requirement: Running `just check` shall build and run the check program `littler check`
+  description: Currently we are running `check-only` until littler is created.
   label:
   - just
   - verification
 
 r00000082:
   type: environment
-  title: Run the lint program.
-  requirement: Running just lint-only shall build and run the lint-only program on the requirements of littleR.
+  title: Shortcut to build and run `littler lint`
+  requirement: Running `just lint-req`  shall build and start the linting program, `littler lint`.
+  description: Currently we are running `lint-only` until littler is created.
   label:
   - just
+  - lint
   - verification
 
 r00000083:
@@ -93,35 +98,45 @@ r00000083:
 
 r00000129:
   type: environment
-  title: Scratch folder commands.
-  requirement: For every just command that runs a CLI program on the requirements of littleR, named <name>-only, there shall be a just command named <name>-scratch that runs the same program with the sandbox/scratchpad folder as the requirements folder.
-  description: For example, just lint-scratch runs the lint-only program on sandbox/scratchpad. The path to the scratchpad is fixed in the justfile. Currently the commands are server-scratch, check-scratch, lint-scratch and init-scratch.
+  title: Shortcuts duplicated for the `sandbox` folder
+  requirement: For every just command that runs a CLI program on the requirements of littleR, named `littler <cmd>`, there shall be a just command that runs `littler <cmd> <sandbox path> that runs the respective command with the sandbox folder as the requirements folder.
+  description: 'For example, `just lint-sandbox` builds and runs the `littler lint ../sandbox` program. This targets the sandbox path. Currently the commands are: gui-sandbox, check-sandbox, lint-sandbox and init-sandbox. `init-sandbox` creates the root sandbox folder instead of the root requirements folder.'
   label:
   - cli
   - just
 
 r00000143:
   type: environment
-  title: Init commands.
-  requirement: Running just init-only shall run the init-only program on the requirements of littleR.
+  title: Shortcut to build and run `littler init`
+  requirement: Running `just init` shall build and run the initialization program `littler init`
+  description: This creates the requirements folder, its subfolders, and the default files.
   label:
   - just
   - setup
 
 r00000176:
   type: environment
-  title: Lint command.
-  requirement: Running just lint shall run clippy on the Rust code, failing on any warning, and then run lint-only on the requirements of littleR.
-  description: lint-only runs only if clippy passes.
+  title: Shortcut to lint the whole project.
+  requirement: Running `just lint` shall run `clippy` on the Rust code, failing on any warning, and then run `littler lint` on the requirements of littleR.
   label:
   - just
+  - lint
   - testing
 
 r00000177:
   type: environment
-  title: Format command.
+  title: Shortcut to format the whole project.
   requirement: Running just fmt shall format the Rust code with cargo fmt, and every Markdown file in the repository except those in python/ with prettier.
   description: Prettier on the PATH is used if there is one, otherwise the copy in VS Code's Prettier extension, run by VS Code, so Node is not needed. When neither is found, just fmt says so and formats only the Rust code. The files prettier skips are listed in .prettierignore.
   label:
   - just
   - setup
+
+r00000238:
+  type: environment
+  title: A Sandbox folder used for developer testing.
+  requirement: Developers shall use "sandbox" on the root of this project to build and test the program.
+  description: Empty folders are not saved in git, so the sandbox folder only appears in .gitignore. This integration is supported by just task-runner shortcuts to run key features on the sandbox folder.
+  label:
+  - git
+  - testing

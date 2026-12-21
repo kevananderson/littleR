@@ -1,3 +1,12 @@
+r00000001:
+  type: interface
+  title: Requirements captured in human readable format.
+  requirement: The requirements shall be captured in the human readable format YML.
+  description: Considered JSON, YML, and XML. YML was chosen for its ease of reading.
+  assumptions: There is an established serde library for parsing YAML.
+  label:
+  - data storage
+
 r00000008:
   type: interface
   title: Requirements stored in files by type.
@@ -184,6 +193,15 @@ r00000061:
   - security
   - server
 
+r00000066:
+  type: interface
+  title: CLI open gui command
+  requirement: Running `littleR edit` shall shall open a gui for the requirements of the project in the working directory, or in the folder provided `littleR edit<folder>`, for editing.
+  description: This is accomplished by creating an ORM, passing it to a new server, and running the server. While the program is being developed, this functionality is performed by the `server-only` binary in the server crate.
+  label:
+  - server
+  - testing
+
 r00000068:
   type: interface
   title: Requirements page address.
@@ -191,6 +209,24 @@ r00000068:
   label:
   - gui
   - server
+
+r00000069:
+  type: interface
+  title: CLI check command.
+  requirement: Running `littleR check` shall check the requirements of the project in the working directory, or in the folder provided `littleR check <folder>`, and indicate pass/fail.
+  description: It only gives the result. The lint-only program shows the problems. While the program is being developed, this functionality is performed by the `check-only` binary in the data-files crate.
+  label:
+  - cli
+  - verification
+
+r00000070:
+  type: interface
+  title: CLI lint command
+  requirement: Running `littleR lint` shall print every problem found in the requirements of the project in the working directory, or in the folder provided `littleR lint <folder>`, and indicate pass/fail.
+  description: This helps the user find and correct the problems. In the future, this requirement will refer to the program "littler lint".  While the program is being developed, this functionality is performed by the `lint-only` binary in the data-files crate.
+  label:
+  - cli
+  - verification
 
 r00000071:
   type: interface
@@ -262,6 +298,15 @@ r00000089:
   - gui
   - server
 
+r00000090:
+  type: interface
+  title: Edit requirements in the user interface.
+  requirement: The user shall be able to edit a requirement from the user interface.
+  description: The changes are saved to the files as they are made.
+  label:
+  - gui
+  - requirement editing
+
 r00000091:
   type: interface
   title: Requirement page.
@@ -316,6 +361,33 @@ r00000096:
   label:
   - gui
   - requirement editing
+
+r00000102:
+  type: interface
+  title: CLI project setup command.
+  requirement: Running `littleR init` in a project that has no requirements folder shall create one, with the structure littleR uses.
+  description: This is the first step for a new project. See also the new project template, r00000007. While the program is being developed, this functionality is performed by the `init-only` binary in the data-files crate.
+  label:
+  - cli
+  - setup
+
+r00000105:
+  type: interface
+  title: Editor saves without asking.
+  requirement: The user interface shall write each change to the files without asking the user to confirm overwriting them.
+  description: The files are under source control, which keeps every earlier version. Edits made elsewhere can be checked with check and lint, and the problems landing page shows what would be overwritten.
+  label:
+  - gui
+  - requirement editing
+
+r00000106:
+  type: interface
+  title: Problems acknowledged before editing.
+  requirement: If problems were found when the files were opened, the user shall acknowledge that saving will overwrite them before using the rest of the user interface.
+  description: Saving rewrites a file from what was read, so skipped entries, comments and layout are lost.
+  label:
+  - gui
+  - verification
 
 r00000108:
   type: interface
@@ -823,7 +895,7 @@ r00000212:
   type: interface
   title: Filter in words.
   requirement: 'The third row of the filter bar shall say the filter of each column in words: the green values joined by "or", then "and not" with the red values joined by "or", with each value shown as a bold word, without a box, so that values stand apart from the words. A space separates each parenthesis from the value or parenthesis next to it.'
-  description: 'For green actor and cli and red rust and sort the words are "(actor or cli) and not (rust or sort)". With green actor, cli and workspace they are "(actor, cli, or workspace) and not (rust or sort)". A single value has no parentheses, as in "actor and not rust", and with only red values the words start with "not". A column with no chosen values has no words. A group of values joined with Ctrl (r00000220) reads as its values joined by "and", as in "(actor and concurrency) and not undo".'
+  description: For green actor and cli and red rust and sort the words are "(actor or cli) and not (rust or sort)". With green actor, cli and workspace they are "(actor, cli, or workspace) and not (rust or sort)". A single value has no parentheses, as in "actor and not rust", and with only red values the words start with "not". A column with no chosen values has no words. A group of values joined with Ctrl (r00000220) reads as its values joined by "and", as in "(actor and concurrency) and not undo".
   label:
   - filter
   - gui
@@ -980,7 +1052,7 @@ r00000234:
 r00000236:
   type: interface
   title: Index config section.
-  requirement: 'The config file shall have an [index] section with last-r, the highest r index ever used, and last-p, the highest p index ever used, written as indexes such as "r00000233" and "p000001".'
+  requirement: The config file shall have an [index] section with last-r, the highest r index ever used, and last-p, the highest p index ever used, written as indexes such as "r00000233" and "p000001".
   description: Both are optional. When the files are opened, each is raised to the highest index in the files if that is higher, so a file without the section still works. The section is written each time a requirement is deleted, before anything is deleted, and only it is changed; the rest of the file stays as it is. If the file cannot be read or is not TOML, the delete is refused.
   label:
   - configuration
