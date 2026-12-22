@@ -19,8 +19,8 @@ r00000003:
 
 r00000005:
   type: service
-  title: CLI `littleR` to set up Project, edit it, and keep it organized
-  requirement: There shall be a command line interface program accessed by `littleR` to help setup the project and start the GUI for editing, and keep the project organized.
+  title: CLI sets up the project, edits it, and keeps it organized
+  requirement: There shall be a command line interface program accessed by `littleR` to help setup the project, start the GUI for editing, and keep the project organized.
   description: This will allow the user perform important tasks related to requirements. Can be typed `littleR` or littler on a windows computer, `littler` everywhere.
   component: cli
   label:

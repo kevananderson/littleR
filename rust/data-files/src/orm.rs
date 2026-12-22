@@ -230,6 +230,19 @@ impl Orm {
         .await?
     }
 
+    /// Add a new requirement, and get its r index: one more than the highest
+    /// r index ever used. The `[index]` section of the config file is written
+    /// with it first; if that fails, nothing is added. Its labels are made to
+    /// follow the label rules. Adding it cannot be undone. Its file is written
+    /// as for any change.
+    ///
+    /// Fails if the requirement is not valid (see [`Requirement::problem`]),
+    /// if its type is not configured, or if no r index is left.
+    pub async fn create_requirement(&self, requirement: Requirement) -> Result<RIndex> {
+        self.ask(|reply| Request::CreateRequirement { requirement, reply })
+            .await?
+    }
+
     /// Delete the requirement with index `r`, and take it out of every
     /// project that holds it; the requirements directly below it there take
     /// its place. Get the projects it was taken out of, in index order.
@@ -359,6 +372,10 @@ enum Request {
         change: Change,
         reply: oneshot::Sender<Result<Requirement>>,
     },
+    CreateRequirement {
+        requirement: Requirement,
+        reply: oneshot::Sender<Result<RIndex>>,
+    },
     DeleteRequirement {
         r: RIndex,
         reply: oneshot::Sender<Result<Vec<PIndex>>>,
@@ -465,6 +482,9 @@ impl OrmActor {
             } => {
                 let _ = reply.send(self.change_project(p, scope, change));
             }
+            Request::CreateRequirement { requirement, reply } => {
+                let _ = reply.send(self.create_requirement(requirement));
+            }
             Request::DeleteRequirement { r, reply } => {
                 let _ = reply.send(self.delete_requirement(r));
             }
@@ -554,6 +574,31 @@ impl OrmActor {
         let after = Item::Project(p, changed.clone());
         self.history.record(scope, Item::Project(p, before), after);
         Ok(changed)
+    }
+
+    fn create_requirement(&mut self, mut requirement: Requirement) -> Result<RIndex> {
+        let next = self.config.index.last_r.map_or(1, |r| r.number() + 1);
+        let Some(r) = RIndex::new(next) else {
+            return Err(Error::NoIndexLeft);
+        };
+        let refused = |reason: String| Error::InvalidRequirement { r, reason };
+        requirement.label = self.config.labels.clean_all(&requirement.label);
+        if let Some(reason) = requirement.problem() {
+            return Err(refused(reason.into()));
+        }
+        if !self.config.requirements.types.contains(&requirement.kind) {
+            return Err(refused(format!(
+                "The type `{}` is not configured.",
+                requirement.kind
+            )));
+        }
+        let mut index = self.config.index.clone();
+        index.last_r = Some(r);
+        index.write_into(&config_path(&self.root))?;
+        self.config.index = index;
+        self.mark_changed(File::Type(requirement.kind.clone()));
+        self.requirements.insert(r, requirement);
+        Ok(r)
     }
 
     fn delete_requirement(&mut self, r: RIndex) -> Result<Vec<PIndex>> {

@@ -406,6 +406,51 @@ async fn projects_are_changed_written_and_undone() {
 }
 
 #[tokio::test]
+async fn a_new_requirement_gets_the_next_index() {
+    let folder = TempFolder::new("create");
+    let orm = folder.orm();
+    let new = |kind: &str, text: &str| data_files::Requirement {
+        kind: kind.into(),
+        requirement: text.into(),
+        label: ["b".to_string(), "a".to_string()].into(),
+        ..Default::default()
+    };
+    // Refused: no requirement text, or a type that is not configured.
+    assert!(matches!(
+        orm.create_requirement(new("service", "")).await,
+        Err(Error::InvalidRequirement { .. })
+    ));
+    assert!(matches!(
+        orm.create_requirement(new("other", "Three.")).await,
+        Err(Error::InvalidRequirement { .. })
+    ));
+    assert_eq!(
+        orm.create_requirement(new("software", "Three."))
+            .await
+            .unwrap(),
+        r(3)
+    );
+    let config = std::fs::read_to_string(folder.0.join("config/config.toml")).unwrap();
+    assert!(
+        config.ends_with("[index]\nlast-r = \"r00000003\"\nlast-p = \"p000001\"\n"),
+        "{config}"
+    );
+    orm.write_changes().await.unwrap();
+    assert_eq!(
+        folder.read("software"),
+        "r00000003:\n  type: software\n  requirement: Three.\n  label:\n  - a\n  - b\n"
+    );
+    // A deleted index is not used again.
+    orm.delete_requirement(r(3)).await.unwrap();
+    assert_eq!(
+        orm.create_requirement(new("service", "Four."))
+            .await
+            .unwrap(),
+        r(4)
+    );
+}
+
+#[tokio::test]
 async fn a_deleted_requirement_leaves_its_file_and_projects() {
     let folder = TempFolder::new("delete");
     let orm = folder.orm();

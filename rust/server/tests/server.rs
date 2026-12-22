@@ -1563,3 +1563,120 @@ async fn a_requirement_is_deleted() {
         "{config}"
     );
 }
+
+/// The rNew item of the top menu, after Projects, opens the page for
+/// creating a requirement, and is active there.
+#[tokio::test]
+async fn the_menu_has_an_r_new_item() {
+    let item = |active: &str| {
+        format!(
+            r#"href="/projects">Projects</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link{active}" href="/requirement/new">rNew</a>"#
+        )
+    };
+    for path in ["/", "/requirements", "/projects", "/requirement/r00000001"] {
+        let (_, _, page) = get("r-new", path).await;
+        assert!(page.contains(&item("")), "{path}: {page}");
+    }
+    let (_, _, page) = get("r-new", "/requirement/new").await;
+    assert!(page.contains(&item(" active")), "{page}");
+}
+
+/// The page for creating a requirement has the fields of a requirement, the
+/// first configured type chosen, the labels as on the requirement page, and a
+/// Create button grayed out until the requirement is typed.
+#[tokio::test]
+async fn the_new_requirement_page_has_an_empty_form() {
+    let (status, _, page) = get("new-page", "/requirement/new").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("<title>New Requirement - littleR</title>"),
+        "{page}"
+    );
+    assert!(page.contains("<h1>New Requirement</h1>"), "{page}");
+    assert!(page.contains(r#"<option value="service" style="background-color: lightgoldenrodyellow" selected>service</option>"#), "{page}");
+    assert!(page
+        .contains(r#"<option value="software" style="background-color: azure">software</option>"#));
+    for name in [
+        "title",
+        "requirement",
+        "description",
+        "assumptions",
+        "component",
+    ] {
+        assert!(page.contains(&format!(r#"name="{name}""#)), "{name}");
+    }
+    // The requirement is marked as required, and Create is grayed out at first.
+    assert!(
+        page.contains(r#"Requirement <span class="text-danger" title="Required">*</span></label>"#)
+    );
+    assert!(page.contains(r#"<button type="submit" form="new-requirement" id="create" class="btn btn-success" disabled>Create</button>"#));
+    // Labels are added as on the requirement page.
+    assert!(page.contains(r#"<h2 class="h5">Labels</h2>"#));
+    assert!(page.contains(r#"<input id="new-label" class="form-control" placeholder="New label">"#));
+    assert!(!page.contains("unmet"));
+    assert!(page.contains(r#"<script src="/static/new_requirement.js"></script>"#));
+    let (status, content_type, script) = get("new-page", "/static/new_requirement.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(content_type.starts_with("text/javascript"));
+    assert!(script.contains("create.disabled = !requirementText.value.trim();"));
+    assert!(script.contains(r#"body.set("labels", labels.join("\n"));"#));
+}
+
+/// Create adds the requirement with the next r index, and answers with it.
+#[tokio::test]
+async fn a_requirement_is_created() {
+    let orm = orm("create", "");
+    let form = "type=software&title=New&requirement=The+new+one.&labels=gui%0Aundo";
+    let (status, _) = post(&orm, "/requirement/new", form, false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, answer) = post(
+        &orm,
+        "/requirement/new",
+        "type=software&requirement=+",
+        true,
+    )
+    .await;
+    assert_eq!(
+        (status, answer.as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "Type the requirement.")
+    );
+    let (status, answer) = post(
+        &orm,
+        "/requirement/new",
+        "type=other&requirement=One.",
+        true,
+    )
+    .await;
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The type `other` is not configured."
+        )
+    );
+    // The highest r index in the files is r00000010.
+    let (status, answer) = post(&orm, "/requirement/new", form, true).await;
+    assert_eq!((status, answer.as_str()), (StatusCode::OK, "r00000011"));
+    let created = orm
+        .requirement("r00000011".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (
+            created.kind.as_str(),
+            created.title.as_str(),
+            created.requirement.as_str()
+        ),
+        ("software", "New", "The new one.")
+    );
+    assert_eq!(
+        created.label,
+        ["gui".to_string(), "undo".to_string()].into()
+    );
+    let (_, answer) = post(&orm, "/requirement/new", form, true).await;
+    assert_eq!(answer, "r00000012");
+}

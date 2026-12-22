@@ -593,9 +593,10 @@ r00000192:
   type: software
   title: Labels fixed when the problems are accepted.
   requirement: When the user accepts the problems in the server, every label shall be made to follow the label rules, and the files that change shall be written.
-  description: Labels are only changed after the user has seen the warnings. These changes are not undone with Ctrl+Z, and labels that become the same are kept once.
+  description: Labels are only changed after the user has seen the warnings. These changes are not undone with Ctrl+Z. Labels may become the same after the rules.
   label:
   - configuration
+  - label
   - orm
 
 r00000195:
@@ -695,6 +696,34 @@ r00000237:
   title: Delete address.
   requirement: The requirement page shall delete its requirement by posting to /requirement/<r index>/delete.
   description: Like edits, it needs the header the page script sends. The answer has no text when the requirement is deleted; a requirement that does not exist is not found.
+  label:
+  - gui
+  - server
+
+r00000241:
+  type: software
+  title: Create grayed out until the requirement is typed.
+  requirement: The Create button of the new requirement page shall be grayed out while the requirement text is blank, and turn on as soon as it is typed.
+  description: A type is always chosen, since it is picked from a list. The other fields are optional. A label already added, or a blank one, is refused with a message, as on the requirement page.
+  label:
+  - gui
+  - requirement editing
+
+r00000242:
+  type: software
+  title: Creating a requirement.
+  requirement: Creating a requirement shall give it an r index one larger than the highest ever used, write that index to the [index] section of the config file before the requirement is added, and add it to the file of its type.
+  description: The requirement must be valid and its type configured; otherwise nothing is added and no index is used. Its labels follow the label rules. Creating it cannot be undone; it can be deleted (r00000235).
+  label:
+  - index
+  - orm
+  - requirement editing
+
+r00000243:
+  type: software
+  title: Create address.
+  requirement: The new requirement page shall create its requirement by posting its form to /requirement/new, which answers with the new r index.
+  description: Like edits, it needs the header the page script sends. The labels are sent in one value, one to a line. A refusal answers with the reason, such as "Type the requirement."
   label:
   - gui
   - server

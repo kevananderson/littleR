@@ -10,6 +10,7 @@ use data_files::{Orm, PIndex, Project, RIndex, Requirement};
 use std::collections::BTreeSet;
 
 mod edit;
+mod new_requirement;
 mod problems;
 mod project;
 mod requirement;
@@ -18,6 +19,8 @@ mod requirement;
 const BOOTSTRAP_CSS: &str = include_str!("../static/bootstrap.min.css");
 /// The script of the requirement page.
 const REQUIREMENT_JS: &str = include_str!("../static/requirement.js");
+/// The script of the page for creating a requirement.
+const NEW_REQUIREMENT_JS: &str = include_str!("../static/new_requirement.js");
 /// The script of the project page.
 const PROJECT_JS: &str = include_str!("../static/project.js");
 /// The script of the Requirements page.
@@ -54,6 +57,10 @@ pub fn router(orm: Orm) -> Router {
         .route(problems::PAGE, get(problems::page))
         .route(problems::ACKNOWLEDGE, post(problems::acknowledge))
         .route("/requirements", get(requirements))
+        .route(
+            new_requirement::PAGE,
+            get(new_requirement::page).post(new_requirement::create),
+        )
         .route("/requirement/{r}", get(requirement::page))
         .route("/requirement/{r}/text", post(requirement::edit_text))
         .route("/requirement/{r}/labels/add", post(requirement::add_label))
@@ -80,6 +87,7 @@ pub fn router(orm: Orm) -> Router {
         .route("/project/{p}/redo", post(project::redo))
         .route("/static/bootstrap.min.css", get(bootstrap_css))
         .route("/static/requirement.js", get(requirement_js))
+        .route("/static/new_requirement.js", get(new_requirement_js))
         .route("/static/project.js", get(project_js))
         .route("/static/requirements.js", get(requirements_js))
         .route("/static/filter.js", get(filter_js))
@@ -223,6 +231,13 @@ async fn bootstrap_css() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
         BOOTSTRAP_CSS,
+    )
+}
+
+async fn new_requirement_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        NEW_REQUIREMENT_JS,
     )
 }
 

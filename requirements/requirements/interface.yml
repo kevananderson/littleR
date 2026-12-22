@@ -142,7 +142,7 @@ r00000053:
   type: interface
   title: Menu on every page.
   requirement: Every page of the user interface shall have the same menu at the top, showing the program name littleR.
-  description: The name links to the index page. The menu items are Requirements and Projects, in that order.
+  description: The name links to the index page. The menu items are Requirements, Projects and rNew (r00000239), in that order.
   label:
   - gui
 
@@ -150,6 +150,7 @@ r00000054:
   type: interface
   title: Index page.
   requirement: The index page shall show the program name and the number of requirements and projects.
+  component: index page
   label:
   - gui
 
@@ -158,6 +159,7 @@ r00000055:
   title: Requirements page.
   requirement: The Requirements menu item shall open a page with a table listing all the requirements.
   description: The r index of each requirement links to its page, where it can be edited. The filter bar above the column headers is described in r00000200.
+  component: requirements list
   label:
   - gui
 
@@ -165,7 +167,7 @@ r00000056:
   type: interface
   title: Requirements table columns.
   requirement: The requirements table shall show the index, type, title, component and labels of each requirement, sorted by r index.
-  description: Another order can be chosen with the column headers; see r00000206.
+  description: Another sorting order for the table can be chosen with the column headers. See r00000206.
   label:
   - gui
 
@@ -271,6 +273,7 @@ r00000086:
   title: Projects page.
   requirement: The Projects menu item shall open a page with a table listing all the projects.
   description: The table is read only. Each project's p index opens the page of that project.
+  component: projects list
   label:
   - gui
   - project
@@ -300,20 +303,12 @@ r00000089:
   - gui
   - server
 
-r00000090:
-  type: interface
-  title: Edit requirements in the user interface.
-  requirement: The user shall be able to edit a requirement from the user interface.
-  description: The changes are saved to the files as they are made.
-  label:
-  - gui
-  - requirement editing
-
 r00000091:
   type: interface
   title: Requirement page.
   requirement: Each requirement shall have a page that shows its r index and lets the user edit its type, title, requirement, description, assumptions, component and labels.
   description: The r index cannot be changed. The page is part of the Requirements menu item.
+  component: requirement detail
   label:
   - gui
   - requirement editing
@@ -533,7 +528,7 @@ r00000139:
 r00000140:
   type: interface
   title: Defaults written on acknowledgment.
-  requirement: When the user acknowledges the problems, the server shall write the missing default files as init-only does.
+  requirement: When the user acknowledges the problems, the server shall write the missing default files as `littler init` does.
   description: For example, a missing config file is written with the default configuration. The problems page says so.
   label:
   - gui
@@ -600,6 +595,7 @@ r00000160:
   title: Project page.
   requirement: Each project shall have a page at /project/<p index> that shows its name, its p index and its requirements.
   description: The page has three views, organize, config and add/remove, chosen in its submenu. See r00000166.
+  component: project detail
   label:
   - gui
   - project
@@ -851,7 +847,7 @@ r00000200:
 r00000202:
   type: interface
   title: Filter bar.
-  requirement: The filter bar of the Requirements page shall have three rows, with a cell above each column of the requirements list, and the cells of its top row above the Type, Component and Labels columns shall each hold every value of that column, wrapped so that the row holds all of them.
+  requirement: The filter bar shall have three rows, with a cell above each column., and the cells of its top row above the Type, Component and Labels columns shall each hold every value of that column, wrapped so that the row holds all of them.
   description: The values are the ones some requirement has, sorted alphabetically, with no outline around them. They fill the width of their column and wrap onto more lines to fit; they do not make the column wider. The second row holds the chosen values (r00000210) and the third the filter in words (r00000212). The cells above Index and Title are empty.
   label:
   - filter
@@ -859,9 +855,8 @@ r00000202:
 
 r00000203:
   type: interface
-  title: Filter bar values.
-  requirement: In the filter bar, types shall be shown in their colored boxes and labels in their label boxes, as in the list, and components in black text with a black outline and a transparent background.
-  description: When some requirement has no component, the component box ends with a (none) value, and likewise for labels. It is shown in gray italic text.
+  title: Filter bar handles none value.
+  requirement: When some rows below the filter bar have  no option for a column, an additional component box that ends with a (none) values shall be shown in gray italic text.
   label:
   - filter
   - gui
@@ -887,7 +882,7 @@ r00000209:
 r00000210:
   type: interface
   title: Choosing filter values.
-  requirement: Clicking a value in the top row of the filter bar shall move it to the second row with a green background and white text, clicking a green value shall make it red, and clicking a red value shall return it to the top row.
+  requirement: Clicking a value in the options row of the filter bar shall move it to the selections row with a green background and white text, clicking a green value shall make it red, and clicking a red value shall return it to the top row.
   description: A value is chosen in the cell of its own column. In the second row the green values come first and the red ones after them, each in the order they were clicked, so a value just turned red goes after the other red ones. A value returned to the top row goes back to its alphabetical place, with its own look again, for example blue for a label.
   label:
   - filter
@@ -895,8 +890,8 @@ r00000210:
 
 r00000212:
   type: interface
-  title: Filter in words.
-  requirement: 'The third row of the filter bar shall say the filter of each column in words: the green values joined by "or", then "and not" with the red values joined by "or", with each value shown as a bold word, without a box, so that values stand apart from the words. A space separates each parenthesis from the value or parenthesis next to it.'
+  title: Filter text construction.
+  requirement: 'The filter text row of the filter bar shall say the filter of each column in words: the green values joined by "or", then "and not" with the red values joined by "or", with each value shown as a bold word, without a box, so that values stand apart from the words. A space separates each parenthesis from the value or parenthesis next to it.'
   description: For green actor and cli and red rust and sort the words are "(actor or cli) and not (rust or sort)". With green actor, cli and workspace they are "(actor, cli, or workspace) and not (rust or sort)". A single value has no parentheses, as in "actor and not rust", and with only red values the words start with "not". A column with no chosen values has no words. A group of values joined with Ctrl (r00000220) reads as its values joined by "and", as in "(actor and concurrency) and not undo".
   label:
   - filter
@@ -1059,3 +1054,60 @@ r00000236:
   label:
   - configuration
   - index
+
+r00000239:
+  type: interface
+  title: rNew menu item.
+  requirement: The top menu of every page shall have an rNew item, after Projects, that opens the page for creating a requirement.
+  description: It is a menu item like Requirements and Projects, and is shown as the active item on the page it opens. Like the rest of the menu, it is hidden while the problems must be acknowledged.
+  label:
+  - gui
+  - requirement editing
+
+r00000240:
+  type: interface
+  title: New requirement page.
+  requirement: The page at /requirement/new, titled New Requirement, shall hold an empty form with the fields of a requirement, the labels as on the requirement page, and a Create button.
+  description: The fields are those of the requirement page, with the first configured type chosen and colored as on the requirement page, and a red * after Requirement, the one required field. Labels are added with the New label box and removed with their x, as on the requirement page, but are kept in the page until Create. Create gives the requirement the next r index (r00000028), and the page goes to the new requirement page, where editing goes on. If the server refuses it, the problem is shown and the form stays as it is. Leaving the page drops the form.
+  component: add requirement
+  label:
+  - gui
+  - requirement editing
+
+r00000244:
+  type: interface
+  title: Consistent behavior across pages.
+  requirement: Interface shall have consistent behavior across all pages.
+  description: This focuses on the behavior, not the look.
+  label:
+  - gui
+
+r00000245:
+  type: interface
+  title: Boxed text for options, labels, and links.
+  requirement: Options, Labels and Links shall have a consistent look of boxed text with a colored background.
+  label:
+  - index
+  - label
+  - option
+
+r00000246:
+  type: interface
+  title: Options row of the filter bar
+  requirement: The top row of the filter bar shall be labeled "options" and contain all the boxed values in the rows below the filter bar
+  label:
+  - filter
+
+r00000247:
+  type: interface
+  title: Selection row of the filter bar
+  requirement: The second row of the filter bar shall be labeled "Selections" and contain the values selected from the options row.
+  label:
+  - filter
+
+r00000248:
+  type: interface
+  title: Filter Text row of the filter bar
+  requirement: The third row of the filter bar shall be labeled "Filter Text" and display the English statement that describes the filter options selected.
+  label:
+  - filter

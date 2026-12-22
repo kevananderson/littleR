@@ -61,6 +61,10 @@ pub enum Error {
     #[error("{p} cannot be changed: {reason}")]
     InvalidProject { p: crate::PIndex, reason: String },
 
+    /// Every r index is used, so a new requirement cannot be added.
+    #[error("no r index is left for a new requirement")]
+    NoIndexLeft,
+
     /// The ORM actor has stopped and can no longer answer requests.
     #[error("the ORM actor has shut down")]
     ActorClosed,
