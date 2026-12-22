@@ -76,6 +76,11 @@ struct OutlineRow {
     /// The style of its type's color.
     kind_style: String,
     component: String,
+    /// Its labels, sorted. Empty if the requirement does not exist.
+    labels: Vec<String>,
+    /// Its own title and requirement, for the pop-up shown over its title.
+    title: String,
+    requirement: String,
     /// Whether there are requirements below it, which can be collapsed.
     has_children: bool,
 }
@@ -90,6 +95,9 @@ struct AvailableRow {
     text: String,
     component: String,
     labels: Vec<String>,
+    /// Its own title and requirement, for the pop-up shown over its title.
+    title: String,
+    requirement: String,
 }
 
 /// Shows the organize view at `/project/<p index>`.
@@ -173,6 +181,11 @@ fn add_rows(
             kind: requirement.map(|r| r.kind.clone()).unwrap_or_default(),
             kind_style: String::new(),
             component: requirement.map(|r| r.component.clone()).unwrap_or_default(),
+            labels: (requirement.iter())
+                .flat_map(|r| r.label.iter().cloned())
+                .collect(),
+            title: requirement.map(|r| r.title.clone()).unwrap_or_default(),
+            requirement: (requirement.map(|r| r.requirement.clone())).unwrap_or_default(),
             has_children: !node.children.is_empty(),
         });
         add_rows(
@@ -201,6 +214,8 @@ fn available(
             text: shown_title(requirement),
             component: requirement.component.clone(),
             labels: requirement.label.iter().cloned().collect(),
+            title: requirement.title.clone(),
+            requirement: requirement.requirement.clone(),
         })
         .collect();
     rows.sort_by_key(|row| row.r);

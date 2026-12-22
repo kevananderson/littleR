@@ -1,8 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ r }} - littleR{% endblock %}
 {% block requirements_active %} active{% endblock %}
+{% block submenu %}
+<nav class="bg-body-tertiary border-bottom px-3" aria-label="Requirement">
+  <ul class="nav">
+    <li class="nav-item submenu-name">Requirement <span id="index">{{ r }}</span></li>
+  </ul>
+</nav>
+{% endblock %}
 {% block content %}
-<h1 id="index">{{ r }}</h1>
 <p class="text-body-secondary">Changes are made as you type, and saved to the files within a second.
 Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (⌘Z and ⌘⇧Z on a Mac).</p>
 
@@ -47,8 +53,8 @@ Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (⌘Z and �
   <button type="submit" class="btn btn-secondary">Add</button>
 </form>
 
-<div class="mt-5">
-  <button type="button" id="delete" class="btn btn-danger" data-delete="/requirement/{{ r }}/delete" data-projects="{{ projects }}">Delete</button>
+<div class="mt-5 mb-3 d-flex justify-content-end">
+  <button type="button" id="delete" class="btn btn-sm delete-button" data-delete="/requirement/{{ r }}/delete" data-projects="{{ projects }}">Delete</button>
 </div>
 
 <div id="problem" class="alert alert-danger alert-dismissible shadow position-fixed bottom-0 start-50 translate-middle-x mb-3 d-none" role="alert" style="max-width: 40rem; z-index: 1050">
@@ -63,6 +69,9 @@ Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (⌘Z and �
   .badge.undo-added { background-color: #6f42c1 !important; color: #fff !important; }
   .badge.undo-removed { background-color: #8b0000 !important; color: #fff !important; }
   .undo-cover { position: absolute; pointer-events: none; overflow: hidden; }
+  /* Delete is faint, to be passed over until it is looked for, and turns
+     solid red under the mouse. */
+  .delete-button { --bs-btn-color: lightcoral; --bs-btn-border-color: mistyrose; --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--bs-danger); --bs-btn-hover-border-color: var(--bs-danger); --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--bs-danger); --bs-btn-active-border-color: var(--bs-danger); }
 </style>
 <script src="/static/requirement.js"></script>
 {% endblock %}

@@ -1,21 +1,8 @@
 Layout
-Add collapse triangles to the Add/Remove view of the project.
-    - collapse triangls should be consistent across the project, regardless of view
-The config page of a project shows only the top level requirements.
 Add ability to collapse the filter bar.
 Label the filter bar "Filter Bar" in the upper left hand corner.
 Add a box around the filter bar making it clear that it is separate.
 Label the rows of the filter bar: Options, Selections, Filter Text
-When showing the requirements list, the requirements tab at the top is slightly darker.
-When showing the rNew page, the tab at the top is slightly darker.
-When showing the projects list, the projects bar is slightly darker.
-When showing a requirement, the words "Requirement <r-Index>" appears at the start of the second level menu. It is not a link.
-When showing a project, the words "Project <p-Index>" appears at the start of the second level menu. It is not a link.
-When dragging, the blue line does not extend far enough on the left. it should expand to the same size as the blue box when selecting a subordinate drop.
-Display labels in a column when showing the reqs in a project.
-Delete button should be on the far left at the bottom.
-hovering over a requirement's title will show a pop up with the type, title, and requirement.
-the menu stays at the top of the page regardless of the scroll of the window.
 
 Feature
 Add ranked full-text search
@@ -33,42 +20,52 @@ Breadcrumbs bar located at the side of the entire project.
     - The overall requirements list is kept on the stack, but not displayed.
     - The overall project list is kept on the stack, but not displayed.
     - Breadcrumbs are stored on the browser (cookie).
-Project icon located above the filter bar.
 Deleting a requirement causes the browser to navigate to the top of the breadcrumb stack.
+
 Clicking on a requirement from a project navigates to /requirement/r-index/p-index
     - The second menu reads Project <p-index> | Requirement <r-index> | <number in project> | <line in project>/<total requirements in project> | "Previous" | "Next"
     - Clicking on previous and next take you to the next requirement in the project.
     - The first and last requirements in the project will have "Previous" and "Next" grayed out respectively.
-"Config" is a top level menu item and allows the user to edit the configuration.
+
 "Help" is a top level menu item that explains all the items and interface controls on the current page.
+
 Create littler program to contain the individual binaries.
+
 "p-New" button visible at the projects' second menu.
     - takes user to a location where they can create a new project.
-Config options for consistency
-    - Require titles to end in punctuation.
-    - Require titles don't end in punctuation.
-    - Require keyword in requirement eg. "shall"
+
 Page to see problems:
     - Requirements without a valid type.
     - Duplicate components.
     - Requirements with fields not editable.
+
+littler init sandbox creates the sandbox folder and populates it with default content to mess with. 
+    - if the folder already exists, it does nothing.
+
+`littler check` output should be "littler check passed: no problems found" for a successful check.
+`littler lint` output should be "littler lint passed: no problems found" for a successful check.
+
+"Config" is a top level menu item and allows the user to edit the configuration.
 Config allows new fields to be created.
     - requirement fields in addition to "type", "requirement", "component", and "labels"
     - default requirements fields are "type", "title", "requirement", "description", "assumptions", "component", and "labels"
     - each field has a format: "select", "text", "long text"
     - Type uses the "select" format with options defined in [requirements]types
-Method on the gui to close the tab, and shutdown the server all from one button.
-littler init sandbox creates the sandbox folder and populates it with default content to mess with. 
-    - if the folder already exists, it does nothing.
-`littler check` output should be "littler check passed: no problems found" for a successful check.
-`littler lint` output should be "littler lint passed: no problems found" for a successful check.
+Config options for consistency
+    - list fields that should not end in punctuation
+    - list fields that should have title case applied
+    - list fields that should have lower case applied.
+    - Require keyword in requirement eg. "shall"
+Configuration can require a field in addition to the type, requirement, component, and labels.
+Config option to title case any field.
+Config option to lower case any field.
+Project icon located above the breadcrumb bar.
+
+Method (button)  says "Exit" on the gui to close the tab, and shutdown the server all from one button.
+Browser should keep saved everything typed into the rNew page so the user can, within a server session, switch back and forth while creating a page.
+    - the information is deleted when the server acknoledges that the requirement was created.
 the requirement field cannot have an r-index.
 a p-index in any requirement text is a warning.
 any valid r-index in a requirement, excepting in the requirements field, shall be dipslayed in the gui as a gray boxed link.
     - an r-index is invalid if it does not exist.
     - an r-index that is invalid named in a text field is a warning.
-Configuration can require a field in addition to the type, requirement, component, and labels.
-Config option to title case any field.
-Config option to lower case any field.
-Browser should keep saved everything typed into the rNew page so the user can, within a server session, switch back and forth while creating a page.
-    - the information is deleted when the server acknoledges that the requirement was created.

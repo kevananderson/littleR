@@ -139,7 +139,7 @@ async fn requirements_are_listed_in_index_order() {
     assert!(place("r00000002") < place("r00000010"));
     for cell in [
         r#"<td><span class="badge border text-body type-badge" style="background-color: azure">software</span></td>"#,
-        "<td>First</td>",
+        r#"<td class="has-pop">First</td>"#,
         "<td>gui</td>",
         ">menu</span>",
     ] {
@@ -329,8 +329,8 @@ async fn the_index_type_and_component_headers_sort() {
     place(r#"<th scope="col">Labels<span class="resize""#);
     assert_eq!(page.matches(r#"class="sort-arrow""#).count(), 3);
     // The rows carry the values they are sorted by.
-    place(r#"<tr data-r="r00000002" data-type="service" data-component="gui">"#);
-    place(r#"<tr data-r="r00000001" data-type="software" data-component="">"#);
+    place(r#"<tr data-r="r00000002" data-type="service" data-component="gui" "#);
+    place(r#"<tr data-r="r00000001" data-type="software" data-component="" "#);
 
     let (status, content_type, script) =
         get("requirements-sort-js", "/static/requirements.js").await;
@@ -384,7 +384,7 @@ async fn project_page_shows_the_requirements_as_a_numbered_outline() {
     assert_eq!(status, StatusCode::OK);
     assert!(
         page.contains(
-            r#"<small class="fs-5" style="color: gainsboro">p000003</small> <span id="project-name">Outline</span></h1>"#
+            r#"<h1 id="project" data-undo="/project/p000003/undo" data-redo="/project/p000003/redo"><span id="project-name">Outline</span></h1>"#
         ),
         "{page}"
     );
@@ -411,10 +411,10 @@ async fn project_page_shows_the_requirements_as_a_numbered_outline() {
         );
         let number_at = page[last..].find(&number).unwrap() + last;
         let link = format!(
-            r#"<div class="c-r"><a href="/requirement/{r}" class="badge index-badge">{r}</a></div>"#
+            r#"<div class="c-r"><a href="/requirement/{r}" class="badge index-badge has-pop">{r}</a></div>"#
         );
         let link_at = page[number_at..].find(&link).unwrap() + number_at;
-        let title = format!(r#"<div class="c-title" title="{text}">{text}</div>"#);
+        let title = format!(r#"<div class="c-title has-pop">{text}</div>"#);
         let text_at = page[link_at..].find(&title).unwrap() + link_at;
         last = text_at;
     }
@@ -482,7 +482,7 @@ async fn requirement_indexes_link_to_their_pages() {
     let (_, _, page) = get("index-links", "/requirements").await;
     assert!(
         page.contains(
-            r#"<td><a href="/requirement/r00000001" class="badge index-badge">r00000001</a></td>"#
+            r#"<td><a href="/requirement/r00000001" class="badge index-badge has-pop">r00000001</a></td>"#
         ),
         "{page}"
     );
@@ -495,7 +495,7 @@ async fn requirement_indexes_are_in_gray_boxes() {
     let style = ".index-badge, .index-badge:visited, .index-badge:hover, .index-badge:focus { background-color: lightgray; color: #000; border: 1px solid #000; text-decoration: none; }";
     let (_, _, page) = get("index-boxes", "/requirements").await;
     assert!(page.contains(style), "{page}");
-    assert!(page.contains(r#"<a href="/requirement/r00000001" class="badge index-badge">"#));
+    assert!(page.contains(r#"<a href="/requirement/r00000001" class="badge index-badge has-pop">"#));
     // The project lists are checked in the tests of the project views.
 }
 
@@ -503,7 +503,12 @@ async fn requirement_indexes_are_in_gray_boxes() {
 async fn requirement_page_shows_the_requirement() {
     let (status, _, page) = get("requirement-page", "/requirement/r00000002").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains(r#"<h1 id="index">r00000002</h1>"#));
+    // The second menu names the requirement, which is not a link; there is
+    // no heading.
+    assert!(page.contains(
+        r#"<li class="nav-item submenu-name">Requirement <span id="index">r00000002</span></li>"#
+    ));
+    assert!(!page.contains("<h1"));
     // Changes are sent as they are made, and problems shown in a floating box.
     assert!(!page.contains("type=\"submit\" class=\"btn btn-primary\""));
     assert!(page.contains(r#"id="problem""#) && page.contains("position-fixed bottom-0"));
@@ -1000,10 +1005,10 @@ async fn the_add_remove_view_has_two_lists_with_the_filter_bar_between() {
     assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
     let (top, bottom) = page.split_at(order[3]);
     let (bar, bottom) = bottom.split_at(order[4] - order[3]);
-    // Each list has its own column headers; only the bottom one has labels.
+    // Each list has its own column headers, both with labels.
     assert_eq!(top.matches(r#"<div class="pgrid pheader"#).count(), 1);
     assert_eq!(bottom.matches(r#"<div class="pgrid pheader"#).count(), 1);
-    assert!(!top.contains(r#"<div class="c-label">Labels"#));
+    assert!(top.contains(r#"<div class="c-label">Labels"#));
     assert!(bottom.contains(r#"<div class="c-label">Labels"#));
     // Only the upper list's headers say Number.
     assert!(top.contains(r#"<div class="c-number">Number<span class="resize""#));
@@ -1037,17 +1042,19 @@ async fn the_add_remove_view_has_two_lists_with_the_filter_bar_between() {
     };
     assert!(
         at(
-            r#"<div class="available-row pgrid prow" data-r="r00000001" data-type="software" data-component="">"#
-        ) < at(r#"data-r="r00000002" data-type="service" data-component="gui">"#)
+            r#"<div class="available-row pgrid prow" data-r="r00000001" data-type="software" data-component="" data-title="First" data-requirement="#
+        ) < at(r#"data-r="r00000002" data-type="service" data-component="gui" "#)
     );
     assert!(
         at(r#"aria-label="Add r00000001 to the project">+</button>"#)
-            < at(r#"<a href="/requirement/r00000001" class="badge index-badge">r00000001</a>"#)
+            < at(
+                r#"<a href="/requirement/r00000001" class="badge index-badge has-pop">r00000001</a>"#
+            )
     );
     at(
         r#"<div class="c-type"><span class="badge border text-body type-badge" style="background-color: azure">software</span></div>"#,
     );
-    at(r#"<div class="c-title" title="First">First</div>"#);
+    at(r#"<div class="c-title has-pop">First</div>"#);
     place(".prow > .c-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }");
     at("&#60;b&#62;Second&#60;/b&#62;");
     at(r#"<div class="c-label"><span class="badge label-badge me-1">menu</span></div>"#);
@@ -1270,7 +1277,7 @@ async fn each_view_has_its_own_outline_controls() {
             "{path}"
         );
         // The rows carry what the script needs, in the order shown: the
-        // triangle and the minus share the first column, then the number,
+        // minus and the chevron share the first column, then the number,
         // then the handle in its own column, not indented.
         let place = |text: &str| {
             page.find(text)
@@ -1282,20 +1289,20 @@ async fn each_view_has_its_own_outline_controls() {
                 .find(text)
                 .unwrap_or_else(|| panic!("{text} not found in {path}"))
         };
-        let toggle = find("outline-toggle organize-only");
+        let toggle = find(r#"class="outline-toggle""#);
         let handle = find(
             r#"<div class="c-handle"><span class="outline-handle" title="Drag to move" aria-hidden="true">&#9776;</span></div>"#,
         );
         let minus = find(r#"outline-remove remove-only"#);
         let number = find(r#"<span class="outline-number" style="padding-left: 0rem">1</span>"#);
         let link = find(r#"<a href="/requirement/r00000010""#);
-        let title = find(r#"<div class="c-title" title="Tenth">Tenth</div>"#);
+        let title = find(r#"<div class="c-title has-pop">Tenth</div>"#);
         let kind = find(
             r#"<div class="c-type"><span class="badge border text-body type-badge" style="background-color: lightgoldenrodyellow">service</span></div>"#,
         );
         let component = find(r#"<div class="c-component"></div>"#);
         assert!(
-            toggle < minus && minus < number && number < handle,
+            minus < toggle && toggle < number && number < handle,
             "{path}"
         );
         assert!(
@@ -1306,7 +1313,7 @@ async fn each_view_has_its_own_outline_controls() {
         assert!(!page.contains(">remove</button>"), "{path}");
         // Only a row with requirements below it can be collapsed.
         let leaf = place(r#"data-r="r00000002""#);
-        assert!(page[leaf..].contains(r#"outline-toggle organize-only" disabled"#));
+        assert!(page[leaf..].contains(r#"class="outline-toggle" disabled"#));
         let child = place(r#"data-r="r00000001""#);
         assert!(!page[row..child].contains(" disabled"));
     }
@@ -1520,7 +1527,7 @@ async fn pages_are_loaded_again_when_going_back() {
 async fn a_requirement_page_has_a_delete_button() {
     let (_, _, page) = get_from(orm_with_a_branch("delete-button"), "/requirement/r00000010").await;
     assert!(page.contains(
-        r#"<button type="button" id="delete" class="btn btn-danger" data-delete="/requirement/r00000010/delete" data-projects="p000004 Branch">Delete</button>"#
+        r#"<button type="button" id="delete" class="btn btn-sm delete-button" data-delete="/requirement/r00000010/delete" data-projects="p000004 Branch">Delete</button>"#
     ), "{page}");
     let (_, _, page) = get_from(orm_with("delete-none", "", &[]), "/requirement/r00000010").await;
     assert!(
@@ -1679,4 +1686,113 @@ async fn a_requirement_is_created() {
     );
     let (_, answer) = post(&orm, "/requirement/new", form, true).await;
     assert_eq!(answer, "r00000012");
+}
+
+/// The menus stay at the top of the window, and the top menu's item for the
+/// current page is a darker band.
+#[tokio::test]
+async fn the_menus_stay_at_the_top() {
+    let (_, _, page) = get("menus-stay", "/requirement/new").await;
+    assert!(page.contains("body > header { position: sticky; top: 0; z-index: 1020; }"));
+    assert!(page.contains(
+        ".main-menu .navbar-nav .nav-link.active { background-color: var(--bs-secondary-bg); }"
+    ));
+    assert!(page.contains(
+        r#"<nav class="navbar navbar-expand bg-body-tertiary border-bottom main-menu">"#
+    ));
+    assert!(page.contains(r#"setProperty("--menu-height""#));
+}
+
+/// The project page's second menu names the project, then Organize,
+/// Add/Remove and Config; the heading holds only the name.
+#[tokio::test]
+async fn the_project_menu_names_the_project() {
+    let (_, _, page) = get_from(orm_with_a_branch("project-menu"), "/project/p000004").await;
+    let place = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} not found in {page}"))
+    };
+    let order = [
+        r#"<li class="nav-item submenu-name">Project p000004</li>"#,
+        r#"<li class="vr my-2" aria-hidden="true"></li>"#,
+        r#"href="/project/p000004">Organize</a>"#,
+        r#"href="/project/p000004/add-remove">Add/Remove</a>"#,
+        r#"href="/project/p000004/config">Config</a>"#,
+        r#"<span id="project-name">Branch</span></h1>"#,
+    ]
+    .map(place);
+    assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(!page.contains("gainsboro\">p000004"));
+}
+
+/// The outline shows the labels on the organize and add/remove views; the
+/// config view shows only the top level, without labels or chevrons. The
+/// chevron is always shown, and turns down when its row is open.
+#[tokio::test]
+async fn the_outline_shows_labels_and_chevrons() {
+    let project = "config:\n  name: Labels\n\norganization:\n- r00000010:\n  - r00000002\n";
+    let orm = orm_with("outline-labels", "", &[("projects/p000003.yml", project)]);
+    let (_, _, page) = get_from(orm, "/project/p000003").await;
+    assert!(
+        page.contains(
+            r#"<div class="c-label"><span class="badge label-badge me-1">menu</span></div>"#
+        ),
+        "{page}"
+    );
+    assert!(page.contains(r#"data-title="Tenth" data-requirement="The tenth.""#));
+    assert!(page.contains(">&rsaquo;</button>"));
+    assert!(
+        page.contains(".outline-row:not(.collapsed) .outline-toggle { transform: rotate(90deg); }")
+    );
+    assert!(page
+        .contains(r#"#lists.mode-config .outline-row:not([data-depth="0"]) { display: none; }"#));
+    assert!(page.contains("#lists.mode-config .c-label { display: none; }"));
+    assert!(page.contains("#lists.mode-config .outline-toggle { display: none; }"));
+    assert!(page.contains(".outline-remove { margin-right: 1rem; }"));
+    assert!(page.contains(":root { --c-ctl: 5.5rem;"));
+    assert!(page.contains(r#"<script src="/static/popup.js"></script>"#));
+    let (_, _, script) = get("project-js-chevron", "/static/project.js").await;
+    assert!(script.contains("if (!organizing && !removing) return;"));
+    // The drop line spans the whole row.
+    assert!(script.contains(r#"dropLine.style.left = "0px";"#));
+}
+
+/// Resting on a title or an r index shows a pop-up with the type, the title
+/// and the requirement.
+#[tokio::test]
+async fn titles_and_indexes_have_a_pop_up() {
+    let (_, _, page) = get("pop-up", "/requirements").await;
+    assert!(
+        page.contains(r#"data-title="First" data-requirement="#),
+        "{page}"
+    );
+    assert!(page.contains(r#"<script src="/static/popup.js"></script>"#));
+    let (status, content_type, script) = get("pop-up-js", "/static/popup.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(content_type, "text/javascript; charset=utf-8");
+    assert!(script.contains("const POPUP_DELAY_MS = 500;"));
+    assert!(script.contains(r#"closest(".has-pop")"#));
+}
+
+/// Delete is a faint button at the right end of the requirement page.
+#[tokio::test]
+async fn the_delete_button_is_faint_and_on_the_right() {
+    let (_, _, page) = get("delete-faint", "/requirement/r00000002").await;
+    assert!(page.contains(r#"<div class="mt-5 mb-3 d-flex justify-content-end">"#));
+    assert!(page.contains("--bs-btn-color: lightcoral; --bs-btn-border-color: mistyrose;"));
+}
+
+/// On the add/remove view, the two lists and the filter bar scroll sideways
+/// together.
+#[tokio::test]
+async fn the_add_remove_lists_scroll_sideways_together() {
+    let (_, _, page) = get_from(
+        orm_with_a_branch("scroll-together"),
+        "/project/p000004/add-remove",
+    )
+    .await;
+    assert!(page.contains("#lists.mode-add-remove #filter-bar { flex: none; overflow-x: hidden; }"));
+    let (_, _, script) = get("scroll-together-js", "/static/project.js").await;
+    assert!(script.contains(r#"["in-area", "filter-bar", "out-area"]"#));
+    assert!(script.contains("other.scrollLeft = area.scrollLeft"));
 }

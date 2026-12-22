@@ -28,6 +28,9 @@ const REQUIREMENTS_JS: &str = include_str!("../static/requirements.js");
 /// The script of the filter bar, on the Requirements page and the add/remove
 /// view of a project.
 const FILTER_JS: &str = include_str!("../static/filter.js");
+/// The pop-up shown over a requirement's title or r index, on the
+/// Requirements page and the project page.
+const POPUP_JS: &str = include_str!("../static/popup.js");
 
 /// What every page can use: the data, and whether its problems were
 /// acknowledged.
@@ -91,6 +94,7 @@ pub fn router(orm: Orm) -> Router {
         .route("/static/project.js", get(project_js))
         .route("/static/requirements.js", get(requirements_js))
         .route("/static/filter.js", get(filter_js))
+        .route("/static/popup.js", get(popup_js))
         .fallback(not_found)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -266,6 +270,13 @@ async fn filter_js() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         FILTER_JS,
+    )
+}
+
+async fn popup_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        POPUP_JS,
     )
 }
 

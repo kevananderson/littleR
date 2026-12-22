@@ -10,7 +10,9 @@
 // project adds it at the end of the outline. The answer replaces both lists.
 // The filter bar between them (filter.js) filters the requirements not in the
 // project. The line above the filter bar is dragged to share the room between
-// the two lists, and the share is kept in this browser.
+// the two lists, and the share is kept in this browser. Scrolling either list
+// sideways scrolls the other list and the filter bar with it, so that the
+// columns stay lined up.
 //
 // Organize and add/remove views: the handle of a row of the outline drags
 // it, with everything below it. A line shows where it will go, and a
@@ -20,8 +22,9 @@
 // the list of requirements not in the project is removed, as its minus does.
 // Dropped anywhere else, nothing happens.
 //
-// Organize view: the triangle collapses a row; which rows are collapsed is
-// kept in this browser, for each project.
+// Organize and add/remove views: the chevron collapses a row; which rows are
+// collapsed is kept in this browser, for each project, and shared by both
+// views.
 //
 // Columns: dragging the right edge of a column header changes the width of
 // that column in every list of the page, and double-clicking it sets the
@@ -254,9 +257,10 @@ function saveCollapsed() {
   }
 }
 
-// Hide the rows below collapsed rows, and point each triangle the right way.
+// Hide the rows below collapsed rows, and point each chevron the right way:
+// right when collapsed, down when open (the style turns it).
 function applyCollapsed() {
-  if (!organizing) return;
+  if (!organizing && !removing) return;
   let hideBelow = null; // the depth of the collapsed row being hidden under
   for (const row of rows()) {
     if (hideBelow !== null && depthOf(row) > hideBelow) {
@@ -268,13 +272,12 @@ function applyCollapsed() {
     const toggle = row.querySelector(".outline-toggle");
     const closed = !toggle.disabled && collapsed.has(row.dataset.r);
     row.classList.toggle("collapsed", closed);
-    toggle.textContent = closed ? "\u25B8" : "\u25BE"; // right or down
     toggle.setAttribute("aria-expanded", String(!closed));
     if (closed) hideBelow = depthOf(row);
   }
 }
 
-if (organizing) {
+if (organizing || removing) {
   applyCollapsed();
 
   // Listening on the outline also covers the rows it receives later.
@@ -371,23 +374,19 @@ function showTarget(target) {
     target.under.classList.add("drop-under");
     return;
   }
+  // The line spans the whole row, as the highlight of a row does.
   let top;
-  // The line starts at the number, where the indent shows the depth.
-  let left = 0;
   if (target.before) {
     top = target.before.offsetTop;
-    const number = target.before.querySelector(".outline-number");
-    const indent = parseFloat(getComputedStyle(number).paddingLeft) || 0;
-    left = number.getBoundingClientRect().left - outline.getBoundingClientRect().left + indent;
   } else {
     const shown = rows().filter((row) => !row.classList.contains("d-none"));
     const last = shown[shown.length - 1];
     top = last ? last.offsetTop + last.offsetHeight : 0;
   }
   dropLine.style.top = `${top}px`;
-  dropLine.style.left = `${left}px`;
+  dropLine.style.left = "0px";
   const width = outline.querySelector(".outline-row")?.offsetWidth ?? outline.offsetWidth;
-  dropLine.style.width = `${Math.max(0, width - left)}px`;
+  dropLine.style.width = `${width}px`;
   outline.append(dropLine);
 }
 
@@ -534,4 +533,18 @@ if (splitter) {
     splitter.addEventListener("pointerup", end);
     splitter.addEventListener("pointercancel", end);
   });
+}
+
+// Add/remove view: the two lists and the filter bar share one sideways
+// position. The filter bar has no scroll bar of its own; it follows the lists.
+if (removing) {
+  const linked = ["in-area", "filter-bar", "out-area"].map((id) => document.getElementById(id));
+  for (const area of linked) {
+    area.addEventListener("scroll", () => {
+      for (const other of linked) {
+        // Only a change is set, so the scroll events this sets end here.
+        if (other !== area && other.scrollLeft !== area.scrollLeft) other.scrollLeft = area.scrollLeft;
+      }
+    });
+  }
 }

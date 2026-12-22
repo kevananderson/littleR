@@ -142,7 +142,7 @@ r00000053:
   type: interface
   title: Menu on every page.
   requirement: Every page of the user interface shall have the same menu at the top, showing the program name littleR.
-  description: The name links to the index page. The menu items are Requirements, Projects and rNew (r00000239), in that order.
+  description: The name links to the index page. The menu items are Requirements, Projects and rNew (r00000239), in that order. The item of the page shown is marked (r00000249), and the menu stays at the top of the window (r00000250).
   label:
   - gui
 
@@ -637,8 +637,8 @@ r00000164:
 r00000166:
   type: interface
   title: Project submenu.
-  requirement: When a project page is shown, a submenu below the main menu shall offer three views of the project, Organize, Config and Add/Remove, and mark the one shown.
-  description: The Projects item of the main menu stays marked. Choosing a view makes no change.
+  requirement: When a project page is shown, a submenu below the main menu shall start with Project and its p index, then offer three views of the project, Organize, Add/Remove and Config, in that order, and mark the one shown.
+  description: Project and its p index are bold, are not a link, and are set apart from the views by a thin divider (r00000252). The Projects item of the main menu stays marked. Choosing a view makes no change.
   label:
   - gui
   - project
@@ -664,8 +664,8 @@ r00000168:
 r00000169:
   type: interface
   title: Config view.
-  requirement: The config view shall show the project's configuration above the outline, where it can be edited.
-  description: Today the configuration is the project's name. Changes are made as you type, and saved to the files within a second, as on the requirement page. The heading shows the new name once the server accepts it.
+  requirement: The config view shall show the project's configuration, where it can be edited, above the top level of the outline only.
+  description: The rows below the top level are not shown, so there are no chevrons and no labels column. Today the configuration is the project's name. Changes are made as you type, and saved to the files within a second, as on the requirement page. The heading shows the new name once the server accepts it.
   label:
   - gui
   - project
@@ -674,7 +674,7 @@ r00000170:
   type: interface
   title: Add/remove view.
   requirement: The add/remove view shall show, from the top, the project's outline, a filter bar, and the requirements not in the project that pass the filter bar.
-  description: The page fills the window. Each list scrolls on its own, with its own column headers, and the filter bar stays between them. The filter bar works as on the Requirements page (r00000202 to r00000222), holds the values of every requirement, in the project or not, and filters only the lower list. The lower list is sorted by r index and shows each requirement's r index, title, type, component and labels; the outline has no labels column. A requirement anywhere in the outline, at any depth, is not in the lower list. When every requirement is in the project, the list says so.
+  description: The page fills the window. Each list scrolls on its own, with its own column headers, and the filter bar stays between them. The filter bar works as on the Requirements page (r00000202 to r00000222), holds the values of every requirement, in the project or not, and filters only the lower list. The lower list is sorted by r index and shows each requirement's r index, title, type, component and labels; the outline shows labels too (r00000253). A requirement anywhere in the outline, at any depth, is not in the lower list. When every requirement is in the project, the list says so.
   label:
   - gui
   - project
@@ -701,8 +701,8 @@ r00000174:
 r00000178:
   type: interface
   title: Organize row layout.
-  requirement: In the organize view, each row of the outline shall show, from left to right, a triangle, its number, a handle, its r index, its title, its type and its component.
-  description: The handle is three horizontal lines, in its own column, so it is not indented with the number. In the add/remove view the rows are the same, with a minus in place of the triangle. The r index links to the requirement's page, as in r00000161. Every value is in its column (r00000224), whatever the row's depth; only the number is indented. An empty component leaves its column blank.
+  requirement: In the organize view, each row of the outline shall show, from left to right, a chevron, its number, a handle, its r index, its title, its type, its component and its labels.
+  description: The handle is three horizontal lines, in its own column, so it is not indented with the number. In the add/remove view the rows are the same, with a minus before the chevron, set 1rem apart so that one is not clicked for the other. The r index links to the requirement's page, as in r00000161. Every value is in its column (r00000224), whatever the row's depth; only the number is indented. An empty component leaves its column blank.
   label:
   - gui
   - project
@@ -718,9 +718,9 @@ r00000179:
 
 r00000180:
   type: interface
-  title: Collapse triangle.
-  requirement: A row with requirements below it shall have a triangle that collapses them, hiding them, and expands them again.
-  description: The triangle is twice the size of the text. When collapsed, it points right and is always visible. When expanded, it points down and is only visible while the cursor is over it. A row with nothing below it has no triangle.
+  title: Collapse chevron.
+  requirement: On the organize and add/remove views, a row of the outline with requirements below it shall have a chevron that collapses them, hiding them, and expands them again.
+  description: The chevron is always visible. It points right when the row is collapsed and down when it is expanded, turning with a short animation. A row with nothing below it has no chevron. The config view shows only the top level and has no chevrons (r00000169).
   label:
   - gui
   - project
@@ -729,7 +729,7 @@ r00000181:
   type: interface
   title: Collapsed rows remembered.
   requirement: Which rows of a project are collapsed shall be remembered in the browser, and not written to the files.
-  description: 'Collapsing is not a change: it is not undone, and every browser keeps its own.'
+  description: 'Collapsing is not a change: it is not undone, and every browser keeps its own. The organize and add/remove views share them: a row collapsed on one is collapsed on the other.'
   label:
   - gui
   - project
@@ -748,7 +748,7 @@ r00000183:
   type: interface
   title: Drop line.
   requirement: While dragging, a line between two rows shall show that the requirement will go just before the lower row, at its level.
-  description: A line above the first row puts the requirement first at the top level, number 1. A line below the last row puts it last at the top level.
+  description: The line spans the whole width of the row, as the highlight of a row does (r00000184). A line above the first row puts the requirement first at the top level, number 1. A line below the last row puts it last at the top level.
   label:
   - gui
   - project
@@ -960,7 +960,7 @@ r00000223:
   type: interface
   title: Requirements list scrolls alone.
   requirement: On the Requirements page, the main menu, the title, the filter bar and the column headers shall stay at the top of the window, and only the list of requirements shall scroll.
-  description: The page is as tall as the window, and the list fills the space below the column headers. A tall filter bar leaves less room for the list. Other pages scroll as a whole.
+  description: The page is as tall as the window, and the list fills the space below the column headers. A tall filter bar leaves less room for the list. Other pages scroll as a whole, under the menus (r00000250).
   label:
   - gui
 
@@ -968,7 +968,7 @@ r00000224:
   type: interface
   title: Project columns.
   requirement: On every view of a project page, the requirements shall be shown in columns with set starting widths, the same columns in the outline, the filter bar and the list of requirements not in the project, so that they line up.
-  description: 'The columns are: the triangle in the organize view or the minus or plus in the add/remove view, number, handle, r index, title, type, component, and labels in the list of requirements not in the project only. The headers of the list of requirements not in the project do not say Number, since it has no numbers. The lists are only as wide as their columns, not always the whole page. A title too long for its column stays on one line and is cut, ending with "...", and shown whole when the cursor is over it; other text too long for its column wraps.'
+  description: 'The columns are: the chevron in the organize view or the minus or plus and the chevron in the add/remove view, number, handle, r index, title, type, component, and labels (r00000253). The headers of the list of requirements not in the project do not say Number, since it has no numbers. The lists are only as wide as their columns, not always the whole page. A title too long for its column stays on one line and is cut, ending with "...", and shown whole in the pop-up over it (r00000254); other text too long for its column wraps.'
   label:
   - gui
   - project
@@ -1014,7 +1014,7 @@ r00000231:
   type: interface
   title: Requirement indexes in gray boxes.
   requirement: Wherever an r index is shown as a link to its requirement, in the Requirements list and in both lists of a project, it shall be shown in a lightgray box with a black outline, rounded corners and black text, like the other boxes.
-  description: The index stays a link, with the pointing-finger pointer on hover, but its look does not change when it is visited, focused or hovered, and it is not underlined. The index heading on a requirement page is not a link and has no box. The text is the size and weight of the text around it, as in r00000217.
+  description: The index stays a link, with the pointing-finger pointer on hover, but its look does not change when it is visited, focused or hovered, and it is not underlined. The r index in a requirement page's second menu is not a link and has no box (r00000251). The text is the size and weight of the text around it, as in r00000217.
   label:
   - gui
   - requirements
@@ -1031,8 +1031,8 @@ r00000232:
 r00000233:
   type: interface
   title: Project page heading.
-  requirement: The heading of a project page shall show the p index first, in small gainsboro text, then the project name at the full heading size.
-  description: The gainsboro matches the box of p indexes on the Projects page (r00000232). The name is the part of the heading that changes when the name is edited in the config view.
+  requirement: The heading of a project page shall show only the project name.
+  description: The p index is shown in the project submenu (r00000166). The heading changes when the name is edited in the config view.
   label:
   - gui
   - project
@@ -1040,8 +1040,8 @@ r00000233:
 r00000234:
   type: interface
   title: Delete button.
-  requirement: A requirement page shall have a red Delete button below the labels that, after the browser asks to confirm, deletes the requirement and goes to the Requirements page.
-  description: The confirmation names the r index and title, lists the projects that hold the requirement, such as p000001 littleR, and says that the delete cannot be undone. Changes typed on the page but not sent yet are dropped; those already sent are made first. If the delete is refused, the problem is shown on the page and the page stays.
+  requirement: A requirement page shall have a faint red Delete button below the labels, at the right end of the page, that, after the browser asks to confirm, deletes the requirement and goes to the Requirements page.
+  description: The button is small, with a mistyrose outline and lightcoral text, so that it is passed over until it is looked for, and turns solid red under the cursor. The confirmation names the r index and title, lists the projects that hold the requirement, such as p000001 littleR, and says that the delete cannot be undone. Changes typed on the page but not sent yet are dropped; those already sent are made first. If the delete is refused, the problem is shown on the page and the page stays.
   label:
   - gui
   - requirement editing
@@ -1111,3 +1111,63 @@ r00000248:
   requirement: The third row of the filter bar shall be labeled "Filter Text" and display the English statement that describes the filter options selected.
   label:
   - filter
+
+r00000249:
+  type: interface
+  title: Current menu item marked.
+  requirement: In the main menu, the item of the page shown shall have a slightly darker background than the menu, filling the bar from its top to its bottom.
+  description: Requirements is marked on the Requirements page and requirement pages, Projects on the Projects page and project pages, and rNew on the New Requirement page.
+  label:
+  - gui
+
+r00000250:
+  type: interface
+  title: Menus stay at the top.
+  requirement: The main menu and, where a page has one, its second menu shall stay at the top of the window while the page scrolls under them.
+  description: The column headers of a project's outline stick just below the menus. Pages whose lists scroll by themselves, such as the Requirements page and the add/remove view, already keep their tops in place (r00000223).
+  label:
+  - gui
+
+r00000251:
+  type: interface
+  title: Requirement page second menu.
+  requirement: A requirement page shall have a second menu below the main menu that starts with Requirement and its r index, and shall have no heading.
+  description: The r index is the one that turns red when a change is refused (r00000120). The second menu follows r00000252.
+  label:
+  - gui
+  - requirement editing
+
+r00000252:
+  type: interface
+  title: Second menus name what is shown.
+  requirement: A second menu shall start with the kind and index of what the page shows, such as Requirement r00000012 or Project p000001, in bold, which is not a link.
+  description: When links follow it, a thin vertical divider sets it apart from them.
+  label:
+  - gui
+
+r00000253:
+  type: interface
+  title: Labels in the project outline.
+  requirement: On the organize and add/remove views, each row of a project's outline shall show the requirement's labels in a Labels column.
+  description: The labels are boxed as in the Requirements list. The column is resizable like the others (r00000225). The config view has no labels column.
+  label:
+  - gui
+  - label
+  - project
+
+r00000254:
+  type: interface
+  title: Requirement pop-up.
+  requirement: Resting the cursor on a requirement's title or r index, in the Requirements list and in both lists of a project, shall show a pop-up with its type, title and requirement.
+  description: The pop-up shows after half a second, below and to the right of the cursor, inside the window, at most 30rem wide, with the whole requirement text. It goes away when the cursor leaves, when the page scrolls, on a click or a key, and while a requirement is dragged. It replaces the browser's own tooltip.
+  label:
+  - gui
+
+r00000255:
+  type: interface
+  title: Lists scroll sideways together.
+  requirement: In the add/remove view, scrolling either list sideways shall scroll the other list and the filter bar to the same place, so that their columns stay lined up.
+  description: Each list keeps its own sideways scroll bar, and moving either one moves both. The filter bar has no sideways scroll bar of its own; it follows the lists.
+  label:
+  - gui
+  - project

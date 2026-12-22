@@ -21,15 +21,32 @@
     .index-badge, .index-badge:visited, .index-badge:hover, .index-badge:focus { background-color: lightgray; color: #000; border: 1px solid #000; text-decoration: none; }
     /* Project indexes: the same, in a lighter gray. */
     .p-index-badge, .p-index-badge:visited, .p-index-badge:hover, .p-index-badge:focus { background-color: gainsboro; }
+    /* The menus stay at the top of the window while the page scrolls under
+       them. Their height is kept in --menu-height, for what sticks below them. */
+    body > header { position: sticky; top: 0; z-index: 1020; }
+    /* The top menu: the item of the current page is a slightly darker band,
+       from the top of the bar to its bottom. */
+    .main-menu { padding-top: 0; padding-bottom: 0; }
+    .main-menu .navbar-nav .nav-link { padding: 1rem 0.75rem; }
+    .main-menu .navbar-nav .nav-link.active { background-color: var(--bs-secondary-bg); }
+    /* The second menu starts with what the page shows, in bold, which is not a link. */
+    .submenu-name { font-weight: bold; padding: 0.5rem 0; }
   </style>
   <script>
     // A page the browser restores when going back may be out of date: load it again.
     window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
+    // The height of the menus, for the column headers that stick below them.
+    window.addEventListener("DOMContentLoaded", () => {
+      const header = document.querySelector("body > header");
+      const keep = () => document.documentElement.style.setProperty("--menu-height", `${header.offsetHeight}px`);
+      new ResizeObserver(keep).observe(header);
+      keep();
+    });
   </script>
 </head>
 <body{% block body_class %}{% endblock %}>
-  <header class="mb-4">
-  <nav class="navbar navbar-expand bg-body-tertiary border-bottom">
+  <header>
+  <nav class="navbar navbar-expand bg-body-tertiary border-bottom main-menu">
     <div class="container-fluid">
       <a class="navbar-brand" href="/">littleR</a>
       {% block menu %}
@@ -49,7 +66,7 @@
   </nav>
   {% block submenu %}{% endblock %}
   </header>
-  <main class="container-fluid">
+  <main class="container-fluid mt-4">
     {% block content %}{% endblock %}
   </main>
 </body>

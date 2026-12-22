@@ -5,9 +5,11 @@
 {% block submenu %}
 <nav class="bg-body-tertiary border-bottom px-3" aria-label="Project views">
   <ul class="nav nav-underline">
+    <li class="nav-item submenu-name">Project {{ p }}</li>
+    <li class="vr my-2" aria-hidden="true"></li>
     <li class="nav-item"><a class="nav-link{% if mode == "organize" %} active{% endif %}"{% if mode == "organize" %} aria-current="page"{% endif %} href="/project/{{ p }}">Organize</a></li>
-    <li class="nav-item"><a class="nav-link{% if mode == "config" %} active{% endif %}"{% if mode == "config" %} aria-current="page"{% endif %} href="/project/{{ p }}/config">Config</a></li>
     <li class="nav-item"><a class="nav-link{% if mode == "add-remove" %} active{% endif %}"{% if mode == "add-remove" %} aria-current="page"{% endif %} href="/project/{{ p }}/add-remove">Add/Remove</a></li>
+    <li class="nav-item"><a class="nav-link{% if mode == "config" %} active{% endif %}"{% if mode == "config" %} aria-current="page"{% endif %} href="/project/{{ p }}/config">Config</a></li>
   </ul>
 </nav>
 {% endblock %}
@@ -20,11 +22,11 @@
   <div class="c-title">Title<span class="resize" data-column="title"></span></div>
   <div class="c-type">Type<span class="resize" data-column="type"></span></div>
   <div class="c-component">Component<span class="resize" data-column="component"></span></div>
-  <div class="c-label">{% if lower %}Labels{% endif %}<span class="resize" data-column="label"></span></div>
+  <div class="c-label">Labels<span class="resize" data-column="label"></span></div>
 </div>
 {% endmacro %}
 {% block content %}
-<h1 id="project" data-undo="/project/{{ p }}/undo" data-redo="/project/{{ p }}/redo"><small class="fs-5" style="color: gainsboro">{{ p }}</small> <span id="project-name">{{ project.config.name }}</span></h1>
+<h1 id="project" data-undo="/project/{{ p }}/undo" data-redo="/project/{{ p }}/redo"><span id="project-name">{{ project.config.name }}</span></h1>
 <p class="text-body-secondary">Changes are saved to the files within a second.
 Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it (⌘Z and ⌘⇧Z on a Mac).</p>
 
@@ -99,7 +101,7 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
 <style>
   /* The columns, shared by the lists and the filter bar so that they line up.
      Their widths can be changed by dragging the edges of the headers. */
-  :root { --c-ctl: 3rem; --c-number: 5rem; --c-handle: 2rem; --c-r: 7rem; --c-title: 26rem; --c-type: 8rem; --c-component: 9rem; --c-label: 20rem; }
+  :root { --c-ctl: 5.5rem; --c-number: 5rem; --c-handle: 2rem; --c-r: 7rem; --c-title: 26rem; --c-type: 8rem; --c-component: 9rem; --c-label: 20rem; }
   .pgrid { display: grid; width: max-content; grid-template-columns: var(--c-ctl) var(--c-number) var(--c-handle) var(--c-r) var(--c-title) var(--c-type) var(--c-component) var(--c-label); }
   .pgrid > * { position: relative; min-width: 0; padding: 0.25rem 0.5rem; overflow-wrap: anywhere; }
   .prow { border-bottom: 1px solid var(--bs-border-color); align-items: center; }
@@ -108,10 +110,16 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
   .filter-row > * { padding-top: 0.15rem; padding-bottom: 0.15rem; }
   /* Clear all spans the columns of the buttons, number, handle and index. */
   .c-clear { grid-column: 1 / span 4; }
-  /* Organize and config have no labels column. */
-  #lists:not(.mode-add-remove) .pgrid { grid-template-columns: var(--c-ctl) var(--c-number) var(--c-handle) var(--c-r) var(--c-title) var(--c-type) var(--c-component); }
-  #lists:not(.mode-add-remove) .c-label { display: none; }
-  .pheader { position: sticky; top: 0; z-index: 2; background-color: var(--bs-body-bg); }
+  /* Config has no labels column, and shows only the top level, which has
+     nothing to collapse. */
+  #lists.mode-config .pgrid { grid-template-columns: var(--c-ctl) var(--c-number) var(--c-handle) var(--c-r) var(--c-title) var(--c-type) var(--c-component); }
+  #lists.mode-config .c-label { display: none; }
+  #lists.mode-config .outline-row:not([data-depth="0"]) { display: none; }
+  #lists.mode-config .outline-toggle { display: none; }
+  /* The column headers stick below the menus, or at the top of a list that
+     scrolls by itself. */
+  .pheader { position: sticky; top: var(--menu-height, 0); z-index: 2; background-color: var(--bs-body-bg); }
+  body.fixed-top-page .pheader { top: 0; }
   /* The controls of each view. */
   #outline:not(.organizing) .organize-only { display: none; }
   #outline:not(.removing) .remove-only { display: none; }
@@ -119,10 +127,12 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
   #outline:not(.organizing):not(.removing) .outline-handle { display: none; }
   #outline { position: relative; }
   .outline-handle { cursor: grab; user-select: none; touch-action: none; }
-  .outline-toggle { border: 0; background: none; padding: 0; width: 2rem; font-size: 2em; line-height: 1; opacity: 0; }
-  .outline-toggle:not(:disabled):hover { opacity: 1; }
+  /* The chevron points right on a collapsed row, and turns down when open. */
+  .outline-toggle { border: 0; background: none; padding: 0; width: 1.5rem; font-size: 1.6em; line-height: 1; transition: transform 0.15s; }
+  .outline-row:not(.collapsed) .outline-toggle { transform: rotate(90deg); }
   .outline-toggle:disabled { visibility: hidden; }
-  .outline-row.collapsed .outline-toggle { opacity: 1; }
+  /* Room between the minus and the chevron, so that one is not clicked for the other. */
+  .outline-remove { margin-right: 1rem; }
   /* Dragging. */
   body.dragging, body.dragging .outline-handle { cursor: grabbing; user-select: none; }
   .outline-row.moving { opacity: 0.4; }
@@ -132,7 +142,7 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
      them; the line above the filter bar is dragged to share the room. */
   #lists.mode-add-remove { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #lists.mode-add-remove .list-area { flex: 1 1 0; min-height: 3rem; overflow: auto; }
-  #lists.mode-add-remove #filter-bar { flex: none; }
+  #lists.mode-add-remove #filter-bar { flex: none; overflow-x: hidden; }
   /* A requirement of the outline dragged over the lower list is removed when dropped. */
   #out-area.drop-remove { outline: 2px solid var(--bs-danger); outline-offset: -2px; background-color: var(--bs-danger-bg-subtle); }
   #splitter { flex: none; height: 6px; cursor: row-resize; background-color: var(--bs-secondary-bg); }
@@ -141,4 +151,5 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
 {% include "filter_style.html" %}
 {% if mode == "add-remove" %}<script src="/static/filter.js"></script>{% endif %}
 <script src="/static/project.js"></script>
+<script src="/static/popup.js"></script>
 {% endblock %}

@@ -2,16 +2,16 @@
 <p class="px-2">This project has no requirements yet.</p>
 {% else %}
 {% for row in outline %}
-<div class="outline-row pgrid prow" data-r="{{ row.r }}" data-depth="{{ row.depth }}">
-  <div class="c-ctl"><button type="button" class="outline-toggle organize-only"{% if !row.has_children %} disabled{% endif %} aria-label="Collapse or expand {{ row.r }}">&#9662;</button>
-    <button type="button" class="outline-remove remove-only btn btn-sm btn-outline-danger py-0" title="Remove from the project" aria-label="Remove {{ row.r }} from the project">&minus;</button></div>
+<div class="outline-row pgrid prow" data-r="{{ row.r }}" data-depth="{{ row.depth }}" data-title="{{ row.title }}" data-requirement="{{ row.requirement }}">
+  <div class="c-ctl"><button type="button" class="outline-remove remove-only btn btn-sm btn-outline-danger py-0" title="Remove from the project" aria-label="Remove {{ row.r }} from the project">&minus;</button>
+    <button type="button" class="outline-toggle"{% if !row.has_children %} disabled{% endif %} aria-label="Collapse or expand {{ row.r }}">&rsaquo;</button></div>
   <div class="c-number text-body-secondary"><span class="outline-number" style="padding-left: {{ row.depth }}rem">{{ row.number }}</span></div>
   <div class="c-handle"><span class="outline-handle" title="Drag to move" aria-hidden="true">&#9776;</span></div>
-  <div class="c-r"><a href="/requirement/{{ row.r }}" class="badge index-badge">{{ row.r }}</a></div>
-  <div class="c-title" title="{{ row.text }}">{% if row.text.is_empty() %}<em class="text-body-secondary">(missing)</em>{% else %}{{ row.text }}{% endif %}</div>
+  <div class="c-r"><a href="/requirement/{{ row.r }}" class="badge index-badge has-pop">{{ row.r }}</a></div>
+  <div class="c-title has-pop">{% if row.text.is_empty() %}<em class="text-body-secondary">(missing)</em>{% else %}{{ row.text }}{% endif %}</div>
   <div class="c-type">{% if !row.kind.is_empty() %}<span class="badge border text-body type-badge" style="{{ row.kind_style }}">{{ row.kind }}</span>{% endif %}</div>
   <div class="c-component">{{ row.component }}</div>
-  <div class="c-label"></div>
+  <div class="c-label">{% for label in row.labels %}<span class="badge label-badge me-1">{{ label }}</span>{% endfor %}</div>
 </div>
 {% endfor %}
 {% endif %}
