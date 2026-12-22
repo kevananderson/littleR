@@ -525,14 +525,6 @@ r00000156:
   - server
   - undo
 
-r00000165:
-  type: software
-  title: Requirement shown in place of a title.
-  requirement: Where a requirement has no title, the text of its requirement shall be shown on one line instead, shortened to at most 80 characters ending with an ellipsis.
-  description: This is how r00000124 is met on the Requirements page and the project page.
-  label:
-  - gui
-
 r00000172:
   type: software
   title: Project changes checked.

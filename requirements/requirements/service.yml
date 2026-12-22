@@ -79,5 +79,6 @@ r00000199:
   title: Software Requirements.
   requirement: Software requirements shall be stored, organized, and tracked.
   description: This service of the program defines requirements organization and what information is stored with the requirements.
+  component: requirement
   label:
   - requirements

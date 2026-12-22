@@ -58,6 +58,7 @@ r00000025:
   title: R index format.
   requirement: Each requirement shall be identified by an r index, the letter r followed by exactly 8 digits, such as r00000001, and shall always be written in that form.
   description: The r index is the key each requirement is stored under in its file.
+  component: r-index
   label:
   - index
 
@@ -105,6 +106,7 @@ r00000045:
   type: interface
   title: P index format.
   requirement: Each project shall be identified by a p index, the letter p followed by exactly 6 digits, such as p000001, and shall always be written in that form.
+  component: p-index
   label:
   - index
   - project
