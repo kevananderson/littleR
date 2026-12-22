@@ -3,6 +3,7 @@ pub mod config;
 pub mod error;
 mod file;
 mod history;
+pub mod index_text;
 pub mod orm;
 pub mod problem;
 pub mod project;

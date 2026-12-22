@@ -18,6 +18,7 @@ use data_files::{Item, Orm, RIndex, Requirement};
 use serde::{Deserialize, Serialize};
 
 use super::edit::{self, one_line, text, EditError};
+use super::linked::Known;
 use super::{not_found, render, type_style, PageError};
 
 #[derive(Template)]
@@ -34,6 +35,10 @@ struct RequirementPage {
     /// The projects that hold the requirement, as "p000001 littleR", in
     /// index order and separated by commas; empty if there are none.
     projects: String,
+    /// The indexes that exist, separated by spaces, for the script that
+    /// lists the indexes typed in the fields.
+    known_r: String,
+    known_p: String,
 }
 
 #[derive(Template)]
@@ -67,8 +72,11 @@ pub(super) async fn page(
     if !types.contains(&requirement.kind) {
         types.push(requirement.kind.clone());
     }
+    let known = Known::load(&orm).await?;
     render(&RequirementPage {
         r,
+        known_r: known.r_list(),
+        known_p: known.p_list(),
         type_style: type_style(&config.color, &requirement.kind),
         projects,
         requirement,

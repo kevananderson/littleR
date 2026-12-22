@@ -118,6 +118,8 @@ function sendChanges(leaving) {
   const names = new Set([...changed, ...refused]);
   changed.clear();
   for (const name of names) {
+    // Short indexes are written in full before the field is sent.
+    window.littlerExpandNow?.(textForm.elements[name]);
     const body = new URLSearchParams({ [name]: textForm.elements[name].value });
     const task = async () => {
       const answer = await send(textForm.action, body, leaving);
@@ -133,6 +135,12 @@ function sendChanges(leaving) {
     else inTurn(task);
   }
 }
+
+// The Exit button sends the fields not sent yet before the server stops.
+window.littlerFlush = () => {
+  sendChanges(false);
+  return sending;
+};
 
 // --- Delete ---
 
@@ -211,6 +219,7 @@ function step(url) {
         field.value = value;
       }
       colorTypeSelect();
+      window.littlerShowLinks?.();
       // The fields now show what the server has.
       refused.clear();
       clearProblem();

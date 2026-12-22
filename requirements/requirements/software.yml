@@ -727,3 +727,31 @@ r00000243:
   label:
   - gui
   - server
+
+r00000257:
+  type: software
+  title: Requirement field names no requirement.
+  requirement: The requirement field of a requirement shall not name an r index.
+  description: Requirements are named in the other fields instead. Check and lint report one in the files as an error, but the requirement is still loaded so it can be fixed. The user interface refuses a change or a new requirement that has one, and says why.
+  label:
+  - index
+  - requirements
+
+r00000258:
+  type: software
+  title: p indexes only in projects.
+  requirement: A p index shall be written only in a project's fields, such as its name, and never in any field or label of a requirement.
+  description: The user interface refuses a change or a new requirement that has one, and says why. Check and lint report one in the files as a warning, and the requirement is still loaded. A project's fields may name both projects and requirements.
+  label:
+  - index
+  - project
+  - requirements
+
+r00000262:
+  type: software
+  title: Named indexes checked.
+  requirement: When the files are opened, an index named in the text of a requirement or a project that does not exist shall be reported as a warning.
+  description: This covers the r indexes in every field and label of a requirement but its requirement field, and the r and p indexes in a project's fields. An index counts only as a whole word in lower case, r and 8 digits or p and 6 digits. An r index in a requirement field is an error (r00000257) and a p index in a requirement is a warning (r00000258).
+  label:
+  - errors
+  - index

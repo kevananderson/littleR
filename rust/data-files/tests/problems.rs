@@ -761,3 +761,78 @@ fn programs_take_a_folder() {
         );
     }
 }
+
+/// An r index in a requirement field is an error, a p index anywhere in a
+/// requirement is a warning, and an r index elsewhere that does not exist is
+/// a warning. The requirements still load.
+#[tokio::test]
+async fn finds_indexes_named_in_requirements() {
+    let project = TestProject::new("named-indexes");
+    project.write(
+        SOFTWARE,
+        "\
+r00000003:
+  type: software
+  title: Like r00000001 and r00000009
+  requirement: Not r00000002.
+  description: Part of p000001.
+  label:
+  - p000002
+",
+    );
+    let problems = project.problems().await;
+    assert_eq!(
+        brief(&problems),
+        [
+            (
+                Warning,
+                3,
+                "the `title` field of r00000003 names r00000009, which does not exist"
+            ),
+            (
+                Error,
+                4,
+                "the requirement field of r00000003 names r00000002"
+            ),
+            (
+                Warning,
+                5,
+                "the `description` field of r00000003 names the project p000001"
+            ),
+            (
+                Warning,
+                7,
+                "the `label` field of r00000003 names the project p000002"
+            ),
+        ]
+    );
+    let orm = Orm::open_from(&project.0).unwrap();
+    assert_eq!(orm.requirements().await.unwrap().len(), 3);
+}
+
+/// An r or p index named in a project's fields that does not exist is a
+/// warning; one that exists is fine.
+#[tokio::test]
+async fn finds_missing_indexes_named_in_projects() {
+    let project = TestProject::new("project-indexes");
+    project.write(
+        PROJECT,
+        "config:\n  name: Test p000001 r00000001 p000007 r00000099\n\norganization:\n- r00000001\n",
+    );
+    let problems = project.problems().await;
+    assert_eq!(
+        brief(&problems),
+        [
+            (
+                Warning,
+                0,
+                "the `name` of p000001 names r00000099, which does not exist"
+            ),
+            (
+                Warning,
+                0,
+                "the `name` of p000001 names p000007, which does not exist"
+            ),
+        ]
+    );
+}

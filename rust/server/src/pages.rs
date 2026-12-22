@@ -1,15 +1,19 @@
 //! The pages of the user interface. Their HTML is in the `templates` folder.
 use askama::Template;
 use axum::extract::{FromRef, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use data_files::config::ColorConfig;
-use data_files::{Orm, PIndex, Project, RIndex, Requirement};
+use data_files::{Orm, PIndex, RIndex, Requirement};
 use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::Notify;
 
 mod edit;
+mod linked;
 mod new_requirement;
 mod problems;
 mod project;
@@ -31,6 +35,14 @@ const FILTER_JS: &str = include_str!("../static/filter.js");
 /// The pop-up shown over a requirement's title or r index, on the
 /// Requirements page and the project page.
 const POPUP_JS: &str = include_str!("../static/popup.js");
+/// The Exit button of the menu, on every page.
+const EXIT_JS: &str = include_str!("../static/exit.js");
+/// What the editing pages do with indexes typed in their boxes: write short
+/// ones in full, and list them as links beside the box.
+const INDEXES_JS: &str = include_str!("../static/indexes.js");
+
+/// The address the Exit button sends to.
+const EXIT: &str = "/exit";
 
 /// What every page can use: the data, and whether its problems were
 /// acknowledged.
@@ -38,6 +50,11 @@ const POPUP_JS: &str = include_str!("../static/popup.js");
 struct AppState {
     orm: Orm,
     acknowledged: problems::Acknowledged,
+    /// Told when the Exit button is pressed, to stop the server.
+    exit: Arc<Notify>,
+    /// Different each time the server starts, so that what a page keeps in
+    /// the browser can be kept for one run of the server only.
+    run: Arc<str>,
 }
 
 impl FromRef<AppState> for Orm {
@@ -51,9 +68,20 @@ impl FromRef<AppState> for Orm {
 /// If problems were found when the files were opened, every page leads to the
 /// problems page until the user acknowledges them.
 pub fn router(orm: Orm) -> Router {
+    router_with_exit(orm, Arc::new(Notify::new()))
+}
+
+/// The routes of the user interface, as [`router`] makes them; `exit` is
+/// told when the Exit button is pressed.
+pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
+    let started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
     let state = AppState {
         orm,
         acknowledged: problems::Acknowledged::default(),
+        exit,
+        run: format!("{:x}", started.as_nanos()).into(),
     };
     Router::new()
         .route("/", get(index))
@@ -65,6 +93,7 @@ pub fn router(orm: Orm) -> Router {
             get(new_requirement::page).post(new_requirement::create),
         )
         .route("/requirement/{r}", get(requirement::page))
+        .route("/requirement/{r}/summary", get(requirement_summary))
         .route("/requirement/{r}/text", post(requirement::edit_text))
         .route("/requirement/{r}/labels/add", post(requirement::add_label))
         .route(
@@ -76,6 +105,7 @@ pub fn router(orm: Orm) -> Router {
         .route("/requirement/{r}/delete", post(requirement::delete))
         .route("/projects", get(projects))
         .route("/project/{p}", get(project::organize))
+        .route("/project/{p}/summary", get(project_summary))
         .route(
             "/project/{p}/config",
             get(project::config).post(project::edit_config),
@@ -88,6 +118,7 @@ pub fn router(orm: Orm) -> Router {
         .route("/project/{p}/remove", post(project::remove_requirement))
         .route("/project/{p}/undo", post(project::undo))
         .route("/project/{p}/redo", post(project::redo))
+        .route(EXIT, post(exit_server))
         .route("/static/bootstrap.min.css", get(bootstrap_css))
         .route("/static/requirement.js", get(requirement_js))
         .route("/static/new_requirement.js", get(new_requirement_js))
@@ -95,6 +126,8 @@ pub fn router(orm: Orm) -> Router {
         .route("/static/requirements.js", get(requirements_js))
         .route("/static/filter.js", get(filter_js))
         .route("/static/popup.js", get(popup_js))
+        .route("/static/exit.js", get(exit_js))
+        .route("/static/indexes.js", get(indexes_js))
         .fallback(not_found)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -122,9 +155,20 @@ async fn index(State(orm): State<Orm>) -> Result<Response, PageError> {
 struct RequirementsPage {
     /// The options shown in the filter bar.
     filters: FilterBar,
-    /// Sorted by r index, each with the text shown as its title and the
-    /// style of its type.
-    requirements: Vec<(RIndex, Requirement, String, String)>,
+    /// Sorted by r index.
+    requirements: Vec<ListRow>,
+}
+
+/// One requirement of the Requirements list.
+struct ListRow {
+    r: RIndex,
+    requirement: Requirement,
+    /// What is shown as its title, and its component, as HTML with their r
+    /// indexes boxed.
+    shown: String,
+    component: String,
+    /// The style of its type.
+    style: String,
 }
 
 /// The options of a filter bar: the values some requirement has in each
@@ -174,15 +218,18 @@ impl FilterBar {
 
 async fn requirements(State(orm): State<Orm>) -> Result<Response, PageError> {
     let colors = orm.config().await?.color;
+    let known = linked::Known::load(&orm).await?;
     let mut requirements: Vec<_> = (orm.requirements().await?.into_iter())
-        .map(|(r, requirement)| {
-            let shown = shown_title(&requirement);
-            let style = type_style(&colors, &requirement.kind);
-            (r, requirement, shown, style)
+        .map(|(r, requirement)| ListRow {
+            r,
+            shown: shown_title_html(&requirement, &known),
+            component: known.html(&requirement.component, false),
+            style: type_style(&colors, &requirement.kind),
+            requirement,
         })
         .collect();
-    requirements.sort_by_key(|(r, _, _, _)| *r);
-    let filters = FilterBar::new(requirements.iter().map(|(_, req, _, _)| req), &colors);
+    requirements.sort_by_key(|row| row.r);
+    let filters = FilterBar::new(requirements.iter().map(|row| &row.requirement), &colors);
     render(&RequirementsPage {
         filters,
         requirements,
@@ -199,6 +246,18 @@ fn type_style(colors: &ColorConfig, kind: &str) -> String {
 
 /// The most characters of a requirement shown in place of a missing title.
 const SHOWN_TITLE_LENGTH: usize = 80;
+
+/// [`shown_title`] as HTML, with the r indexes of a title boxed. The
+/// requirement text shown in place of a missing title cannot name a
+/// requirement, so it is left as it is.
+fn shown_title_html(requirement: &Requirement, known: &linked::Known) -> String {
+    let shown = shown_title(requirement);
+    if requirement.title.is_empty() {
+        linked::escape(&shown)
+    } else {
+        known.html(&shown, false)
+    }
+}
 
 /// The text shown as a requirement's title: its title, or, if it has none,
 /// the requirement itself on one line, shortened if it is long.
@@ -221,14 +280,94 @@ fn shown_title(requirement: &Requirement) -> String {
 #[derive(Template)]
 #[template(path = "projects.html")]
 struct ProjectsPage {
-    /// Sorted by p index.
-    projects: Vec<(PIndex, Project)>,
+    /// Sorted by p index, each with its name as HTML, its indexes boxed.
+    projects: Vec<(PIndex, String)>,
 }
 
 async fn projects(State(orm): State<Orm>) -> Result<Response, PageError> {
-    let mut projects: Vec<_> = orm.projects().await?.into_iter().collect();
+    let known = linked::Known::load(&orm).await?;
+    let mut projects: Vec<_> = (orm.projects().await?.into_iter())
+        .map(|(p, project)| (p, known.html(&project.config.name, true)))
+        .collect();
     projects.sort_by_key(|(p, _)| *p);
     render(&ProjectsPage { projects })
+}
+
+/// What the pop-up over a boxed r index shows of its requirement.
+#[derive(serde::Serialize)]
+struct RequirementSummary {
+    #[serde(rename = "type")]
+    kind: String,
+    /// The style of its type's color.
+    style: String,
+    /// Its title as HTML, with its r indexes boxed.
+    title: String,
+    requirement: String,
+}
+
+/// Answers what the pop-up shows of a requirement, at
+/// `/requirement/<r index>/summary`.
+async fn requirement_summary(
+    State(orm): State<Orm>,
+    axum::extract::Path(r): axum::extract::Path<String>,
+) -> Result<Response, PageError> {
+    let requirement = match r.parse::<RIndex>() {
+        Ok(r) => orm.requirement(r).await?,
+        Err(_) => None,
+    };
+    let Some(requirement) = requirement else {
+        return Ok((StatusCode::NOT_FOUND, "No such requirement.").into_response());
+    };
+    let colors = orm.config().await?.color;
+    let known = linked::Known::load(&orm).await?;
+    Ok(axum::Json(RequirementSummary {
+        style: type_style(&colors, &requirement.kind),
+        title: known.html(&requirement.title, false),
+        kind: requirement.kind,
+        requirement: requirement.requirement,
+    })
+    .into_response())
+}
+
+/// What the pop-up over a boxed p index shows of its project.
+#[derive(serde::Serialize)]
+struct ProjectSummary {
+    /// Its name as HTML, with its indexes boxed.
+    name: String,
+    /// How many requirements it holds.
+    count: usize,
+}
+
+/// Answers what the pop-up shows of a project, at
+/// `/project/<p index>/summary`.
+async fn project_summary(
+    State(orm): State<Orm>,
+    axum::extract::Path(p): axum::extract::Path<String>,
+) -> Result<Response, PageError> {
+    let project = match p.parse::<PIndex>() {
+        Ok(p) => orm.project(p).await?,
+        Err(_) => None,
+    };
+    let Some(project) = project else {
+        return Ok((StatusCode::NOT_FOUND, "No such project.").into_response());
+    };
+    let known = linked::Known::load(&orm).await?;
+    Ok(axum::Json(ProjectSummary {
+        name: known.html(&project.config.name, true),
+        count: project.indexes().len(),
+    })
+    .into_response())
+}
+
+/// Stops the server once it has answered, after writing every change to the
+/// files. Answers with no text.
+async fn exit_server(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, edit::EditError> {
+    edit::from_page(&headers)?;
+    state.exit.notify_one();
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 async fn bootstrap_css() -> impl IntoResponse {
@@ -277,6 +416,20 @@ async fn popup_js() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         POPUP_JS,
+    )
+}
+
+async fn exit_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        EXIT_JS,
+    )
+}
+
+async fn indexes_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        INDEXES_JS,
     )
 }
 

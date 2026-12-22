@@ -52,13 +52,13 @@
     </tr>
   </thead>
   <tbody>
-    {% for (r, requirement, shown, style) in requirements %}
-    <tr data-r="{{ r }}" data-type="{{ requirement.kind }}" data-component="{{ requirement.component }}" data-title="{{ requirement.title }}" data-requirement="{{ requirement.requirement }}">
-      <td><a href="/requirement/{{ r }}" class="badge index-badge has-pop">{{ r }}</a></td>
-      <td><span class="badge border text-body type-badge" style="{{ style }}">{{ requirement.kind }}</span></td>
-      <td class="has-pop">{{ shown }}</td>
-      <td>{{ requirement.component }}</td>
-      <td>{% for label in requirement.label %}<span class="badge label-badge me-1">{{ label }}</span>{% endfor %}</td>
+    {% for row in requirements %}
+    <tr data-r="{{ row.r }}" data-type="{{ row.requirement.kind }}" data-component="{{ row.requirement.component }}" data-title="{% if !row.requirement.title.is_empty() %}{{ row.shown }}{% endif %}" data-requirement="{{ row.requirement.requirement }}">
+      <td><a href="/requirement/{{ row.r }}" class="badge index-badge has-pop">{{ row.r }}</a></td>
+      <td><span class="badge border text-body type-badge" style="{{ row.style }}">{{ row.requirement.kind }}</span></td>
+      <td class="has-pop">{{ row.shown|safe }}</td>
+      <td>{{ row.component|safe }}</td>
+      <td>{% for label in row.requirement.label %}<span class="badge label-badge me-1">{{ label }}</span>{% endfor %}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -78,6 +78,5 @@
 </style>
 {% include "filter_style.html" %}
 <script src="/static/filter.js"></script>
-<script src="/static/popup.js"></script>
 <script src="/static/requirements.js"></script>
 {% endblock %}

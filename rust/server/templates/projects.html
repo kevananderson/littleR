@@ -14,10 +14,10 @@
     </tr>
   </thead>
   <tbody>
-    {% for (p, project) in projects %}
+    {% for (p, name) in projects %}
     <tr>
       <td><a href="/project/{{ p }}" class="badge index-badge p-index-badge">{{ p }}</a></td>
-      <td>{{ project.config.name }}</td>
+      <td>{{ name|safe }}</td>
     </tr>
     {% endfor %}
   </tbody>

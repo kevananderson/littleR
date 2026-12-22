@@ -527,6 +527,7 @@ impl OrmActor {
         let mut changed = current.clone();
         let refused = |reason: String| Error::InvalidRequirement { r, reason };
         change(&mut changed).map_err(refused)?;
+        changed.expand_indexes();
         changed.label = self.config.labels.clean_all(&changed.label);
         if let Some(reason) = changed.problem() {
             return Err(refused(reason.into()));
@@ -563,6 +564,7 @@ impl OrmActor {
         let mut changed = current.clone();
         let refused = |reason: String| Error::InvalidProject { p, reason };
         change(&mut changed).map_err(refused)?;
+        changed.expand_indexes();
         if let Some(reason) = changed.problem(&self.requirements) {
             return Err(refused(reason));
         }
@@ -582,6 +584,7 @@ impl OrmActor {
             return Err(Error::NoIndexLeft);
         };
         let refused = |reason: String| Error::InvalidRequirement { r, reason };
+        requirement.expand_indexes();
         requirement.label = self.config.labels.clean_all(&requirement.label);
         if let Some(reason) = requirement.problem() {
             return Err(refused(reason.into()));

@@ -39,15 +39,16 @@ impl Acknowledged {
 }
 
 /// Sends every request to the problems page until the problems are
-/// acknowledged. The problems page itself and the built-in files are always
-/// served.
+/// acknowledged. The problems page itself, the built-in files and Exit are
+/// always served.
 pub(super) async fn require_acknowledgment(
     State(state): State<AppState>,
     request: Request,
     next: Next,
 ) -> Result<Response, PageError> {
     let path = request.uri().path();
-    let always = path == PAGE || path == ACKNOWLEDGE || path.starts_with("/static/");
+    let always =
+        path == PAGE || path == ACKNOWLEDGE || path == super::EXIT || path.starts_with("/static/");
     if always || state.acknowledged.allows_use(&state.orm).await? {
         return Ok(next.run(request).await);
     }

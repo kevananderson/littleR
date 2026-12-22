@@ -5,7 +5,14 @@
 // in the page until Create sends them with the rest of the form. Create
 // sends the form, and the page then goes to the new requirement's page. If
 // the server refuses it, the problem is shown and the form stays as it is.
+//
+// Draft: everything typed is kept in the browser as it is typed, shared by
+// every tab, so the page can be left and come back to. The draft belongs to
+// one run of the server (the form's `data-run`): one from an earlier run is
+// dropped. It is deleted once the server has created the requirement.
 "use strict";
+
+const DRAFT_KEY = "littler:new-requirement";
 
 const EDIT_HEADER = { "x-littler-edit": "1" };
 
@@ -40,6 +47,8 @@ form.addEventListener("submit", async (event) => {
   // Only the Create button creates: Enter in a one-line box does nothing.
   if (event.submitter !== create || create.disabled || sending) return;
   sending = true;
+  // Short indexes are written in full before the form is sent.
+  for (const box of form.querySelectorAll("[data-indexes]")) window.littlerExpandNow?.(box);
   const body = new URLSearchParams(new FormData(form));
   // Labels are on one line each, so a line break separates them.
   body.set("labels", labels.join("\n"));
@@ -47,6 +56,7 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch(form.action, { method: "POST", headers: EDIT_HEADER, body });
     const text = await response.text();
     if (response.ok) {
+      forgetDraft();
       location.href = `/requirement/${text}`;
       return;
     }
@@ -91,6 +101,7 @@ function showLabels() {
       remove.addEventListener("click", () => {
         labels = labels.filter((other) => other !== label);
         showLabels();
+        saveDraft();
       });
       badge.append(remove);
       return badge;
@@ -100,6 +111,7 @@ function showLabels() {
 
 addLabel.addEventListener("submit", (event) => {
   event.preventDefault();
+  window.littlerExpandNow?.(newLabel);
   const label = newLabel.value.trim();
   if (!label) {
     showProblem("Type a label to add.");
@@ -113,4 +125,62 @@ addLabel.addEventListener("submit", (event) => {
   labels = [...labels, label].sort();
   addLabel.reset();
   showLabels();
+  saveDraft();
 });
+
+// --- Draft ---
+
+function saveDraft() {
+  const draft = {
+    run: form.dataset.run,
+    fields: Object.fromEntries(new FormData(form)),
+    labels,
+    newLabel: newLabel.value,
+  };
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  } catch (error) {
+    // Storage may be turned off; the draft then lasts until the page closes.
+  }
+}
+
+function forgetDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch (error) {
+    // Nothing was kept.
+  }
+}
+
+function restoreDraft() {
+  let draft = null;
+  try {
+    draft = JSON.parse(localStorage.getItem(DRAFT_KEY));
+  } catch (error) {
+    draft = null;
+  }
+  if (!draft) return;
+  if (draft.run !== form.dataset.run) {
+    forgetDraft();
+    return;
+  }
+  for (const [name, value] of Object.entries(draft.fields ?? {})) {
+    const field = form.elements[name];
+    // A type no longer configured is not a choice any more.
+    if (field && !(field.tagName === "SELECT" && ![...field.options].some((o) => o.value === value))) {
+      field.value = value;
+    }
+  }
+  labels = Array.isArray(draft.labels) ? draft.labels : [];
+  newLabel.value = draft.newLabel ?? "";
+  typeSelect.dispatchEvent(new Event("change"));
+  showLabels();
+  checkCreate();
+  window.littlerShowLinks?.();
+}
+
+form.addEventListener("input", saveDraft);
+form.addEventListener("change", saveDraft);
+newLabel.addEventListener("input", saveDraft);
+// A draft from another tab of this run shows when the page is opened.
+restoreDraft();

@@ -56,8 +56,8 @@ r00000024:
 r00000025:
   type: interface
   title: R index format.
-  requirement: Each requirement shall be identified by an r index, the letter r followed by exactly 8 digits, such as r00000001, and shall always be written in that form.
-  description: The r index is the key each requirement is stored under in its file.
+  requirement: Each requirement shall be identified by an r index, the letter r followed by exactly 8 digits, and shall always be written in that form.
+  description: The r index is the key each requirement is stored under in its file. For example, r00000001.
   component: r-index
   label:
   - index
@@ -97,7 +97,7 @@ r00000033:
 r00000044:
   type: interface
   title: Project file location and name.
-  requirement: Each project shall be stored in its own YAML file in requirements/projects, named after its p index with the .yml file ending, such as p000001.yml.
+  requirement: Each project shall be stored in its own YAML file in requirements/projects, named after its p index with the .yml file ending.
   label:
   - data storage
   - project
@@ -105,7 +105,7 @@ r00000044:
 r00000045:
   type: interface
   title: P index format.
-  requirement: Each project shall be identified by a p index, the letter p followed by exactly 6 digits, such as p000001, and shall always be written in that form.
+  requirement: Each project shall be identified by a p index, the letter p followed by exactly 6 digits, and shall always be written in that form.
   component: p-index
   label:
   - index
@@ -316,8 +316,8 @@ r00000091:
 r00000092:
   type: interface
   title: Requirement page address.
-  requirement: The page of a requirement shall be served at /requirement/ followed by its r index, such as /requirement/r00000001.
-  description: An invalid r index, or one with no requirement, shows the page not found error page.
+  requirement: The page of a requirement shall be served at /requirement/ followed by its r index.
+  description: For example, /requirement/r00000001. An invalid r index, or one with no requirement, shows the page not found error page.
   label:
   - gui
   - server
@@ -450,9 +450,9 @@ r00000114:
 
 r00000117:
   type: interface
-  title: User can stop the gui on the menu.
-  requirement: The menu shall have a stop x in the right hand side that will close the gui tab and stop the editor server.
-  description: One final write to file is accomplished prior to shutdown. Closing this way exits the program cleanly.
+  title: Exit button on the menu.
+  requirement: The menu shall have an Exit button at its right end that sends the changes the page has not sent yet, stops the server once it has written every change to the files, and closes the tab.
+  description: The button is orange with black text, as clear all is, and does not ask to confirm. Browsers only let a page close a tab that a script opened, so when the tab stays open the page says that littleR has stopped and the tab can be closed. Closing this way exits the program cleanly, as Ctrl+C does.
   label:
   - gui
 
@@ -1022,8 +1022,8 @@ r00000231:
 r00000232:
   type: interface
   title: Project indexes in gray boxes.
-  requirement: Wherever a p index is shown as a link to its project, on the Projects page, it shall be boxed as r indexes are (r00000231), but in gainsboro, a lighter gray than the lightgray of r indexes.
-  description: Like an r index, it stays a link with the pointing-finger pointer on hover, keeps its look when visited, focused or hovered, and is not underlined.
+  requirement: Wherever a p index is shown as a link to its project, on the Projects page, it shall be boxed as r indexes are, but in gainsboro, a lighter gray than the lightgray of r indexes.
+  description: r indexes are boxed as in r00000231. Like an r index, it stays a link with the pointing-finger pointer on hover, keeps its look when visited, focused or hovered, and is not underlined.
   label:
   - gui
   - project
@@ -1041,7 +1041,7 @@ r00000234:
   type: interface
   title: Delete button.
   requirement: A requirement page shall have a faint red Delete button below the labels, at the right end of the page, that, after the browser asks to confirm, deletes the requirement and goes to the Requirements page.
-  description: The button is small, with a mistyrose outline and lightcoral text, so that it is passed over until it is looked for, and turns solid red under the cursor. The confirmation names the r index and title, lists the projects that hold the requirement, such as p000001 littleR, and says that the delete cannot be undone. Changes typed on the page but not sent yet are dropped; those already sent are made first. If the delete is refused, the problem is shown on the page and the page stays.
+  description: The button is small, with a mistyrose outline and lightcoral text, so that it is passed over until it is looked for, and turns solid red under the cursor. The confirmation names the r index and title, lists the projects that hold the requirement by p index and name, and says that the delete cannot be undone. Changes typed on the page but not sent yet are dropped; those already sent are made first. If the delete is refused, the problem is shown on the page and the page stays.
   label:
   - gui
   - requirement editing
@@ -1049,8 +1049,8 @@ r00000234:
 r00000236:
   type: interface
   title: Index config section.
-  requirement: The config file shall have an [index] section with last-r, the highest r index ever used, and last-p, the highest p index ever used, written as indexes such as "r00000233" and "p000001".
-  description: Both are optional. When the files are opened, each is raised to the highest index in the files if that is higher, so a file without the section still works. The section is written each time a requirement is deleted, before anything is deleted, and only it is changed; the rest of the file stays as it is. If the file cannot be read or is not TOML, the delete is refused.
+  requirement: The config file shall have an [index] section with last-r, the highest r index ever used, and last-p, the highest p index ever used, written as indexes in the form used in the files.
+  description: For example, last-r = "r00000233". Both are optional. When the files are opened, each is raised to the highest index in the files if that is higher, so a file without the section still works. The section is written each time a requirement is deleted, before anything is deleted, and only it is changed; the rest of the file stays as it is. If the file cannot be read or is not TOML, the delete is refused.
   label:
   - configuration
   - index
@@ -1140,8 +1140,8 @@ r00000251:
 r00000252:
   type: interface
   title: Second menus name what is shown.
-  requirement: A second menu shall start with the kind and index of what the page shows, such as Requirement r00000012 or Project p000001, in bold, which is not a link.
-  description: When links follow it, a thin vertical divider sets it apart from them.
+  requirement: A second menu shall start with the kind and index of what the page shows, such as Requirement and its r index, or Project and its p index, in bold, which is not a link.
+  description: For example, Requirement r00000012. When links follow it, a thin vertical divider sets it apart from them.
   label:
   - gui
 
@@ -1158,8 +1158,8 @@ r00000253:
 r00000254:
   type: interface
   title: Requirement pop-up.
-  requirement: Resting the cursor on a requirement's title or r index, in the Requirements list and in both lists of a project, shall show a pop-up with its type, title and requirement.
-  description: The pop-up shows after half a second, below and to the right of the cursor, inside the window, at most 30rem wide, with the whole requirement text. It goes away when the cursor leaves, when the page scrolls, on a click or a key, and while a requirement is dragged. It replaces the browser's own tooltip.
+  requirement: Resting the cursor on a requirement's title in the Requirements list or in either list of a project, or on any boxed link to a requirement on any page, shall show a pop-up with its type, title and requirement; resting it on a boxed link to a project shall show the project's name and how many requirements it holds.
+  description: This covers the boxed links beside the boxes of the editing pages (r00000260) and those in shown text (r00000261). A pop-up for a boxed link is asked of the server (r00000265) the first time. A box of an index that does not exist has no pop-up; it says No such requirement or No such project under the cursor. The pop-up shows after half a second, below and to the right of the cursor, inside the window, at most 30rem wide, with the whole requirement text. It goes away when the cursor leaves, when the page scrolls, on a click or a key, and while a requirement is dragged. It replaces the browser's own tooltip.
   label:
   - gui
 
@@ -1171,3 +1171,69 @@ r00000255:
   label:
   - gui
   - project
+
+r00000256:
+  type: interface
+  title: New requirement draft kept.
+  requirement: Everything typed on the New Requirement page shall be kept in the browser while the server runs, so the page can be left and come back to, and shall be deleted once the server has created the requirement.
+  description: The draft holds the type, every field, the labels added and the text in the New label box. It is shared by every tab of the browser. It belongs to one run of the server, marked with an id the server picks when it starts, and a draft from an earlier run is dropped. There is no button to clear it.
+  label:
+  - gui
+  - requirement editing
+
+r00000259:
+  type: interface
+  title: Short indexes written in full.
+  requirement: On the editing pages, an r index typed with fewer than 8 digits shall be written in full, in every field of a requirement but the requirement field, and in its labels; in a project's fields, a p index typed with fewer than 6 digits shall also be written in full.
+  description: For example, r12 becomes r00000012. Only a whole word in lower case counts, r and 1 to 7 digits or p and 1 to 5 digits, and not 0. A short index is written in full as soon as the word ends, when a space, punctuation or a new line is typed after it, and when the field is sent; the word still being typed is left alone. The server writes them in full too, whatever the page sends. An index is written in full even if it does not exist yet.
+  label:
+  - gui
+  - index
+  - requirement editing
+
+r00000260:
+  type: interface
+  title: Indexes listed beside the boxes.
+  requirement: On the editing pages, the indexes written in each box that may hold them shall be listed in a column to its right, as boxed links to their pages, while the text in the box stays as it is typed.
+  description: The column is 14rem wide, with the indexes one under another, once each, in the order written, and is updated as the text changes. The boxes are title, description, assumptions and component on the requirement page and the New Requirement page, and the name on a project's config view. The requirement field has no column. An index that does not exist is shown as in r00000261.
+  label:
+  - gui
+  - index
+  - requirement editing
+
+r00000261:
+  type: interface
+  title: Indexes in shown text are boxed links.
+  requirement: Wherever the text of a requirement or a project is shown rather than edited, each r index written in it, and each p index written in a project's text, shall be shown as a boxed link to its page, and an index that does not exist as a pale red box with a line through it that is not a link.
+  description: This covers every field but the requirement field, which cannot name a requirement. Today the text is shown in the Requirements list and both lists of a project (titles and components), the pop-up, the Projects list and the project heading; pages added later do the same. The boxes are those of r00000231 and r00000232. The missing box is mistyrose with a lightcoral outline, keeps that look under the cursor, which does not turn into a pointing finger, and says No such requirement or No such project there.
+  label:
+  - gui
+  - index
+
+r00000263:
+  type: interface
+  title: Exit address.
+  requirement: The Exit button shall send its request to /exit, which stops the server only when the request carries the header the littleR pages send with their edits.
+  description: The server answers before it stops. The address is served even before the problems found when the files were opened are acknowledged.
+  label:
+  - gui
+  - server
+
+r00000264:
+  type: interface
+  title: Refused text has a red border.
+  requirement: On the requirement page and the New Requirement page, a box whose text would be refused shall have a red border, while the text is typed and when the page opens.
+  description: The requirement box is red when it names an r index or a p index, or is blank; on the New Requirement page it is not red while blank until something has been typed in it, as Create is grayed out then. Title, description, assumptions and component are red when they name a p index. This covers text that came from the files with the problem. The rules are those of r00000257 and r00000258.
+  label:
+  - gui
+  - index
+  - requirement editing
+
+r00000265:
+  type: interface
+  title: Pop-up addresses.
+  requirement: What the pop-up shows of a requirement shall be served as JSON at /requirement/ followed by its r index and /summary, and of a project at /project/ followed by its p index and /summary.
+  description: A requirement's answer holds its type, the style of its type's color, its title as HTML with its r indexes boxed, and its requirement. A project's holds its name as HTML with its indexes boxed and how many requirements it holds. An index that does not exist, or is not valid, gets not found.
+  label:
+  - gui
+  - server

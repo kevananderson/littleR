@@ -5,7 +5,7 @@
 <h1>New Requirement</h1>
 <p class="text-body-secondary">The requirement gets the next r index when it is created, and its page opens to go on editing it. Fields marked with * are required.</p>
 
-<form id="new-requirement" action="/requirement/new" method="post" class="mb-4">
+<form id="new-requirement" action="/requirement/new" method="post" class="mb-4" data-run="{{ run }}">
   <div class="mb-3">
     <label for="type" class="form-label">Type</label>
     <select id="type" name="type" class="form-select"{% if let Some((_, style)) = types.first() %} style="{{ style }}"{% endif %}>
@@ -16,23 +16,35 @@
   </div>
   <div class="mb-3">
     <label for="title" class="form-label">Title</label>
-    <input id="title" name="title" class="form-control">
+    <div class="d-flex gap-3">
+      <input id="title" name="title" class="form-control" data-indexes="r" data-refuse="p">
+      <div class="index-links" data-for="title"></div>
+    </div>
   </div>
   <div class="mb-3">
     <label for="requirement" class="form-label">Requirement <span class="text-danger" title="Required">*</span></label>
-    <textarea id="requirement" name="requirement" class="form-control" rows="3"></textarea>
+    <textarea id="requirement" name="requirement" class="form-control" rows="3" data-refuse="r p typed-empty"></textarea>
   </div>
   <div class="mb-3">
     <label for="description" class="form-label">Description</label>
-    <textarea id="description" name="description" class="form-control" rows="3"></textarea>
+    <div class="d-flex gap-3">
+      <textarea id="description" name="description" class="form-control" rows="3" data-indexes="r" data-refuse="p"></textarea>
+      <div class="index-links" data-for="description"></div>
+    </div>
   </div>
   <div class="mb-3">
     <label for="assumptions" class="form-label">Assumptions</label>
-    <textarea id="assumptions" name="assumptions" class="form-control" rows="2"></textarea>
+    <div class="d-flex gap-3">
+      <textarea id="assumptions" name="assumptions" class="form-control" rows="2" data-indexes="r" data-refuse="p"></textarea>
+      <div class="index-links" data-for="assumptions"></div>
+    </div>
   </div>
   <div class="mb-3">
     <label for="component" class="form-label">Component</label>
-    <input id="component" name="component" class="form-control">
+    <div class="d-flex gap-3">
+      <input id="component" name="component" class="form-control" data-indexes="r" data-refuse="p">
+      <div class="index-links" data-for="component"></div>
+    </div>
   </div>
 </form>
 
@@ -40,12 +52,14 @@
 <div id="labels" class="mb-3"><span class="text-body-secondary">No labels.</span></div>
 <form id="add-label" class="d-flex gap-2 mb-4" style="max-width: 30rem">
   <label for="new-label" class="visually-hidden">New label</label>
-  <input id="new-label" class="form-control" placeholder="New label">
+  <input id="new-label" class="form-control" placeholder="New label" data-indexes="r">
   <button type="submit" class="btn btn-secondary">Add</button>
 </form>
 
 <button type="submit" form="new-requirement" id="create" class="btn btn-success" disabled>Create</button>
 
 <div id="problem" class="alert alert-danger shadow position-fixed bottom-0 start-50 translate-middle-x mb-3 d-none" role="alert" style="max-width: 40rem; z-index: 1050"></div>
+<div id="known-indexes" data-r="{{ known_r }}" data-p="{{ known_p }}" hidden></div>
+<script src="/static/indexes.js"></script>
 <script src="/static/new_requirement.js"></script>
 {% endblock %}

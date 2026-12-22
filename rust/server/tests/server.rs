@@ -971,8 +971,9 @@ async fn project_views_are_chosen_in_a_submenu() {
             page.contains(r#"<a href="/requirement/r00000010""#),
             "{path}"
         );
-        let editing =
-            page.contains(r#"<input id="name" name="name" class="form-control" value="Small">"#);
+        let editing = page.contains(
+            r#"<input id="name" name="name" class="form-control" value="Small" data-indexes="rp">"#,
+        );
         assert_eq!(editing, label == "Config", "{path}");
         let adding = page.contains(r#"<div id="available""#);
         assert_eq!(adding, label == "Add/Remove", "{path}");
@@ -1622,7 +1623,9 @@ async fn the_new_requirement_page_has_an_empty_form() {
     assert!(page.contains(r#"<button type="submit" form="new-requirement" id="create" class="btn btn-success" disabled>Create</button>"#));
     // Labels are added as on the requirement page.
     assert!(page.contains(r#"<h2 class="h5">Labels</h2>"#));
-    assert!(page.contains(r#"<input id="new-label" class="form-control" placeholder="New label">"#));
+    assert!(page.contains(
+        r#"<input id="new-label" class="form-control" placeholder="New label" data-indexes="r">"#
+    ));
     assert!(!page.contains("unmet"));
     assert!(page.contains(r#"<script src="/static/new_requirement.js"></script>"#));
     let (status, content_type, script) = get("new-page", "/static/new_requirement.js").await;
@@ -1771,7 +1774,7 @@ async fn titles_and_indexes_have_a_pop_up() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(content_type, "text/javascript; charset=utf-8");
     assert!(script.contains("const POPUP_DELAY_MS = 500;"));
-    assert!(script.contains(r#"closest(".has-pop")"#));
+    assert!(script.contains(r#"closest?.(".has-pop, a.index-badge")"#));
 }
 
 /// Delete is a faint button at the right end of the requirement page.
@@ -1795,4 +1798,267 @@ async fn the_add_remove_lists_scroll_sideways_together() {
     let (_, _, script) = get("scroll-together-js", "/static/project.js").await;
     assert!(script.contains(r#"["in-area", "filter-bar", "out-area"]"#));
     assert!(script.contains("other.scrollLeft = area.scrollLeft"));
+}
+
+/// Every page has an orange Exit button at the right end of the menu.
+#[tokio::test]
+async fn the_menu_has_an_exit_button() {
+    let (_, _, page) = get("exit-button", "/requirements").await;
+    assert!(page.contains(
+        r#"<button type="button" id="exit" class="btn btn-sm exit-button" title="Stop littleR and close this tab">Exit</button>"#
+    ));
+    assert!(page.contains(
+        ".exit-button { --bs-btn-bg: orange; --bs-btn-border-color: orange; --bs-btn-color: #000;"
+    ));
+    assert!(page.contains(r#"<script src="/static/exit.js"></script>"#));
+    let (status, content_type, script) = get("exit-js", "/static/exit.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(content_type, "text/javascript; charset=utf-8");
+    assert!(script.contains("await window.littlerFlush?.();"));
+    assert!(script.contains("window.close();"));
+    assert!(script.contains("littleR has stopped."));
+    // The editing pages send what they have not sent yet.
+    for path in ["/static/requirement.js", "/static/project.js"] {
+        let (_, _, script) = get("exit-flush", path).await;
+        assert!(script.contains("window.littlerFlush = () => {"), "{path}");
+    }
+}
+
+/// Exit is only taken from a littleR page, and stops the server, which
+/// writes its changes first.
+#[tokio::test]
+async fn exit_stops_the_server() {
+    let orm = orm("exit-run", "[server]\nport = 0");
+    let (status, _) = post(&orm, "/exit", "", false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let server = Server::new(orm).await.unwrap();
+    let address = server
+        .url()
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .to_string();
+    let running = tokio::spawn(server.run());
+    let mut stream = tokio::net::TcpStream::connect(&address).await.unwrap();
+    let request = format!(
+        "POST /exit HTTP/1.1\r\nHost: {address}\r\nx-littler-edit: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).await.unwrap();
+    assert!(response.starts_with("HTTP/1.1 204"), "{response}");
+    let stopped = tokio::time::timeout(std::time::Duration::from_secs(5), running).await;
+    assert!(matches!(stopped, Ok(Ok(Ok(())))));
+}
+
+/// The rNew page keeps its draft for one run of the server.
+#[tokio::test]
+async fn the_new_requirement_page_keeps_a_draft() {
+    let (_, _, page) = get("draft", "/requirement/new").await;
+    let run = page
+        .split(r#"data-run=""#)
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap()
+        .to_string();
+    assert!(!run.is_empty());
+    let (_, _, other) = get("draft-other", "/requirement/new").await;
+    assert!(!other.contains(&format!(r#"data-run="{run}""#)));
+    let (_, _, script) = get("draft-js", "/static/new_requirement.js").await;
+    assert!(script.contains(r#"const DRAFT_KEY = "littler:new-requirement";"#));
+    assert!(script.contains("if (draft.run !== form.dataset.run) {"));
+    assert!(script.contains("forgetDraft();\n      location.href"));
+}
+
+/// A requirement may not name a requirement in its requirement field, nor a
+/// project anywhere; short r indexes in its other fields are written in full.
+#[tokio::test]
+async fn indexes_in_requirement_edits() {
+    let orm = orm("named-indexes", "");
+    let path = "/requirement/r00000002/text";
+    let (status, message) = post(&orm, path, "requirement=See+r00000001.", true).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        message,
+        "The requirement text must not name a requirement; name it in the description instead."
+    );
+    let (status, message) = post(&orm, path, "description=Part+of+p000001.", true).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        message,
+        "A requirement must not name a project; p indexes belong in project fields."
+    );
+    let (status, _) = post(
+        &orm,
+        "/requirement/r00000002/labels/add",
+        "label=p000001",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = post(
+        &orm,
+        "/requirement/new",
+        "type=service&requirement=In+p000001.",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = post(&orm, path, "title=Like+r1+and+r99", true).await;
+    assert_eq!(status, StatusCode::OK);
+    let r2 = orm
+        .requirement("r00000002".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(r2.title, "Like r00000001 and r00000099");
+}
+
+/// The editing pages list the indexes typed in a box beside it.
+#[tokio::test]
+async fn editing_pages_list_indexes_beside_the_boxes() {
+    for path in ["/requirement/r00000002", "/requirement/new"] {
+        let (_, _, page) = get("index-columns", path).await;
+        for field in ["title", "description", "assumptions", "component"] {
+            assert!(
+                page.contains(&format!(
+                    r#"<div class="index-links" data-for="{field}"></div>"#
+                )),
+                "{path} {field}"
+            );
+        }
+        assert!(!page.contains(r#"data-for="requirement""#), "{path}");
+        assert!(
+            page.contains(
+                r#"<textarea id="requirement" name="requirement" class="form-control" rows="3" data-refuse="r p "#
+            ),
+            "{path}"
+        );
+        assert!(page.contains(r#"<div id="known-indexes" data-r="r00000001 r00000002 r00000010" data-p="p000001 p000002 p000010" hidden></div>"#), "{path}");
+        assert!(
+            page.contains(r#"<script src="/static/indexes.js"></script>"#),
+            "{path}"
+        );
+    }
+    let (_, _, page) = get_from(orm_with_a_branch("name-column"), "/project/p000004/config").await;
+    assert!(page.contains(r#"data-indexes="rp">"#));
+    assert!(page.contains(r#"<div class="index-links" data-for="name"></div>"#));
+    let (status, content_type, script) = get("indexes-js", "/static/indexes.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(content_type, "text/javascript; charset=utf-8");
+    assert!(script.contains("window.littlerExpandNow = (box) => {"));
+    assert!(script.contains(".index-links[data-for="));
+    let (_, _, page) = get("index-missing-style", "/requirements").await;
+    assert!(page.contains("background-color: mistyrose; border-color: lightcoral; color: #000; text-decoration: line-through; cursor: default; }"));
+    assert!(page.contains(".index-links { flex: none; width: 14rem;"));
+}
+
+/// Where text is shown, its r indexes are boxed links, or red boxes if they
+/// do not exist; a project's text also boxes p indexes.
+#[tokio::test]
+async fn shown_text_boxes_its_indexes() {
+    let orm = orm_with_a_branch("shown-indexes");
+    let (status, _) = post(
+        &orm,
+        "/requirement/r00000001/text",
+        "title=After+r2+and+r9&component=r10",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let link = |r: &str| format!(r#"<a href="/requirement/{r}" class="badge index-badge">{r}</a>"#);
+    let missing = r#"<span class="badge index-badge index-missing" title="No such requirement">r00000009</span>"#;
+    let title = format!(r#"After {} and {missing}"#, link("r00000002"));
+    let (_, _, page) = get_from(orm.clone(), "/requirements").await;
+    assert!(
+        page.contains(&format!(r#"<td class="has-pop">{title}</td>"#)),
+        "{page}"
+    );
+    assert!(page.contains(&format!("<td>{}</td>", link("r00000010"))));
+    let (_, _, page) = get_from(orm.clone(), "/project/p000004").await;
+    assert!(
+        page.contains(&format!(r#"<div class="c-title has-pop">{title}</div>"#)),
+        "{page}"
+    );
+    // The pop-up gets the title as HTML.
+    assert!(
+        page.contains(r#"data-title="After &#60;a href=&#34;/requirement/r00000002&#34;"#),
+        "{page}"
+    );
+    let (_, answer) = post(&orm, "/project/p000004/config", "name=Branch+p4+r1", true).await;
+    assert!(
+        answer.contains(r#""name":"Branch p000004 r00000001""#),
+        "{answer}"
+    );
+    let (_, _, page) = get_from(orm.clone(), "/projects").await;
+    assert!(page.contains(r#"<td>Branch <a href="/project/p000004" class="badge index-badge p-index-badge">p000004</a> <a href="/requirement/r00000001" class="badge index-badge">r00000001</a></td>"#), "{page}");
+    let (_, _, page) = get_from(orm, "/project/p000004").await;
+    assert!(page.contains(r#"<span id="project-name">Branch <a href="/project/p000004""#));
+}
+
+/// Resting on any boxed link shows a pop-up: the server answers what it
+/// shows of a requirement or a project.
+#[tokio::test]
+async fn boxed_links_have_a_pop_up_everywhere() {
+    let orm = orm_with_a_branch("summaries");
+    let (status, content_type, answer) =
+        get_from(orm.clone(), "/requirement/r00000002/summary").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(content_type, "application/json");
+    assert_eq!(
+        answer,
+        r#"{"type":"service","style":"background-color: lightgoldenrodyellow","title":"&#60;b&#62;Second&#60;/b&#62;","requirement":"The second."}"#
+    );
+    let (_, _, answer) = get_from(orm.clone(), "/project/p000004/summary").await;
+    assert_eq!(answer, r#"{"name":"Branch","count":3}"#);
+    for path in [
+        "/requirement/r00000099/summary",
+        "/project/p000099/summary",
+        "/requirement/x/summary",
+    ] {
+        let (status, _, _) = get_from(orm.clone(), path).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+    // The pop-up is on every page.
+    for path in [
+        "/requirement/r00000002",
+        "/requirement/new",
+        "/projects",
+        "/requirements",
+        "/project/p000004",
+    ] {
+        let (_, _, page) = get_from(orm.clone(), path).await;
+        assert_eq!(
+            page.matches(r#"<script src="/static/popup.js"></script>"#)
+                .count(),
+            1,
+            "{path}"
+        );
+    }
+    let (_, _, script) = get("popup-summary", "/static/popup.js").await;
+    assert!(script.contains("`${href}/summary`"));
+    // A missing index keeps its look under the cursor.
+    let (_, _, page) = get("missing-hover", "/requirements").await;
+    assert!(page.contains(
+        ".index-missing, .index-missing:hover, .index-missing:focus { background-color: mistyrose;"
+    ));
+}
+
+/// A box whose text would be refused has a red border.
+#[tokio::test]
+async fn refused_text_has_a_red_border() {
+    let (_, _, page) = get("red-borders", "/requirement/r00000002").await;
+    assert!(page.contains(r#"rows="3" data-refuse="r p empty">The second.</textarea>"#));
+    assert_eq!(
+        page.matches(r#"data-indexes="r" data-refuse="p""#).count(),
+        4
+    );
+    assert!(page.contains(".refused-text, .refused-text:focus { border-color: var(--bs-danger); }"));
+    let (_, _, page) = get("red-borders-new", "/requirement/new").await;
+    assert!(page.contains(r#"data-refuse="r p typed-empty"></textarea>"#));
+    assert_eq!(
+        page.matches(r#"data-indexes="r" data-refuse="p""#).count(),
+        4
+    );
+    let (_, _, script) = get("red-borders-js", "/static/indexes.js").await;
+    assert!(script.contains(r#"box.classList.toggle("refused-text", refused(box));"#));
 }

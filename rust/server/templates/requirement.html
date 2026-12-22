@@ -23,23 +23,35 @@ Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (âŒ˜Z and â
   </div>
   <div class="mb-3">
     <label for="title" class="form-label">Title</label>
-    <input id="title" name="title" class="form-control" value="{{ requirement.title }}">
+    <div class="d-flex gap-3">
+      <input id="title" name="title" class="form-control" value="{{ requirement.title }}" data-indexes="r" data-refuse="p">
+      <div class="index-links" data-for="title"></div>
+    </div>
   </div>
   <div class="mb-3">
     <label for="requirement" class="form-label">Requirement</label>
-    <textarea id="requirement" name="requirement" class="form-control" rows="3">{{ requirement.requirement }}</textarea>
+    <textarea id="requirement" name="requirement" class="form-control" rows="3" data-refuse="r p empty">{{ requirement.requirement }}</textarea>
   </div>
   <div class="mb-3">
     <label for="description" class="form-label">Description</label>
-    <textarea id="description" name="description" class="form-control" rows="3">{{ requirement.description }}</textarea>
+    <div class="d-flex gap-3">
+      <textarea id="description" name="description" class="form-control" rows="3" data-indexes="r" data-refuse="p">{{ requirement.description }}</textarea>
+      <div class="index-links" data-for="description"></div>
+    </div>
   </div>
   <div class="mb-3">
     <label for="assumptions" class="form-label">Assumptions</label>
-    <textarea id="assumptions" name="assumptions" class="form-control" rows="2">{{ requirement.assumptions }}</textarea>
+    <div class="d-flex gap-3">
+      <textarea id="assumptions" name="assumptions" class="form-control" rows="2" data-indexes="r" data-refuse="p">{{ requirement.assumptions }}</textarea>
+      <div class="index-links" data-for="assumptions"></div>
+    </div>
   </div>
   <div class="mb-3">
     <label for="component" class="form-label">Component</label>
-    <input id="component" name="component" class="form-control" value="{{ requirement.component }}">
+    <div class="d-flex gap-3">
+      <input id="component" name="component" class="form-control" value="{{ requirement.component }}" data-indexes="r" data-refuse="p">
+      <div class="index-links" data-for="component"></div>
+    </div>
   </div>
 </form>
 
@@ -49,7 +61,7 @@ Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (âŒ˜Z and â
 </div>
 <form data-part="add-label" data-replace="labels" action="/requirement/{{ r }}/labels/add" method="post" class="d-flex gap-2" style="max-width: 30rem">
   <label for="new-label" class="visually-hidden">New label</label>
-  <input id="new-label" name="label" class="form-control" placeholder="New label">
+  <input id="new-label" name="label" class="form-control" placeholder="New label" data-indexes="r">
   <button type="submit" class="btn btn-secondary">Add</button>
 </form>
 
@@ -73,5 +85,7 @@ Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (âŒ˜Z and â
      solid red under the mouse. */
   .delete-button { --bs-btn-color: lightcoral; --bs-btn-border-color: mistyrose; --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--bs-danger); --bs-btn-hover-border-color: var(--bs-danger); --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--bs-danger); --bs-btn-active-border-color: var(--bs-danger); }
 </style>
+<div id="known-indexes" data-r="{{ known_r }}" data-p="{{ known_p }}" hidden></div>
+<script src="/static/indexes.js"></script>
 <script src="/static/requirement.js"></script>
 {% endblock %}

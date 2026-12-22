@@ -7,9 +7,9 @@
   <div class="c-number"></div>
   <div class="c-handle"><span class="outline-handle" title="Drag into the project to add it there" aria-hidden="true">&#9776;</span></div>
   <div class="c-r"><a href="/requirement/{{ row.r }}" class="badge index-badge has-pop">{{ row.r }}</a></div>
-  <div class="c-title has-pop">{{ row.text }}</div>
+  <div class="c-title has-pop">{{ row.text|safe }}</div>
   <div class="c-type"><span class="badge border text-body type-badge" style="{{ row.kind_style }}">{{ row.kind }}</span></div>
-  <div class="c-component">{{ row.component }}</div>
+  <div class="c-component">{{ row.component_html|safe }}</div>
   <div class="c-label">{% for label in row.labels %}<span class="badge label-badge me-1">{{ label }}</span>{% endfor %}</div>
 </div>
 {% endfor %}

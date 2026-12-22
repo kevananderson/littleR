@@ -24,6 +24,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::Result;
+use crate::index_text;
 use crate::problem::{Problem, Severity};
 use crate::requirement::{InvalidRIndex, RIndex, Requirements};
 use crate::yml::{self, non_empty, Content, Document, Node as YmlNode, Span};
@@ -109,6 +110,17 @@ impl Project {
         let mut found = Vec::new();
         add(&self.organization, &mut found);
         found
+    }
+
+    /// Write each short r or p index in the project's fields in full, such as
+    /// `p12` as `p000012`.
+    pub fn expand_indexes(&mut self) {
+        self.config.name = index_text::expand(&self.config.name, true);
+    }
+
+    /// The text of each of the project's fields, with its name.
+    fn fields(&self) -> [(&'static str, &String); 1] {
+        [("name", &self.config.name)]
     }
 
     /// Why the project is not valid, if it is not: its name is empty, or its
@@ -235,14 +247,19 @@ impl Serialize for Node {
 /// Load the project from every `.yml` file in `dir`.
 ///
 /// A file whose name is not a p index is an error and is skipped, as is a
-/// file that [`read_file`] cannot read.
+/// file that [`read_file`] cannot read. An r or p index named in a project's
+/// fields that does not exist is a warning.
 pub fn load_all(dir: &Path, requirements: &Requirements, problems: &mut Vec<Problem>) -> Projects {
     let mut projects = Projects::new();
+    let mut paths = Vec::new();
     for name in yml::file_names(dir, problems) {
         let path = yml::file_path(dir, &name);
         match name.parse::<PIndex>() {
             Ok(p) => {
                 let project = read_file(&path, requirements, problems);
+                if project.is_some() {
+                    paths.push((p, path));
+                }
                 projects.extend(project.map(|project| (p, project)));
             }
             Err(InvalidPIndex(name)) => problems.push(Problem {
@@ -253,6 +270,26 @@ pub fn load_all(dir: &Path, requirements: &Requirements, problems: &mut Vec<Prob
                 path,
                 location: None,
             }),
+        }
+    }
+    // Only now is it known which projects exist.
+    for (p, path) in paths {
+        for (field, text) in projects[&p].fields() {
+            let missing = (index_text::r_indexes(text).into_iter())
+                .filter(|r| !requirements.contains_key(r))
+                .map(|r| r.to_string());
+            let missing_p = (index_text::p_indexes(text).into_iter())
+                .filter(|named| !projects.contains_key(named))
+                .map(|named| named.to_string());
+            for named in missing.chain(missing_p) {
+                problems.push(Problem {
+                    severity: Severity::Warning,
+                    title: format!("the `{field}` of {p} names {named}, which does not exist"),
+                    note: "check the index".into(),
+                    path: path.clone(),
+                    location: None,
+                });
+            }
         }
     }
     projects

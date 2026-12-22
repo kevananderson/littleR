@@ -599,3 +599,68 @@ async fn labels_follow_the_label_rules() {
     // Cleaning is not a change of a page, so it is not undone.
     assert!(orm.undo("other").await.unwrap().is_none());
 }
+
+/// Short r indexes are written in full in every field but the requirement,
+/// and in labels; a project's name also expands p indexes. A requirement may
+/// not name a requirement in its requirement field, nor a project anywhere.
+#[tokio::test]
+async fn indexes_are_expanded_and_checked() {
+    let folder = TempFolder::new("indexes");
+    let orm = folder.orm();
+    let changed = (orm.change_requirement(r(2), "test", |req| {
+        req.title = "Like r1".into();
+        req.description = "See r12 and r0.".into();
+        req.label.insert("r3".into());
+        Ok(())
+    }))
+    .await
+    .unwrap();
+    assert_eq!(changed.title, "Like r00000001");
+    assert_eq!(changed.description, "See r00000012 and r0.");
+    assert!(changed.label.contains("r00000003"));
+    for (field, text) in [
+        ("requirement", "Not r00000001."),
+        ("description", "In p000001."),
+    ] {
+        let refused = orm
+            .change_requirement(r(2), "test", move |req| {
+                match field {
+                    "requirement" => req.requirement = text.into(),
+                    _ => req.description = text.into(),
+                }
+                Ok(())
+            })
+            .await;
+        assert!(
+            matches!(refused, Err(Error::InvalidRequirement { .. })),
+            "{field}"
+        );
+    }
+    // A short r index in the requirement field is left as it is, and allowed.
+    let kept = (orm.change_requirement(r(2), "test", |req| {
+        req.requirement = "Two r2.".into();
+        Ok(())
+    }))
+    .await
+    .unwrap();
+    assert_eq!(kept.requirement, "Two r2.");
+    let p1 = data_files::PIndex::new(1).unwrap();
+    let project = (orm.change_project(p1, "test", |project| {
+        project.config.name = "Test p2 r1".into();
+        Ok(())
+    }))
+    .await
+    .unwrap();
+    assert_eq!(project.config.name, "Test p000002 r00000001");
+    let new = data_files::Requirement {
+        kind: "service".into(),
+        requirement: "Three.".into(),
+        title: "After r2".into(),
+        ..Default::default()
+    };
+    let created = orm.create_requirement(new).await.unwrap();
+    assert_eq!(
+        orm.requirement(created).await.unwrap().unwrap().title,
+        "After r00000002"
+    );
+}

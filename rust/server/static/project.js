@@ -115,11 +115,14 @@ function sendName(leaving) {
   nameTimer = null;
   if (!configForm || !nameChanged) return;
   nameChanged = false;
+  // Short indexes are written in full before the name is sent.
+  window.littlerExpandNow?.(configForm.elements.name);
   const name = configForm.elements.name.value;
   const body = new URLSearchParams({ name });
   const task = async () => {
-    if ((await send(configForm.action, body, leaving)) === null) return;
-    shownName.textContent = name.trim();
+    const answer = await send(configForm.action, body, leaving);
+    if (answer === null) return;
+    shownName.innerHTML = JSON.parse(answer).html;
     hideProblem();
   };
   // The page is going away, so the request cannot wait for others.
@@ -139,6 +142,12 @@ if (configForm) {
   configForm.addEventListener("submit", (event) => event.preventDefault());
   window.addEventListener("pagehide", () => sendName(true));
 }
+
+// The Exit button sends the name not sent yet before the server stops.
+window.littlerFlush = () => {
+  sendName(false);
+  return sending;
+};
 
 // --- Add/remove view ---
 
@@ -196,8 +205,9 @@ function step(url) {
     if (answer === null) return;
     const { note, name, parts } = JSON.parse(answer);
     if (name !== null) {
-      shownName.textContent = name;
-      if (configForm) configForm.elements.name.value = name;
+      shownName.innerHTML = name.html;
+      if (configForm) configForm.elements.name.value = name.name;
+      window.littlerShowLinks?.();
     }
     if (parts !== null) showParts(parts);
     showNote(note);

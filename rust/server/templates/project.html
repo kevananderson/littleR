@@ -26,17 +26,21 @@
 </div>
 {% endmacro %}
 {% block content %}
-<h1 id="project" data-undo="/project/{{ p }}/undo" data-redo="/project/{{ p }}/redo"><span id="project-name">{{ project.config.name }}</span></h1>
+<h1 id="project" data-undo="/project/{{ p }}/undo" data-redo="/project/{{ p }}/redo"><span id="project-name">{{ name|safe }}</span></h1>
 <p class="text-body-secondary">Changes are saved to the files within a second.
 Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it (⌘Z and ⌘⇧Z on a Mac).</p>
 
 {% if mode == "config" %}
-<form data-part="config" action="/project/{{ p }}/config" method="post" class="mb-4" style="max-width: 40rem">
+<form data-part="config" action="/project/{{ p }}/config" method="post" class="mb-4" style="max-width: 55rem">
   <div class="mb-3">
     <label for="name" class="form-label">Name</label>
-    <input id="name" name="name" class="form-control" value="{{ project.config.name }}">
+    <div class="d-flex gap-3">
+      <input id="name" name="name" class="form-control" value="{{ project.config.name }}" data-indexes="rp">
+      <div class="index-links" data-for="name"></div>
+    </div>
   </div>
 </form>
+<div id="known-indexes" data-r="{{ known_r }}" data-p="{{ known_p }}" hidden></div>
 {% endif %}
 
 {% if mode == "organize" %}
@@ -151,5 +155,5 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
 {% include "filter_style.html" %}
 {% if mode == "add-remove" %}<script src="/static/filter.js"></script>{% endif %}
 <script src="/static/project.js"></script>
-<script src="/static/popup.js"></script>
+{% if mode == "config" %}<script src="/static/indexes.js"></script>{% endif %}
 {% endblock %}

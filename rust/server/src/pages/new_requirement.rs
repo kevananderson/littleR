@@ -13,7 +13,8 @@ use data_files::{Orm, Requirement};
 use serde::Deserialize;
 
 use super::edit::{self, one_line, text, EditError};
-use super::{render, type_style, PageError};
+use super::linked::Known;
+use super::{render, type_style, AppState, PageError};
 
 /// The address of the page, which its form is also sent to.
 pub(super) const PAGE: &str = "/requirement/new";
@@ -24,18 +25,31 @@ struct NewRequirementPage {
     /// The configured types, each with the style of its color. The first is
     /// chosen at first.
     types: Vec<(String, String)>,
+    /// This run of the server, which the draft kept in the browser belongs to.
+    run: String,
+    /// The indexes that exist, separated by spaces, for the script that
+    /// lists the indexes typed in the fields.
+    known_r: String,
+    known_p: String,
 }
 
 /// Shows the empty form.
-pub(super) async fn page(State(orm): State<Orm>) -> Result<Response, PageError> {
+pub(super) async fn page(State(state): State<AppState>) -> Result<Response, PageError> {
+    let orm = &state.orm;
     let config = orm.config().await?;
+    let known = Known::load(orm).await?;
     let types = (config.requirements.types.into_iter())
         .map(|kind| {
             let style = type_style(&config.color, &kind);
             (kind, style)
         })
         .collect();
-    render(&NewRequirementPage { types })
+    render(&NewRequirementPage {
+        types,
+        run: state.run.to_string(),
+        known_r: known.r_list(),
+        known_p: known.p_list(),
+    })
 }
 
 /// The fields of the form. Labels are one to a line.

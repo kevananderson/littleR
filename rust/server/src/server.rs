@@ -1,11 +1,13 @@
 //! The server that answers requests for the user interface.
 use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Arc;
 
 use data_files::Orm;
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 
 use crate::error::{Error, Result};
-use crate::pages::router;
+use crate::pages::router_with_exit;
 
 /// The user interface server. It accepts connections from this computer only.
 ///
@@ -48,15 +50,23 @@ impl Server {
         format!("http://{}/", self.address)
     }
 
-    /// Answer requests until Ctrl+C is pressed, then write the changes that
-    /// are not written yet.
+    /// Answer requests until Ctrl+C or the Exit button is pressed, then write
+    /// the changes that are not written yet.
     pub async fn run(self) -> Result<()> {
         let orm = self.orm.clone();
-        axum::serve(self.listener, router(self.orm))
-            .with_graceful_shutdown(async {
-                // If Ctrl+C cannot be watched, run until the program is killed.
-                if tokio::signal::ctrl_c().await.is_err() {
-                    std::future::pending::<()>().await;
+        let exit = Arc::new(Notify::new());
+        let pressed = exit.clone();
+        axum::serve(self.listener, router_with_exit(self.orm, exit))
+            .with_graceful_shutdown(async move {
+                let ctrl_c = async {
+                    // If Ctrl+C cannot be watched, wait for the Exit button only.
+                    if tokio::signal::ctrl_c().await.is_err() {
+                        std::future::pending::<()>().await;
+                    }
+                };
+                tokio::select! {
+                    () = ctrl_c => {}
+                    () = pressed.notified() => {}
                 }
             })
             .await

@@ -3,6 +3,7 @@ Add ability to collapse the filter bar.
 Label the filter bar "Filter Bar" in the upper left hand corner.
 Add a box around the filter bar making it clear that it is separate.
 Label the rows of the filter bar: Options, Selections, Filter Text
+the color of "create" on rNew should be much more obviously disabled when it is disabled.
 
 Feature
 Add ranked full-text search
@@ -61,11 +62,3 @@ Config option to title case any field.
 Config option to lower case any field.
 Project icon located above the breadcrumb bar.
 
-Method (button)  says "Exit" on the gui to close the tab, and shutdown the server all from one button.
-Browser should keep saved everything typed into the rNew page so the user can, within a server session, switch back and forth while creating a page.
-    - the information is deleted when the server acknoledges that the requirement was created.
-the requirement field cannot have an r-index.
-a p-index in any requirement text is a warning.
-any valid r-index in a requirement, excepting in the requirements field, shall be dipslayed in the gui as a gray boxed link.
-    - an r-index is invalid if it does not exist.
-    - an r-index that is invalid named in a text field is a warning.

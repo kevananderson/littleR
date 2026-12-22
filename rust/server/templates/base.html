@@ -29,6 +29,16 @@
     .main-menu { padding-top: 0; padding-bottom: 0; }
     .main-menu .navbar-nav .nav-link { padding: 1rem 0.75rem; }
     .main-menu .navbar-nav .nav-link.active { background-color: var(--bs-secondary-bg); }
+    /* An index that does not exist: a pale red box with a line through it,
+       which is not a link, and keeps its look under the cursor. */
+    .index-missing, .index-missing:hover, .index-missing:focus { background-color: mistyrose; border-color: lightcoral; color: #000; text-decoration: line-through; cursor: default; }
+    /* A box whose text would be refused: a red border. */
+    .refused-text, .refused-text:focus { border-color: var(--bs-danger); }
+    .refused-text:focus { box-shadow: 0 0 0 0.25rem rgba(var(--bs-danger-rgb), 0.25); }
+    /* The indexes typed in a box of an editing page, listed beside it. */
+    .index-links { flex: none; width: 14rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; padding-top: 0.4rem; }
+    /* Exit: orange with black text, as clear all is. */
+    .exit-button { --bs-btn-bg: orange; --bs-btn-border-color: orange; --bs-btn-color: #000; --bs-btn-hover-bg: darkorange; --bs-btn-hover-border-color: darkorange; --bs-btn-hover-color: #000; --bs-btn-active-bg: darkorange; --bs-btn-active-border-color: darkorange; --bs-btn-active-color: #000; --bs-btn-disabled-bg: orange; --bs-btn-disabled-border-color: orange; --bs-btn-disabled-color: #000; }
     /* The second menu starts with what the page shows, in bold, which is not a link. */
     .submenu-name { font-weight: bold; padding: 0.5rem 0; }
   </style>
@@ -61,6 +71,7 @@
           <a class="nav-link{% block new_active %}{% endblock %}" href="/requirement/new">rNew</a>
         </li>
       </ul>
+      <button type="button" id="exit" class="btn btn-sm exit-button" title="Stop littleR and close this tab">Exit</button>
       {% endblock %}
     </div>
   </nav>
@@ -69,5 +80,7 @@
   <main class="container-fluid mt-4">
     {% block content %}{% endblock %}
   </main>
+  <script src="/static/exit.js"></script>
+  <script src="/static/popup.js"></script>
 </body>
 </html>

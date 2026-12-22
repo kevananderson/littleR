@@ -22,6 +22,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::config::LabelsConfig;
 use crate::error::Result;
+use crate::index_text;
 use crate::problem::Problem;
 use crate::yml::{self, non_empty, Content, Document, Node, Span};
 
@@ -119,17 +120,63 @@ pub struct Requirement {
 
 impl Requirement {
     /// Why the requirement is not valid, or `None` if it is: `type` and
-    /// `requirement` must not be empty.
+    /// `requirement` must not be empty, the requirement must not name a
+    /// requirement, and no text may name a project.
     pub fn problem(&self) -> Option<&'static str> {
         if self.kind.trim().is_empty() {
             Some("The type must not be empty.")
         } else if self.requirement.trim().is_empty() {
             Some("The requirement must not be empty.")
+        } else if !index_text::r_indexes(&self.requirement).is_empty() {
+            Some(R_IN_REQUIREMENT)
+        } else if self
+            .texts()
+            .any(|text| !index_text::p_indexes(text).is_empty())
+        {
+            Some(P_IN_REQUIREMENT)
         } else {
             None
         }
     }
+
+    /// Every text of the requirement: its fields and its labels.
+    fn texts(&self) -> impl Iterator<Item = &String> {
+        [
+            &self.kind,
+            &self.title,
+            &self.requirement,
+            &self.description,
+            &self.assumptions,
+            &self.component,
+        ]
+        .into_iter()
+        .chain(&self.label)
+    }
+
+    /// Write each short r index in full, such as `r12` as `r00000012`, in
+    /// every field but the requirement, which cannot name a requirement, and
+    /// in the labels.
+    pub fn expand_indexes(&mut self) {
+        for field in [
+            &mut self.title,
+            &mut self.description,
+            &mut self.assumptions,
+            &mut self.component,
+        ] {
+            *field = index_text::expand(field, false);
+        }
+        self.label = (self.label.iter())
+            .map(|label| index_text::expand(label, false))
+            .collect();
+    }
 }
+
+/// Why a requirement naming a requirement in its requirement field is refused.
+pub const R_IN_REQUIREMENT: &str =
+    "The requirement text must not name a requirement; name it in the description instead.";
+/// Why a requirement naming a project is refused.
+pub const P_IN_REQUIREMENT: &str =
+    "A requirement must not name a project; p indexes belong in project fields.";
 
 /// Path of the file that holds requirements of type `kind`.
 pub fn file_path(dir: &Path, kind: &str) -> PathBuf {
@@ -147,7 +194,11 @@ pub fn file_path(dir: &Path, kind: &str) -> PathBuf {
 /// - an entry has a field more than once: warning, the first one is used;
 /// - a file cannot be read or is not valid YML: error, file skipped;
 /// - an entry has an invalid r index, bad fields, or an r index already
-///   loaded: error, entry skipped.
+///   loaded: error, entry skipped;
+/// - an entry's requirement field names an r index: error, entry still loaded;
+/// - an entry names a p index anywhere: warning, entry still loaded;
+/// - an entry names, in another field or a label, an r index that is not
+///   loaded: warning.
 pub fn load_all(dir: &Path, types: &[String], problems: &mut Vec<Problem>) -> Requirements {
     load_all_with_rules(dir, types, &LabelsConfig::default(), problems)
 }
@@ -171,7 +222,18 @@ pub fn load_all_with_rules(
     for kind in &kinds {
         loaded.read_file(&file_path(dir, kind), kind, types, problems);
     }
-    loaded.requirements
+    // Only now is it known which requirements exist.
+    let Loaded {
+        requirements,
+        references,
+        ..
+    } = loaded;
+    problems.extend(
+        (references.into_iter())
+            .filter(|(r, _)| !requirements.contains_key(r))
+            .map(|(_, problem)| problem),
+    );
+    requirements
 }
 
 /// Read one requirement file. `kind` is the type the file holds; `types`
@@ -196,6 +258,9 @@ struct Loaded {
     places: HashMap<RIndex, String>,
     /// The label rules of the config.
     labels: LabelsConfig,
+    /// The r indexes named in the requirements, each with the warning to give
+    /// if it is not loaded.
+    references: Vec<(RIndex, Problem)>,
 }
 
 impl Loaded {
@@ -258,6 +323,7 @@ impl Loaded {
                 types,
                 labels: &self.labels,
                 problems,
+                references: &mut self.references,
             }
             .read(key, value);
             if let Some(first) = self.places.get(&r) {
@@ -292,6 +358,8 @@ struct EntryReader<'a> {
     /// The label rules of the config.
     labels: &'a LabelsConfig,
     problems: &'a mut Vec<Problem>,
+    /// The r indexes named, each with the warning to give if it is not loaded.
+    references: &'a mut Vec<(RIndex, Problem)>,
 }
 
 impl EntryReader<'_> {
@@ -354,7 +422,58 @@ impl EntryReader<'_> {
                 valid = false;
             }
         }
+        if valid {
+            self.check_indexes(fields);
+        }
         valid.then_some(requirement)
+    }
+
+    /// Report the indexes named in the fields and labels: an r index in the
+    /// requirement field and any p index are reported now; the other r
+    /// indexes are kept to be checked once every requirement is loaded.
+    fn check_indexes(&mut self, fields: &[(Node, Node)]) {
+        let r = self.r;
+        let mut texts = Vec::new();
+        for (name, value) in fields {
+            match &value.content {
+                Content::Text(text) => texts.push((name.as_written(), value.span, text)),
+                Content::List(items) => {
+                    texts.extend(items.iter().filter_map(|item| match &item.content {
+                        Content::Text(text) => Some((name.as_written(), item.span, text)),
+                        _ => None,
+                    }))
+                }
+                _ => {}
+            }
+        }
+        for (name, span, text) in texts {
+            for p in index_text::p_indexes(text) {
+                self.warn(
+                    span,
+                    format!("the `{name}` field of {r} names the project {p}"),
+                    "p indexes belong in project fields; the change is refused in the server until it is removed",
+                );
+            }
+            let named = index_text::r_indexes(text);
+            if name == "requirement" {
+                if let Some(first) = named.first() {
+                    self.error(
+                        span,
+                        format!("the requirement field of {r} names {first}"),
+                        "the requirement is loaded; name requirements in the description instead",
+                    );
+                }
+                continue;
+            }
+            for named in named {
+                let problem = self.doc.warning(
+                    span,
+                    format!("the `{name}` field of {r} names {named}, which does not exist"),
+                    "check the r index",
+                );
+                self.references.push((named, problem));
+            }
+        }
     }
 
     /// Read a text field into `field`. Returns whether it is valid.

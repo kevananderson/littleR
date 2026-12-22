@@ -15,7 +15,7 @@
 //! Ctrl+Z on any view of a project undoes the changes made on its views.
 use askama::Template;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
 use data_files::config::ColorConfig;
@@ -24,7 +24,8 @@ use data_files::{Item, Orm, PIndex, Project, RIndex, Requirements};
 use serde::{Deserialize, Serialize};
 
 use super::edit::{self, one_line, EditError};
-use super::{not_found, render, shown_title, type_style, FilterBar, PageError};
+use super::linked::Known;
+use super::{not_found, render, shown_title, shown_title_html, type_style, FilterBar, PageError};
 
 /// The views of the page.
 const ORGANIZE: &str = "organize";
@@ -36,6 +37,12 @@ const ADD_REMOVE: &str = "add-remove";
 struct ProjectPage {
     p: PIndex,
     project: Project,
+    /// The project's name as HTML, with its indexes boxed.
+    name: String,
+    /// The indexes that exist, separated by spaces, for the script that
+    /// lists the indexes typed in the name.
+    known_r: String,
+    known_p: String,
     /// The view shown: [`ORGANIZE`], [`CONFIG`] or [`ADD_REMOVE`].
     mode: &'static str,
     outline: Vec<OutlineRow>,
@@ -91,11 +98,15 @@ struct AvailableRow {
     kind: String,
     /// The style of its type's color.
     kind_style: String,
-    /// Its title, or its requirement when it has none.
+    /// Its title, or its requirement when it has none, as HTML with its r
+    /// indexes boxed.
     text: String,
+    /// Its component as written, for the filter bar, and as HTML.
     component: String,
+    component_html: String,
     labels: Vec<String>,
-    /// Its own title and requirement, for the pop-up shown over its title.
+    /// Its own title, as HTML, and requirement, for the pop-up shown over
+    /// its title.
     title: String,
     requirement: String,
 }
@@ -128,10 +139,11 @@ async fn show(
     };
     let requirements = orm.requirements().await?;
     let colors = orm.config().await?.color;
-    let outline = outline(&project, &requirements, &colors);
+    let known = Known::load(&orm).await?;
+    let outline = outline(&project, &requirements, &colors, &known);
     let (available, filters) = if mode == ADD_REMOVE {
         (
-            available(&project, &requirements, &colors),
+            available(&project, &requirements, &colors, &known),
             FilterBar::new(requirements.values(), &colors),
         )
     } else {
@@ -139,6 +151,9 @@ async fn show(
     };
     render(&ProjectPage {
         p,
+        name: known.html(&project.config.name, true),
+        known_r: known.r_list(),
+        known_p: known.p_list(),
         project,
         mode,
         outline,
@@ -152,11 +167,18 @@ fn outline(
     project: &Project,
     requirements: &Requirements,
     colors: &ColorConfig,
+    known: &Known,
 ) -> Vec<OutlineRow> {
     let mut rows = Vec::new();
     add_rows(&project.organization, "", 0, requirements, &mut rows);
     for row in &mut rows {
         row.kind_style = type_style(colors, &row.kind);
+        // The texts shown, with their r indexes boxed.
+        if let Some(requirement) = requirements.get(&row.r) {
+            row.text = shown_title_html(requirement, known);
+            row.component = known.html(&requirement.component, false);
+            row.title = known.html(&requirement.title, false);
+        }
     }
     rows
 }
@@ -203,6 +225,7 @@ fn available(
     project: &Project,
     requirements: &Requirements,
     colors: &ColorConfig,
+    known: &Known,
 ) -> Vec<AvailableRow> {
     let in_project = project.indexes();
     let mut rows: Vec<_> = (requirements.iter())
@@ -211,10 +234,11 @@ fn available(
             r: *r,
             kind: requirement.kind.clone(),
             kind_style: type_style(colors, &requirement.kind),
-            text: shown_title(requirement),
+            text: shown_title_html(requirement, known),
             component: requirement.component.clone(),
+            component_html: known.html(&requirement.component, false),
             labels: requirement.label.iter().cloned().collect(),
-            title: requirement.title.clone(),
+            title: known.html(&requirement.title, false),
             requirement: requirement.requirement.clone(),
         })
         .collect();
@@ -235,7 +259,7 @@ pub(super) struct ConfigForm {
 }
 
 /// Changes the parameters of the configuration that were sent. Answers with
-/// no text when the change is made.
+/// the name as it is then, written and as HTML (see [`NameAnswer`]).
 pub(super) async fn edit_config(
     State(orm): State<Orm>,
     Path(p): Path<String>,
@@ -243,14 +267,28 @@ pub(super) async fn edit_config(
     Form(form): Form<ConfigForm>,
 ) -> Result<Response, EditError> {
     let p = start_edit(&p, &headers)?;
-    orm.change_project(p, page_of(p), move |project| {
-        if let Some(name) = form.name {
-            project.config.name = one_line(&name);
-        }
-        Ok(())
+    let project = orm
+        .change_project(p, page_of(p), move |project| {
+            if let Some(name) = form.name {
+                project.config.name = one_line(&name);
+            }
+            Ok(())
+        })
+        .await?;
+    let known = Known::load(&orm).await?;
+    Ok(Json(NameAnswer {
+        name: project.config.name.clone(),
+        html: known.html(&project.config.name, true),
     })
-    .await?;
-    Ok(StatusCode::OK.into_response())
+    .into_response())
+}
+
+/// The project's name after a change, as written and as HTML with its
+/// indexes boxed.
+#[derive(Serialize)]
+struct NameAnswer {
+    name: String,
+    html: String,
 }
 
 /// The requirement to add, as the add/remove view sends it, and where it
@@ -371,13 +409,14 @@ fn parse_r(r: &str) -> Result<RIndex, EditError> {
 async fn parts(orm: &Orm, project: &Project) -> Result<Parts, PageError> {
     let requirements = orm.requirements().await?;
     let colors = orm.config().await?.color;
+    let known = Known::load(orm).await?;
     Ok(Parts {
         outline: OutlinePart {
-            outline: outline(project, &requirements, &colors),
+            outline: outline(project, &requirements, &colors, &known),
         }
         .render()?,
         available: AvailablePart {
-            available: available(project, &requirements, &colors),
+            available: available(project, &requirements, &colors, &known),
         }
         .render()?,
     })
@@ -388,8 +427,9 @@ async fn parts(orm: &Orm, project: &Project) -> Result<Parts, PageError> {
 struct StepAnswer {
     /// A short note for the user.
     note: &'static str,
-    /// The project's name as it is now, if something changed.
-    name: Option<String>,
+    /// The project's name as it is now, as written and as HTML, if something
+    /// changed.
+    name: Option<NameAnswer>,
     /// The outline and the list as they are now, if something changed.
     parts: Option<Parts>,
 }
@@ -432,9 +472,13 @@ async fn step_answer(
         })
         .into_response());
     };
+    let known = Known::load(orm).await?;
     let answer = StepAnswer {
         note: done,
-        name: Some(project.config.name.clone()),
+        name: Some(NameAnswer {
+            name: project.config.name.clone(),
+            html: known.html(&project.config.name, true),
+        }),
         parts: Some(parts(orm, &project).await?),
     };
     Ok(Json(answer).into_response())
@@ -488,10 +532,15 @@ mod tests {
             },
             organization: vec![node(3, vec![node(1, vec![])])],
         };
-        let rows: Vec<_> = available(&project, &requirements, &ColorConfig::default())
-            .iter()
-            .map(|row| row.r.number())
-            .collect();
+        let rows: Vec<_> = available(
+            &project,
+            &requirements,
+            &ColorConfig::default(),
+            &Known::default(),
+        )
+        .iter()
+        .map(|row| row.r.number())
+        .collect();
         assert_eq!(rows, [2, 4]);
     }
 }
