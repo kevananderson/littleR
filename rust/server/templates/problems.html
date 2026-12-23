@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Problems - littleR{% endblock %}
 {% block menu %}{% if !must_acknowledge %}{{ super() }}{% endif %}{% endblock %}
+{% block crumbs %}{% if !must_acknowledge %}{{ super() }}{% endif %}{% endblock %}
 {% block content %}
 <h1>Problems in the requirements</h1>
 {% if must_acknowledge %}
@@ -18,7 +19,7 @@
 <p><strong>{{ summary }}</strong></p>
 {% if must_acknowledge %}
 <form action="/problems/acknowledge" method="post">
-  <button type="submit" class="btn btn-warning">I understand these problems will be overwritten</button>
+  <button type="submit" class="btn btn-warning">I understand these problems may be overwritten.</button>
 </form>
 {% endif %}
 {% endblock %}

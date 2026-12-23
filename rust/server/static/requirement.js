@@ -11,7 +11,8 @@
 // answer replaces the element named by its `data-replace`.
 //
 // Delete: after the browser asks to confirm, the requirement is deleted, and
-// the page goes to the Requirements page. It cannot be undone.
+// the page goes to the page on top of the breadcrumbs (crumbs.js), or to
+// the Requirements page if there is none. It cannot be undone.
 //
 // Ctrl+Z (Cmd+Z on a Mac) undoes the latest change made on this page, and
 // Ctrl+Shift+Z (Cmd+Shift+Z) redoes it, everywhere on the page, also inside
@@ -160,7 +161,8 @@ deleteButton.addEventListener("click", () => {
   refused.clear();
   inTurn(async () => {
     if ((await send(deleteButton.dataset.delete, null, false)) !== null) {
-      location.href = "/requirements";
+      // The page then on top of the breadcrumbs, without this requirement.
+      location.href = window.littlerCrumbs?.forget(index.textContent) ?? "/requirements";
     }
   });
 });

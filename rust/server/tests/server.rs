@@ -739,6 +739,7 @@ async fn pages_lead_to_the_problems_until_they_are_acknowledged() {
     assert!(page.contains(r#"<a href="vscode://file/"#));
     assert!(page.contains("p000001.yml:5:3</a>"), "{page}");
     assert!(page.contains(r#"action="/problems/acknowledge""#));
+    assert!(page.contains(">I understand these problems may be overwritten.</button>"));
     // No way around the page.
     assert!(!page.contains(r#"href="/requirements""#));
 
@@ -1537,7 +1538,9 @@ async fn a_requirement_page_has_a_delete_button() {
     );
     let (_, _, script) = get("delete-script", "/static/requirement.js").await;
     assert!(script.contains("if (!confirm(message)) return;"));
-    assert!(script.contains(r#"location.href = "/requirements";"#));
+    assert!(script.contains(
+        r#"location.href = window.littlerCrumbs?.forget(index.textContent) ?? "/requirements";"#
+    ));
 }
 
 /// Deleting takes the requirement out of its file and its projects, and
@@ -2061,4 +2064,154 @@ async fn refused_text_has_a_red_border() {
     );
     let (_, _, script) = get("red-borders-js", "/static/indexes.js").await;
     assert!(script.contains(r#"box.classList.toggle("refused-text", refused(box));"#));
+}
+
+/// A page requested with the given cookies.
+async fn get_with_cookies(orm: &Orm, path: &str, cookies: &str) -> (StatusCode, HeaderMap, String) {
+    let router = router(orm.clone());
+    let request = Request::get(path)
+        .header(header::COOKIE, cookies)
+        .body(Body::empty())
+        .unwrap();
+    send(&router, request).await
+}
+
+/// The stack the server keeps in its cookie, if it changed it.
+fn crumbs_cookie(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().unwrap().to_string())
+        .find(|value| value.starts_with("littler_crumbs="))
+}
+
+/// A visit goes on top of the stack, pages that no longer exist leave it, and
+/// the bar shows the requirements and projects, newest first.
+#[tokio::test]
+async fn the_breadcrumbs_bar_shows_the_pages_visited() {
+    let orm = orm("crumbs-visit", "");
+    let (status, headers, page) = get_with_cookies(
+        &orm,
+        "/requirement/r00000010",
+        "other=1; littler_crumbs=p000001.requirements.r00000099.r00000010",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        crumbs_cookie(&headers).as_deref(),
+        Some("littler_crumbs=r00000010.p000001.requirements; Path=/; Max-Age=31536000; SameSite=Strict")
+    );
+    assert!(page.contains(
+        r#"<div class="crumb-list"><div class="crumb-item"><a href="/project/p000001" class="badge index-badge p-index-badge crumb" draggable="false">p000001</a></div></div>"#
+    ), "{page}");
+    assert!(page.contains(
+        r#"<div class="crumb-list"><div class="crumb-item"><a href="/requirement/r00000010" class="badge index-badge crumb" draggable="false">r00000010</a></div></div>"#
+    ), "{page}");
+    assert!(!page.contains("r00000099"));
+    // The bar is below the menus, beside the page.
+    let bar = page.find(r#"<aside id="crumbs""#).unwrap();
+    assert!(page.find("</header>").unwrap() < bar && bar < page.find("<main").unwrap());
+
+    // Each view of a project, and the lists, are visits.
+    for (path, top) in [
+        ("/project/p000002/config", "p000002"),
+        ("/project/p000002/add-remove", "p000002"),
+        ("/projects", "projects"),
+        ("/requirement/new", "new"),
+    ] {
+        let (_, headers, _) = get_with_cookies(&orm, path, "littler_crumbs=r00000001").await;
+        let cookie = crumbs_cookie(&headers).unwrap();
+        assert!(
+            cookie.starts_with(&format!("littler_crumbs={top}.r00000001;")),
+            "{cookie}"
+        );
+    }
+}
+
+/// A page that is not a visit, or that does not exist, leaves the stack as
+/// it was.
+#[tokio::test]
+async fn other_pages_leave_the_breadcrumbs_as_they_were() {
+    let orm = orm("crumbs-other", "");
+    for path in ["/", "/requirement/r00000099", "/project/p000099"] {
+        let (_, headers, page) = get_with_cookies(&orm, path, "littler_crumbs=r00000001").await;
+        assert_eq!(crumbs_cookie(&headers), None, "{path}");
+        assert!(page.contains(r#"<aside id="crumbs""#), "{path}");
+    }
+}
+
+/// The bar is drawn as wide as the user made it, and folded if they folded it.
+#[tokio::test]
+async fn the_breadcrumbs_bar_keeps_its_width_and_folding() {
+    let orm = orm("crumbs-look", "");
+    let (_, _, page) = get_with_cookies(&orm, "/", "").await;
+    assert!(
+        page.contains(r#"<aside id="crumbs" class="crumbs" aria-label="Breadcrumbs">"#),
+        "{page}"
+    );
+    let (_, _, page) = get_with_cookies(&orm, "/", "littler_bar=w200.f").await;
+    assert!(page.contains(
+        r#"<aside id="crumbs" class="crumbs folded" style="--crumbs-width: 200px" aria-label="Breadcrumbs">"#
+    ), "{page}");
+    assert!(page.contains(r#"<button type="button" id="crumbs-fold""#));
+    assert!(page.contains(r#"<div id="crumbs-resize""#));
+}
+
+/// The problems page has no bar while the problems must be acknowledged.
+#[tokio::test]
+async fn the_problems_page_has_no_breadcrumbs_bar() {
+    let (_, _, page) = get_from(orm_with_problems("crumbs-problems"), "/problems").await;
+    assert!(!page.contains("<aside"), "{page}");
+    assert!(!page.contains("littler-breadcrumbs"));
+}
+
+/// The bar's script: clicks and drags, and drops on the bar and into a
+/// project's outline.
+#[tokio::test]
+async fn the_breadcrumbs_bar_has_its_script() {
+    let (_, _, page) = get("crumbs-script", "/requirements").await;
+    assert!(page.contains(r#"<script src="/static/crumbs.js"></script>"#));
+    let (status, content_type, script) = get("crumbs-script", "/static/crumbs.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(content_type, "text/javascript; charset=utf-8");
+    assert!(script.contains("const DRAG_PX = 5;"));
+    assert!(script.contains("const MOST = 250;"));
+    let (_, _, script) = get("crumbs-script", "/static/project.js").await;
+    assert!(script.contains("window.littlerCrumbDrop = {"));
+    assert!(script.contains("was not added: a project cannot be part of a project."));
+    let (_, _, page) = get("crumbs-script", "/project/p000001").await;
+    assert!(page.contains(r#"data-add="/project/p000001/add-remove""#));
+}
+
+/// Projects show above the requirements, each under a heading, and a group
+/// with nothing in it is not shown. Pages without a second menu keep its
+/// room at the top of the bar, so that the crumbs do not move.
+#[tokio::test]
+async fn the_breadcrumbs_bar_shows_projects_apart() {
+    let orm = orm("crumbs-groups", "");
+    let (_, _, page) = get_with_cookies(&orm, "/", "littler_crumbs=r00000001.p000002").await;
+    let projects = page.find(r#"<div id="crumb-projects" class="crumb-group crumb-projects">"#);
+    let requirements =
+        page.find(r#"<div id="crumb-requirements" class="crumb-group crumb-requirements">"#);
+    assert!(projects.unwrap() < requirements.unwrap(), "{page}");
+    assert!(page.contains(r#"<div class="crumb-heading">Projects</div>"#));
+    assert!(page.contains(r#"<div class="crumb-heading">Requirements</div>"#));
+    let (_, _, page) = get_with_cookies(&orm, "/", "littler_crumbs=r00000001").await;
+    assert!(
+        page.contains(r#"<div id="crumb-projects" class="crumb-group crumb-projects" hidden>"#),
+        "{page}"
+    );
+    assert!(page.contains(
+        "body > header:not(:has(.submenu)) + .page-body > .crumbs { padding-top: var(--submenu-height); }"
+    ));
+    assert!(page.contains(".submenu { height: var(--submenu-height); overflow: hidden; }"));
+    for path in ["/requirement/r00000001", "/project/p000001"] {
+        let (_, _, page) = get("crumbs-groups-menu", path).await;
+        assert!(
+            page.contains(r#"<nav class="submenu bg-body-tertiary"#),
+            "{path}"
+        );
+    }
+    let (_, _, script) = get("crumbs-groups-script", "/static/crumbs.js").await;
+    assert!(script.contains("const SHOWN_PROJECTS = 10;"));
 }

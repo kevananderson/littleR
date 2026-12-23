@@ -23,6 +23,16 @@ impl Known {
         })
     }
 
+    /// Whether the requirement `r` exists.
+    pub(super) fn has_r(&self, r: RIndex) -> bool {
+        self.r.contains(&r)
+    }
+
+    /// Whether the project `p` exists.
+    pub(super) fn has_p(&self, p: PIndex) -> bool {
+        self.p.contains(&p)
+    }
+
     /// The r indexes that exist, sorted and separated by spaces, for a
     /// page's script.
     pub(super) fn r_list(&self) -> String {

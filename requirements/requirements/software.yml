@@ -685,7 +685,7 @@ r00000235:
   type: software
   title: Deleting a requirement.
   requirement: Deleting a requirement shall remove it from the file of its type and from every project that holds it, and shall not be undoable.
-  description: In a project, the requirements directly below it take its place, as when it is removed there (r00000186). Earlier changes that no longer match the files, such as a change to a project that held it, are refused if undone. The highest indexes ever used are written to the config file first (r00000236), so its index is not used again (r00000028).
+  description: In a project, the requirements directly below it take its place, as when it is removed there (r00000186). Earlier changes that no longer match the files, such as a change to a project that held it, are refused if undone. The highest indexes ever used are written to the config file first (r00000236), so its index is not used again (r00000028). It is taken off the breadcrumbs (r00000273).
   label:
   - orm
   - project
@@ -755,3 +755,21 @@ r00000262:
   label:
   - errors
   - index
+
+r00000268:
+  type: software
+  title: Breadcrumb stack.
+  requirement: Opening a requirement page, any view of a project, the Requirements list, the Projects list or the New Requirement page shall put that page on top of the breadcrumb stack, taking it from where it was, and the stack shall keep at most 250 pages.
+  description: The lists and the New Requirement page are kept on the stack but not shown as crumbs; they are where the browser goes after a delete when they are on top (r00000234). A page that is not found is not put on the stack.
+  label:
+  - breadcrumbs
+  - gui
+
+r00000273:
+  type: software
+  title: Breadcrumbs kept in cookies.
+  requirement: The breadcrumb stack, the width of the bar and whether it is folded shall be kept in cookies shared by every tab, from which the server draws the bar into each page, and pages whose requirement or project no longer exists shall be dropped from the stack.
+  description: The cookies are littler_crumbs, the pages newest first, separated by dots, and littler_bar. They are dropped when the bar is drawn, and a requirement deleted on its page is taken off the stack at once (r00000235).
+  label:
+  - breadcrumbs
+  - gui

@@ -3,7 +3,7 @@
 {% block projects_active %} active{% endblock %}
 {% block body_class %}{% if mode == "add-remove" %} class="fixed-top-page"{% endif %}{% endblock %}
 {% block submenu %}
-<nav class="bg-body-tertiary border-bottom px-3" aria-label="Project views">
+<nav class="submenu bg-body-tertiary border-bottom px-3" aria-label="Project views">
   <ul class="nav nav-underline">
     <li class="nav-item submenu-name">Project {{ p }}</li>
     <li class="vr my-2" aria-hidden="true"></li>
@@ -53,7 +53,7 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
 <div id="lists" class="mode-{{ mode }}">
   <div id="in-area" class="list-area">
     {% call header(false) %}{% endcall %}
-    <div id="outline"{% if mode == "organize" %} class="organizing"{% endif %}{% if mode == "add-remove" %} class="removing"{% endif %} data-project="{{ p }}" data-move="/project/{{ p }}/move" data-remove="/project/{{ p }}/remove">
+    <div id="outline"{% if mode == "organize" %} class="organizing"{% endif %}{% if mode == "add-remove" %} class="removing"{% endif %} data-project="{{ p }}" data-add="/project/{{ p }}/add-remove" data-move="/project/{{ p }}/move" data-remove="/project/{{ p }}/remove">
 {% include "project_outline.html" %}
     </div>
   </div>

@@ -142,7 +142,7 @@ r00000053:
   type: interface
   title: Menu on every page.
   requirement: Every page of the user interface shall have the same menu at the top, showing the program name littleR.
-  description: The name links to the index page. The menu items are Requirements, Projects and rNew (r00000239), in that order. The item of the page shown is marked (r00000249), and the menu stays at the top of the window (r00000250).
+  description: The name links to the index page. The menu items are Requirements, Projects and rNew (r00000239), in that order. The item of the page shown is marked (r00000249), and the menu stays at the top of the window (r00000250). Below the menus, the breadcrumbs bar runs down the left side (r00000266).
   label:
   - gui
 
@@ -434,7 +434,7 @@ r00000113:
   type: interface
   title: Acknowledge button.
   requirement: The problems page shall have a button that acknowledges that the problems will be overwritten, and then opens the index page.
-  description: The page explains that entries skipped because of errors, comments and the layout of a file are overwritten when it is saved.
+  description: 'The page explains that entries skipped because of errors, comments and the layout of a file are overwritten when it is saved. The button reads: I understand these problems may be overwritten.'
   label:
   - gui
   - verification
@@ -1040,8 +1040,8 @@ r00000233:
 r00000234:
   type: interface
   title: Delete button.
-  requirement: A requirement page shall have a faint red Delete button below the labels, at the right end of the page, that, after the browser asks to confirm, deletes the requirement and goes to the Requirements page.
-  description: The button is small, with a mistyrose outline and lightcoral text, so that it is passed over until it is looked for, and turns solid red under the cursor. The confirmation names the r index and title, lists the projects that hold the requirement by p index and name, and says that the delete cannot be undone. Changes typed on the page but not sent yet are dropped; those already sent are made first. If the delete is refused, the problem is shown on the page and the page stays.
+  requirement: A requirement page shall have a faint red Delete button below the labels, at the right end of the page, that, after the browser asks to confirm, deletes the requirement and goes to the page on top of the breadcrumbs, or to the Requirements page if there is none.
+  description: The button is small, with a mistyrose outline and lightcoral text, so that it is passed over until it is looked for, and turns solid red under the cursor. The confirmation names the r index and title, lists the projects that hold the requirement by p index and name, and says that the delete cannot be undone. Changes typed on the page but not sent yet are dropped; those already sent are made first. If the delete is refused, the problem is shown on the page and the page stays. The deleted requirement is taken off the breadcrumbs first (r00000268).
   label:
   - gui
   - requirement editing
@@ -1159,7 +1159,7 @@ r00000254:
   type: interface
   title: Requirement pop-up.
   requirement: Resting the cursor on a requirement's title in the Requirements list or in either list of a project, or on any boxed link to a requirement on any page, shall show a pop-up with its type, title and requirement; resting it on a boxed link to a project shall show the project's name and how many requirements it holds.
-  description: This covers the boxed links beside the boxes of the editing pages (r00000260) and those in shown text (r00000261). A pop-up for a boxed link is asked of the server (r00000265) the first time. A box of an index that does not exist has no pop-up; it says No such requirement or No such project under the cursor. The pop-up shows after half a second, below and to the right of the cursor, inside the window, at most 30rem wide, with the whole requirement text. It goes away when the cursor leaves, when the page scrolls, on a click or a key, and while a requirement is dragged. It replaces the browser's own tooltip.
+  description: This covers the boxed links beside the boxes of the editing pages (r00000260), those in shown text (r00000261) and the crumbs of the breadcrumbs bar (r00000267). A pop-up for a boxed link is asked of the server (r00000265) the first time. A box of an index that does not exist has no pop-up; it says No such requirement or No such project under the cursor. The pop-up shows after half a second, below and to the right of the cursor, inside the window, at most 30rem wide, with the whole requirement text. It goes away when the cursor leaves, when the page scrolls, on a click or a key, and while a requirement is dragged. It replaces the browser's own tooltip.
   label:
   - gui
 
@@ -1237,3 +1237,76 @@ r00000265:
   label:
   - gui
   - server
+
+r00000266:
+  type: interface
+  title: Breadcrumbs bar.
+  requirement: Every page with the menu shall have a breadcrumbs bar down the left side, from below the menus to the bottom of the window, listing the requirements and projects visited, newest at the top.
+  description: The page is beside the bar. The problems page has no bar while its problems must be acknowledged, as it has no menu then (r00000106). The crumbs are r00000267, what puts them on the bar r00000268 and r00000271, and how the bar is kept r00000273.
+  label:
+  - breadcrumbs
+  - gui
+
+r00000267:
+  type: interface
+  title: Crumbs.
+  requirement: Each crumb of the breadcrumbs bar shall be the boxed index link of its requirement or project, one to a line, and the bar shall show only the crumbs that fit, without a scroll bar.
+  description: A requirement is a lightgray r box (r00000231) and a project a gainsboro p box (r00000232), as everywhere else. Projects show above requirements (r00000274). Crumbs that do not fit stay on the stack, and show again as newer ones are dropped. Resting the cursor on a crumb shows its pop-up (r00000254).
+  label:
+  - breadcrumbs
+  - gui
+
+r00000269:
+  type: interface
+  title: Crumb click or drag.
+  requirement: A crumb released before the mouse moves 5 pixels shall open its page, and one moved 5 pixels or more shall be dragged instead.
+  description: The crumb follows the cursor while dragged. Escape ends the drag without dropping it. A drag never opens the page.
+  label:
+  - breadcrumbs
+  - gui
+
+r00000270:
+  type: interface
+  title: Crumb dropped in a project.
+  requirement: A requirement's crumb dropped in the outline of a project, on its organize or add/remove view, shall add the requirement there, or move it there with its branch if the project holds it already, and a project's crumb shall be refused.
+  description: The same line and highlight as when a row is moved (r00000178) show where it will go, and the change can be undone. A refusal is shown in the red box at the bottom of the page; a project's crumb says that a project cannot be part of a project. A requirement that no longer exists is refused, and a requirement cannot go inside its own branch, as for a row moved.
+  label:
+  - breadcrumbs
+  - gui
+  - project
+
+r00000271:
+  type: interface
+  title: Links dragged onto the bar.
+  requirement: Any boxed link to a requirement or project, on any page, dragged onto the breadcrumbs bar or onto its folded strip, shall put it on top of the bar.
+  description: A link is dragged once moved 5 pixels, as a crumb is (r00000269). The bar is outlined while a link is over it, and flashes when it takes one. The index box of a row of a project's outline drags to the bar, while the row's handle still moves the row. Links go to the bar only; only crumbs drop into an outline (r00000270).
+  label:
+  - breadcrumbs
+  - gui
+
+r00000272:
+  type: interface
+  title: Bar width and folding.
+  requirement: The breadcrumbs bar shall start 9rem wide, shall be made wider or narrower by dragging its right edge, shall go back to its starting width when the edge is double-clicked, and shall fold to a thin strip and unfold with the arrow at its top.
+  description: The width and whether the bar is folded are kept (r00000273), so every page shows the bar as the user left it.
+  label:
+  - breadcrumbs
+  - gui
+
+r00000274:
+  type: interface
+  title: Projects apart from requirements.
+  requirement: The breadcrumbs bar shall show the projects on its stack above the requirements, each group under a small heading, and at most 10 projects.
+  description: Each group is newest first. A group with nothing in it is not shown, heading included. Projects beyond the tenth, like crumbs that do not fit (r00000267), stay on the stack in their order, so that a delete still goes to the right page (r00000268).
+  label:
+  - breadcrumbs
+  - gui
+
+r00000275:
+  type: interface
+  title: Crumbs stay in place.
+  requirement: The crumbs of the breadcrumbs bar shall be at the same height on every page, whether or not the page has a second menu.
+  description: The second menu is always the same height, and on a page without one the bar keeps that room empty at its top. The page beside the bar is not moved.
+  label:
+  - breadcrumbs
+  - gui

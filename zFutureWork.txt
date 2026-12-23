@@ -8,26 +8,6 @@ the color of "create" on rNew should be much more obviously disabled when it is 
 Feature
 Add ranked full-text search
 
-pressing back on the browser ensures that all edited fields are sent to the orm.
-Breadcrumbs bar located at the side of the entire project.
-    - Every specific requirement and project visited shows up there
-    - They are identified by "r <Title>" for requirements and "p <Name>" for projects
-    - Click.up() takes you to the respective requirement or project.
-    - Click.down() starts a drag and drop maneuver that can place a requirement in a project list.
-    - If the breadcrumb cannot be added to a project (duplicate, project, etc.) then a pop up box identifies what was not added and why.
-    - Any r-Index or p-Index link can be dragged to the breadcrumb bar. It is always dropped on the top of the bar.
-    - The bar behaves as a list of the most recently viewed or "dropped in" items. Keep 250 items. Only show the ones that fit on the page.
-    - Visiting a location already in the bar moves it to the top of the bar. There are no duplicate entries. 
-    - The overall requirements list is kept on the stack, but not displayed.
-    - The overall project list is kept on the stack, but not displayed.
-    - Breadcrumbs are stored on the browser (cookie).
-Deleting a requirement causes the browser to navigate to the top of the breadcrumb stack.
-
-Clicking on a requirement from a project navigates to /requirement/r-index/p-index
-    - The second menu reads Project <p-index> | Requirement <r-index> | <number in project> | <line in project>/<total requirements in project> | "Previous" | "Next"
-    - Clicking on previous and next take you to the next requirement in the project.
-    - The first and last requirements in the project will have "Previous" and "Next" grayed out respectively.
-
 "Help" is a top level menu item that explains all the items and interface controls on the current page.
 
 Create littler program to contain the individual binaries.
@@ -39,12 +19,6 @@ Page to see problems:
     - Requirements without a valid type.
     - Duplicate components.
     - Requirements with fields not editable.
-
-littler init sandbox creates the sandbox folder and populates it with default content to mess with. 
-    - if the folder already exists, it does nothing.
-
-`littler check` output should be "littler check passed: no problems found" for a successful check.
-`littler lint` output should be "littler lint passed: no problems found" for a successful check.
 
 "Config" is a top level menu item and allows the user to edit the configuration.
 Config allows new fields to be created.
@@ -62,3 +36,12 @@ Config option to title case any field.
 Config option to lower case any field.
 Project icon located above the breadcrumb bar.
 
+pressing back on the browser ensures that all edited fields are sent to the orm.
+Clicking on a requirement from a project navigates to /requirement/r-index/p-index
+    - The second menu reads Project <p-index> | Requirement <r-index> | <number in project> | <line in project>/<total requirements in project> | "Previous" | "Next"
+    - Clicking on previous and next take you to the next requirement in the project.
+    - The first and last requirements in the project will have "Previous" and "Next" grayed out respectively.
+littler init sandbox creates the sandbox folder and populates it with default content to mess with. 
+    - if the folder already exists, it does nothing.
+`littler check` output should be "littler check passed: no problems found" for a successful check.
+`littler lint` output should be "littler lint passed: no problems found" for a successful check.

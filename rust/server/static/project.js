@@ -22,6 +22,11 @@
 // the list of requirements not in the project is removed, as its minus does.
 // Dropped anywhere else, nothing happens.
 //
+// Organize and add/remove views: a requirement's crumb from the breadcrumbs
+// bar (crumbs.js), dropped in the outline, is added there, or moved there
+// with its branch if the project has it already. The same line and
+// highlight show where it will go. A project's crumb is refused.
+//
 // Organize and add/remove views: the chevron collapses a row; which rows are
 // collapsed is kept in this browser, for each project, and shared by both
 // views.
@@ -433,6 +438,43 @@ function endDrag(event) {
 
 function cancelDrag() {
   if (drag) stopDrag();
+}
+
+// A crumb of the breadcrumbs bar dragged over the page: crumbs.js says where
+// the pointer is (null when it is over the bar), and drops or cancels it.
+if (organizing || removing) {
+  window.littlerCrumbDrop = {
+    move(event, entry) {
+      if (!entry.startsWith("r")) return;
+      if (!drag) {
+        const row = outline.querySelector(`.outline-row[data-r="${entry}"]`);
+        const branch = row ? branchOf(row) : [];
+        drag = { row, r: entry, branch, adding: !row, crumb: true, target: null };
+        for (const moving of branch) moving.classList.add("moving");
+      }
+      drag.target = event && overOutline(event) ? dropTarget(event.clientY) : null;
+      showTarget(drag.target);
+    },
+    drop(event, entry) {
+      if (!entry.startsWith("r")) {
+        if (overOutline(event)) {
+          showProblem(`${entry} was not added: a project cannot be part of a project.`);
+        }
+        return;
+      }
+      if (!drag?.crumb) return;
+      const adding = drag.adding;
+      const target = stopDrag();
+      if (!target) return;
+      const fields = { r: entry };
+      if (target.before) fields.before = target.before.dataset.r;
+      if (target.under) fields.under = target.under.dataset.r;
+      changeOutline(adding ? outline.dataset.add : outline.dataset.move, fields);
+    },
+    cancel() {
+      if (drag?.crumb) stopDrag();
+    },
+  };
 }
 
 // Escape drops nothing.

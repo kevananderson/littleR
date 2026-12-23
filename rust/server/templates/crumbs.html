@@ -1,0 +1,12 @@
+<aside id="crumbs" class="crumbs{% if look.folded %} folded{% endif %}"{% if let Some(width) = look.width %} style="--crumbs-width: {{ width }}px"{% endif %} aria-label="Breadcrumbs">
+  <button type="button" id="crumbs-fold" class="crumbs-fold" title="{% if look.folded %}Unfold the breadcrumbs{% else %}Fold the breadcrumbs{% endif %}" aria-expanded="{% if look.folded %}false{% else %}true{% endif %}">{% if look.folded %}&rsaquo;{% else %}&lsaquo;{% endif %}</button>
+  <div id="crumb-projects" class="crumb-group crumb-projects"{% if projects.is_empty() %} hidden{% endif %}>
+    <div class="crumb-heading">Projects</div>
+    <div class="crumb-list">{% for crumb in projects %}<div class="crumb-item"><a href="{{ crumb.href }}" class="badge index-badge p-index-badge crumb" draggable="false">{{ crumb.text }}</a></div>{% endfor %}</div>
+  </div>
+  <div id="crumb-requirements" class="crumb-group crumb-requirements"{% if requirements.is_empty() %} hidden{% endif %}>
+    <div class="crumb-heading">Requirements</div>
+    <div class="crumb-list">{% for crumb in requirements %}<div class="crumb-item"><a href="{{ crumb.href }}" class="badge index-badge crumb" draggable="false">{{ crumb.text }}</a></div>{% endfor %}</div>
+  </div>
+  <div id="crumbs-resize" class="crumbs-resize" title="Drag to change the width; double-click to reset it"></div>
+</aside>

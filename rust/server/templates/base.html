@@ -13,7 +13,8 @@
        only the parts of it that are made to scroll do. */
     body.fixed-top-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
     body.fixed-top-page > header { flex: none; }
-    body.fixed-top-page > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    body.fixed-top-page > .page-body { flex: 1; min-height: 0; align-items: stretch; }
+    body.fixed-top-page > .page-body > main { min-height: 0; display: flex; flex-direction: column; }
     /* Labels: white text on dodgerblue. */
     .label-badge { background-color: dodgerblue; color: #fff; }
     /* Requirement indexes: links in a lightgray box with a black outline and
@@ -41,6 +42,44 @@
     .exit-button { --bs-btn-bg: orange; --bs-btn-border-color: orange; --bs-btn-color: #000; --bs-btn-hover-bg: darkorange; --bs-btn-hover-border-color: darkorange; --bs-btn-hover-color: #000; --bs-btn-active-bg: darkorange; --bs-btn-active-border-color: darkorange; --bs-btn-active-color: #000; --bs-btn-disabled-bg: orange; --bs-btn-disabled-border-color: orange; --bs-btn-disabled-color: #000; }
     /* The second menu starts with what the page shows, in bold, which is not a link. */
     .submenu-name { font-weight: bold; padding: 0.5rem 0; }
+    /* The second menu is always the same height, so that the breadcrumbs bar
+       can keep its room on pages without one. */
+    :root { --submenu-height: 2.5625rem; }
+    .submenu { height: var(--submenu-height); overflow: hidden; }
+    /* Below the menus: the breadcrumbs bar on the left, and the page beside it. */
+    .page-body { display: flex; align-items: flex-start; }
+    .page-body > main { flex: 1; min-width: 0; }
+    /* The breadcrumbs bar: from below the menus to the bottom of the window,
+       as wide as the user made it. It shows only the crumbs that fit. */
+    .crumbs { --crumbs-width: 9rem; flex: none; position: sticky; top: var(--menu-height, 0px); width: var(--crumbs-width); height: calc(100vh - var(--menu-height, 0px)); display: flex; flex-direction: column; background-color: var(--bs-tertiary-bg); border-right: 1px solid var(--bs-border-color); }
+    body.fixed-top-page .crumbs { position: relative; top: 0; height: auto; }
+    .crumbs-fold { flex: none; align-self: flex-end; border: 0; background: none; padding: 0 0.4rem; font-size: 1.4em; line-height: 1.2; color: var(--bs-secondary-color); }
+    .crumbs-fold:hover { color: var(--bs-body-color); }
+    /* Crumbs that do not fit wrap into a second column, which is out of sight. */
+    /* On a page without a second menu, the bar keeps that menu's room at its
+       top, so that the crumbs stay in place from page to page. */
+    body > header:not(:has(.submenu)) + .page-body > .crumbs { padding-top: var(--submenu-height); }
+    /* The projects, at most ten, above the requirements, each under a small heading. */
+    .crumb-group { display: flex; flex-direction: column; min-height: 0; }
+    .crumb-projects { flex: none; max-height: 50%; }
+    .crumb-requirements { flex: 1; }
+    .crumb-heading { flex: none; padding: 0.25rem 0.5rem; font-size: 0.75rem; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; }
+    .crumb-list { flex: 1; min-height: 0; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; row-gap: 0.25rem; column-gap: 2rem; overflow: hidden; padding: 0 0.5rem 0.5rem; }
+    .crumb-item { width: 100%; overflow: hidden; }
+    .crumb { cursor: pointer; user-select: none; }
+    .crumbs-resize { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; z-index: 1; }
+    .crumbs-resize:hover, .crumbs-resize.dragging { background-color: var(--bs-border-color); }
+    /* Folded: a thin strip, which still takes the links dropped on it. */
+    .crumbs.folded { width: 1.6rem; }
+    .crumbs.folded .crumb-group, .crumbs.folded .crumbs-resize { display: none; }
+    .crumbs.folded .crumbs-fold { align-self: center; }
+    /* A link dragged over the bar goes on top of it when dropped; the bar
+       flashes when it takes one. */
+    .crumbs.drop-here { outline: 2px solid var(--bs-primary); outline-offset: -2px; background-color: var(--bs-primary-bg-subtle); }
+    .crumbs.flash { animation: crumbs-flash 0.6s ease-out; }
+    @keyframes crumbs-flash { from { background-color: var(--bs-primary-bg-subtle); } }
+    .crumb-ghost { position: fixed; z-index: 2000; pointer-events: none; opacity: 0.85; margin: 0; }
+    body.crumb-dragging, body.crumb-dragging * { cursor: grabbing !important; user-select: none; }
   </style>
   <script>
     // A page the browser restores when going back may be out of date: load it again.
@@ -77,10 +116,14 @@
   </nav>
   {% block submenu %}{% endblock %}
   </header>
+  <div class="page-body">
+  {% block crumbs %}<!--littler-breadcrumbs-->{% endblock %}
   <main class="container-fluid mt-4">
     {% block content %}{% endblock %}
   </main>
+  </div>
   <script src="/static/exit.js"></script>
   <script src="/static/popup.js"></script>
+  <script src="/static/crumbs.js"></script>
 </body>
 </html>

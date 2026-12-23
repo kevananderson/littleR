@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::Notify;
 
+mod crumbs;
 mod edit;
 mod linked;
 mod new_requirement;
@@ -40,6 +41,9 @@ const EXIT_JS: &str = include_str!("../static/exit.js");
 /// What the editing pages do with indexes typed in their boxes: write short
 /// ones in full, and list them as links beside the box.
 const INDEXES_JS: &str = include_str!("../static/indexes.js");
+
+/// The breadcrumbs bar, on every page with the menu.
+const CRUMBS_JS: &str = include_str!("../static/crumbs.js");
 
 /// The address the Exit button sends to.
 const EXIT: &str = "/exit";
@@ -128,7 +132,12 @@ pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
         .route("/static/popup.js", get(popup_js))
         .route("/static/exit.js", get(exit_js))
         .route("/static/indexes.js", get(indexes_js))
+        .route("/static/crumbs.js", get(crumbs_js))
         .fallback(not_found)
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crumbs::draw,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             problems::require_acknowledgment,
@@ -433,6 +442,13 @@ async fn indexes_js() -> impl IntoResponse {
     )
 }
 
+async fn crumbs_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        CRUMBS_JS,
+    )
+}
+
 #[derive(Template)]
 #[template(path = "error.html")]
 struct ErrorPage {
@@ -462,6 +478,8 @@ enum PageError {
     Data(#[from] data_files::Error),
     #[error("cannot render the page: {0}")]
     Render(#[from] askama::Error),
+    #[error("cannot read the page: {0}")]
+    Body(String),
 }
 
 impl IntoResponse for PageError {
