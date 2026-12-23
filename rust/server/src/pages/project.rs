@@ -58,6 +58,7 @@ struct ProjectPage {
 #[derive(Template)]
 #[template(path = "project_outline.html")]
 struct OutlinePart {
+    p: PIndex,
     outline: Vec<OutlineRow>,
 }
 
@@ -334,7 +335,7 @@ pub(super) async fn add_requirement(
             }
         })
         .await?;
-    Ok(Json(parts(&orm, &project).await?).into_response())
+    Ok(Json(parts(&orm, p, &project).await?).into_response())
 }
 
 /// A move, as the organize view sends it: the requirement, and where it goes.
@@ -360,7 +361,7 @@ pub(super) async fn move_requirement(
     let project = orm
         .change_project(p, page_of(p), move |project| project.move_to(r, place))
         .await?;
-    Ok(Json(parts(&orm, &project).await?).into_response())
+    Ok(Json(parts(&orm, p, &project).await?).into_response())
 }
 
 /// The requirement to remove, as the add/remove view sends it.
@@ -383,7 +384,7 @@ pub(super) async fn remove_requirement(
     let project = orm
         .change_project(p, page_of(p), move |project| project.remove(r))
         .await?;
-    Ok(Json(parts(&orm, &project).await?).into_response())
+    Ok(Json(parts(&orm, p, &project).await?).into_response())
 }
 
 /// Where a requirement goes: before or under another, or else last at the top
@@ -406,12 +407,13 @@ fn parse_r(r: &str) -> Result<RIndex, EditError> {
         .map_err(|_| EditError::NotFound(edit::NO_REQUIREMENT))
 }
 
-async fn parts(orm: &Orm, project: &Project) -> Result<Parts, PageError> {
+async fn parts(orm: &Orm, p: PIndex, project: &Project) -> Result<Parts, PageError> {
     let requirements = orm.requirements().await?;
     let colors = orm.config().await?.color;
     let known = Known::load(orm).await?;
     Ok(Parts {
         outline: OutlinePart {
+            p,
             outline: outline(project, &requirements, &colors, &known),
         }
         .render()?,
@@ -464,7 +466,7 @@ async fn step_answer(
     nothing: &'static str,
 ) -> Result<Response, EditError> {
     // Only projects are changed on a project's page.
-    let Some(Item::Project(_, project)) = now else {
+    let Some(Item::Project(p, project)) = now else {
         return Ok(Json(StepAnswer {
             note: nothing,
             name: None,
@@ -479,7 +481,7 @@ async fn step_answer(
             name: project.config.name.clone(),
             html: known.html(&project.config.name, true),
         }),
-        parts: Some(parts(orm, &project).await?),
+        parts: Some(parts(orm, p, &project).await?),
     };
     Ok(Json(answer).into_response())
 }

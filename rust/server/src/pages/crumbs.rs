@@ -61,7 +61,13 @@ impl Entry {
             "/projects" => Some(Self::Projects),
             "/requirement/new" => Some(Self::New),
             _ => {
-                if let Some(r) = path.strip_prefix("/requirement/") {
+                if let Some(rest) = path.strip_prefix("/requirement/") {
+                    // A requirement shown as part of a project is a visit to
+                    // the requirement.
+                    let r = match rest.split_once('/') {
+                        Some((r, p)) => p.parse::<PIndex>().is_ok().then_some(r)?,
+                        None => rest,
+                    };
                     r.parse().ok().map(Self::R)
                 } else {
                     let rest = path.strip_prefix("/project/")?;
@@ -284,6 +290,11 @@ mod tests {
         assert_eq!(Entry::visited("/project/p000001/summary"), None);
         assert_eq!(Entry::visited("/requirement/r00000012/summary"), None);
         assert_eq!(Entry::visited("/requirement/r12"), None);
+        assert_eq!(
+            Entry::visited("/requirement/r00000012/p000001"),
+            Some(r(12))
+        );
+        assert_eq!(Entry::visited("/requirement/r00000012/text"), None);
         assert_eq!(Entry::visited("/"), None);
     }
 

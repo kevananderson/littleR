@@ -3,8 +3,21 @@
 {% block requirements_active %} active{% endblock %}
 {% block submenu %}
 <nav class="submenu bg-body-tertiary border-bottom px-3" aria-label="Requirement">
-  <ul class="nav">
+  <ul class="nav align-items-center gap-2">
+    {% if let Some(place) = place %}
+    <li class="nav-item submenu-name"><a href="/project/{{ place.p }}" class="link-body-emphasis text-decoration-none">Project {{ place.p }}</a></li>
+    <li class="vr my-2" aria-hidden="true"></li>
+    {% endif %}
     <li class="nav-item submenu-name">Requirement <span id="index">{{ r }}</span></li>
+    {% if let Some(place) = place %}
+    <li class="vr my-2" aria-hidden="true"></li>
+    <li class="nav-item submenu-name" title="Number in the project">{{ place.number }}</li>
+    <li class="vr my-2" aria-hidden="true"></li>
+    <li class="nav-item submenu-name" title="Line in the project, of how many">{{ place.line }}/{{ place.total }}</li>
+    <li class="vr my-2" aria-hidden="true"></li>
+    <li class="nav-item">{% if let Some(previous) = place.previous %}<a id="previous" class="btn btn-sm btn-outline-secondary py-0" href="/requirement/{{ previous }}/{{ place.p }}" title="The requirement before this one in the project (F9)">Previous</a>{% else %}<span id="previous" class="btn btn-sm btn-outline-secondary py-0 disabled" aria-disabled="true">Previous</span>{% endif %}</li>
+    <li class="nav-item">{% if let Some(next) = place.next %}<a id="next" class="btn btn-sm btn-outline-secondary py-0" href="/requirement/{{ next }}/{{ place.p }}" title="The requirement after this one in the project (F10)">Next</a>{% else %}<span id="next" class="btn btn-sm btn-outline-secondary py-0 disabled" aria-disabled="true">Next</span>{% endif %}</li>
+    {% endif %}
   </ul>
 </nav>
 {% endblock %}

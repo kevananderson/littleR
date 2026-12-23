@@ -1,0 +1,26 @@
+r00000001:
+  type: service
+  title: Brew coffee.
+  requirement: The coffee maker shall brew a pot of coffee on request.
+  description: This is the top of the sample project. Its parts are r00000002 and r00000003.
+  component: brewer
+  label:
+  - brewing
+
+r00000002:
+  type: service
+  title: Keep coffee warm.
+  requirement: The coffee maker shall keep brewed coffee warm until it is turned off.
+  assumptions: The pot stays on the warming plate.
+  component: warmer
+  label:
+  - brewing
+  - safety
+
+r00000003:
+  type: service
+  title: Schedule a brew.
+  requirement: The user shall be able to set a time for the next brew.
+  component: clock
+  label:
+  - schedule

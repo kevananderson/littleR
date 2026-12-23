@@ -545,11 +545,11 @@ fn programs_pass_a_good_project() {
     for folder in ["", "requirements/config"] {
         assert_eq!(
             project.run(env!("CARGO_BIN_EXE_check-only"), folder),
-            (Some(0), "check passed: no problems found\n".into())
+            (Some(0), "littler check passed: no problems found\n".into())
         );
         assert_eq!(
             project.run(env!("CARGO_BIN_EXE_lint-only"), folder),
-            (Some(0), "lint passed: no problems found\n".into())
+            (Some(0), "littler lint passed: no problems found\n".into())
         );
     }
 }
@@ -565,7 +565,7 @@ fn programs_fail_a_project_with_problems() {
         project.run(env!("CARGO_BIN_EXE_check-only"), ""),
         (
             Some(1),
-            "check failed: problems found; run lint to see them\n".into()
+            "littler check failed: problems found; run littler lint to see them\n".into()
         )
     );
 
@@ -594,7 +594,7 @@ warning: the type `service` of r00000004 does not match its file
   |
   = note: requirements of this type are stored in service.yml
 
-lint failed: 1 error and 1 warning found
+littler lint failed: 1 error and 1 warning found
 "
     );
     assert_eq!(output, expected);
@@ -612,7 +612,9 @@ fn programs_fail_without_a_requirements_folder() {
         let (code, output) = project.run(program, "");
         assert_eq!(code, Some(1));
         assert!(
-            output.starts_with(&format!("{name} failed: no requirements folder found in ")),
+            output.starts_with(&format!(
+                "littler {name} failed: no requirements folder found in "
+            )),
             "{output}"
         );
     }
@@ -707,19 +709,19 @@ fn init_only_makes_a_new_requirements_folder() {
         .join("config")
         .join("config.toml");
     assert!(
-        created.contains(&format!("init: created {}", config.display()).as_str()),
+        created.contains(&format!("littler init: created {}", config.display()).as_str()),
         "{output}"
     );
 
     assert_eq!(
         project.run(env!("CARGO_BIN_EXE_lint-only"), ""),
-        (Some(0), "lint passed: no problems found\n".into())
+        (Some(0), "littler lint passed: no problems found\n".into())
     );
     assert_eq!(
         project.run(env!("CARGO_BIN_EXE_init-only"), ""),
         (
             Some(0),
-            "init: nothing to create; every default file exists\n".into()
+            "littler init: nothing to create; every default file exists\n".into()
         )
     );
 }
@@ -741,11 +743,11 @@ fn programs_take_a_folder() {
     std::fs::rename(project.0.join("requirements"), project.0.join("scratch")).unwrap();
     assert_eq!(
         project.run_with(env!("CARGO_BIN_EXE_check-only"), "", &["scratch"]),
-        (Some(0), "check passed: no problems found\n".into())
+        (Some(0), "littler check passed: no problems found\n".into())
     );
     assert_eq!(
         project.run_with(env!("CARGO_BIN_EXE_lint-only"), "", &["scratch"]),
-        (Some(0), "lint passed: no problems found\n".into())
+        (Some(0), "littler lint passed: no problems found\n".into())
     );
     for (program, name) in [
         (env!("CARGO_BIN_EXE_check-only"), "check"),
@@ -756,7 +758,7 @@ fn programs_take_a_folder() {
             project.run_with(program, "", &["missing"]),
             (
                 Some(1),
-                format!("{name} failed: folder not found: missing\n")
+                format!("littler {name} failed: folder not found: missing\n")
             )
         );
     }
@@ -835,4 +837,32 @@ async fn finds_missing_indexes_named_in_projects() {
             ),
         ]
     );
+}
+
+/// init-only --sample creates a folder holding a sample that passes lint,
+/// and changes nothing in a folder that exists.
+#[test]
+fn init_makes_a_sample_folder() {
+    let project = TestProject::new("init-sample");
+    let init = env!("CARGO_BIN_EXE_init-only");
+    let (code, created) = project.run_with(init, "", &["--sample", "sandbox"]);
+    assert_eq!(code, Some(0), "{created}");
+    assert_eq!(created.lines().count(), 6, "{created}");
+    assert!(created
+        .lines()
+        .all(|line| line.starts_with("littler init: created sandbox")));
+    assert_eq!(
+        project.run_with(env!("CARGO_BIN_EXE_lint-only"), "", &["sandbox"]),
+        (Some(0), "littler lint passed: no problems found\n".into())
+    );
+    let config = project.0.join("sandbox/config/config.toml");
+    std::fs::write(&config, "changed").unwrap();
+    assert_eq!(
+        project.run_with(init, "", &["--sample", "sandbox"]),
+        (
+            Some(0),
+            "littler init: sandbox exists; nothing done\n".into()
+        )
+    );
+    assert_eq!(std::fs::read_to_string(config).unwrap(), "changed");
 }

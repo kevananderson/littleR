@@ -45,7 +45,9 @@
   // The address that answers what the pop-up shows of a boxed link, or null.
   function summaryAddress(target) {
     const href = target.getAttribute("href") ?? "";
-    return /^\/(requirement\/r\d{8}|project\/p\d{6})$/.test(href) ? `${href}/summary` : null;
+    // A requirement shown as part of a project has the summary of the requirement.
+    const found = href.match(/^\/(requirement\/r\d{8}|project\/p\d{6})(\/p\d{6})?$/);
+    return found ? `/${found[1]}/summary` : null;
   }
 
   // Fill the pop-up with a requirement: its type box, its title (HTML made by

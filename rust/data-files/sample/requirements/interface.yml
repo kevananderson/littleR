@@ -1,0 +1,18 @@
+r00000007:
+  type: interface
+  title: Brew button.
+  requirement: The front panel shall have a button that starts a brew.
+  description: The button lights while the coffee maker brews.
+  component: panel
+  label:
+  - brewing
+  - panel
+
+r00000008:
+  type: interface
+  title: Clock display.
+  requirement: The front panel shall show the time of day and the time of the next scheduled brew.
+  component: panel
+  label:
+  - panel
+  - schedule

@@ -25,7 +25,7 @@ async fn main() -> ExitCode {
         // The problems were printed when the files were opened.
         Ok(false) => ExitCode::FAILURE,
         Err(e) => {
-            println!("lint failed: {e}");
+            println!("littler lint failed: {e}");
             ExitCode::FAILURE
         }
     }

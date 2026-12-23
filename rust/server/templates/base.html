@@ -84,6 +84,31 @@
   <script>
     // A page the browser restores when going back may be out of date: load it again.
     window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
+    // The browser asks for the next page before the page left sends its last
+    // changes, so the next page can miss them. A page left with changes
+    // still on their way says so here; the next page then stays hidden and
+    // loads again once they have arrived.
+    const SENT_ON_LEAVING = "littler:sent-on-leaving";
+    window.littlerLeftWithChanges = () => sessionStorage.setItem(SENT_ON_LEAVING, "1");
+    if (sessionStorage.getItem(SENT_ON_LEAVING)) {
+      sessionStorage.removeItem(SENT_ON_LEAVING);
+      document.documentElement.style.visibility = "hidden";
+      setTimeout(() => location.reload(), 200);
+    }
+    // A page showing one item of a list has Previous and Next links: F9 and
+    // F10 open them, everywhere on the page, once the changes not sent yet
+    // are sent. Grayed out, they are not links, and the keys do nothing.
+    document.addEventListener("keydown", (event) => {
+      const step = { F9: "previous", F10: "next" }[event.key];
+      if (!step) return;
+      const link = document.getElementById(step);
+      if (!link) return;
+      event.preventDefault();
+      if (!link.href) return;
+      Promise.resolve(window.littlerFlush?.())
+        .catch(() => {})
+        .then(() => { location.href = link.href; });
+    });
     // The height of the menus, for the column headers that stick below them.
     window.addEventListener("DOMContentLoaded", () => {
       const header = document.querySelector("body > header");

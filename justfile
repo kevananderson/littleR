@@ -56,10 +56,10 @@ gui-sandbox:
 check-sandbox:
     cargo run -q -p data-files --bin check-only -- ../sandbox
 
-# Write the default files missing from sandbox/scratchpad
+# Create the sandbox folder with sample requirements, if it does not exist
 [working-directory: 'rust']
 init-sandbox:
-    cargo run -q -p data-files --bin init-only -- ../sandbox
+    cargo run -q -p data-files --bin init-only -- --sample ../sandbox
 
 # Show every problem in the requirements in sandbox/scratchpad
 [working-directory: 'rust']

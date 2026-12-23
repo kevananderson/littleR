@@ -411,7 +411,7 @@ async fn project_page_shows_the_requirements_as_a_numbered_outline() {
         );
         let number_at = page[last..].find(&number).unwrap() + last;
         let link = format!(
-            r#"<div class="c-r"><a href="/requirement/{r}" class="badge index-badge has-pop">{r}</a></div>"#
+            r#"<div class="c-r"><a href="/requirement/{r}/p000003" class="badge index-badge has-pop">{r}</a></div>"#
         );
         let link_at = page[number_at..].find(&link).unwrap() + number_at;
         let title = format!(r#"<div class="c-title has-pop">{text}</div>"#);
@@ -969,7 +969,7 @@ async fn project_views_are_chosen_in_a_submenu() {
         }
         // The outline is on every view.
         assert!(
-            page.contains(r#"<a href="/requirement/r00000010""#),
+            page.contains(r#"<a href="/requirement/r00000010/p000003""#),
             "{path}"
         );
         let editing = page.contains(
@@ -1019,7 +1019,7 @@ async fn the_add_remove_view_has_two_lists_with_the_filter_bar_between() {
     // the project.
     assert!(bottom.contains(r#"<div class="c-handle"><span class="outline-handle" title="Drag into the project to add it there""#));
     // The requirements in the project have a minus.
-    assert!(top.contains(r#"<a href="/requirement/r00000010""#));
+    assert!(top.contains(r#"<a href="/requirement/r00000010/p000003""#));
     assert!(top.contains(r#"aria-label="Remove r00000010 from the project">&minus;</button>"#));
     // The filter bar holds the values of every requirement, also those in the
     // project: r00000010 is the only one with no component.
@@ -1297,7 +1297,7 @@ async fn each_view_has_its_own_outline_controls() {
         );
         let minus = find(r#"outline-remove remove-only"#);
         let number = find(r#"<span class="outline-number" style="padding-left: 0rem">1</span>"#);
-        let link = find(r#"<a href="/requirement/r00000010""#);
+        let link = find(r#"<a href="/requirement/r00000010/p000004""#);
         let title = find(r#"<div class="c-title has-pop">Tenth</div>"#);
         let kind = find(
             r#"<div class="c-type"><span class="badge border text-body type-badge" style="background-color: lightgoldenrodyellow">service</span></div>"#,
@@ -2038,7 +2038,7 @@ async fn boxed_links_have_a_pop_up_everywhere() {
         );
     }
     let (_, _, script) = get("popup-summary", "/static/popup.js").await;
-    assert!(script.contains("`${href}/summary`"));
+    assert!(script.contains("`/${found[1]}/summary`"));
     // A missing index keeps its look under the cursor.
     let (_, _, page) = get("missing-hover", "/requirements").await;
     assert!(page.contains(
@@ -2214,4 +2214,85 @@ async fn the_breadcrumbs_bar_shows_projects_apart() {
     }
     let (_, _, script) = get("crumbs-groups-script", "/static/crumbs.js").await;
     assert!(script.contains("const SHOWN_PROJECTS = 10;"));
+}
+
+/// A requirement shown as part of a project: the second menu names the
+/// project, the requirement's number and line in it, and has Previous and
+/// Next, grayed out at the ends.
+#[tokio::test]
+async fn a_requirement_can_be_shown_as_part_of_a_project() {
+    let orm = orm_with_a_branch("in-project");
+    let (status, _, page) = get_from(orm.clone(), "/requirement/r00000001/p000004").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains(r#"<a href="/project/p000004" class="link-body-emphasis text-decoration-none">Project p000004</a>"#), "{page}");
+    assert!(page.contains(r#"Requirement <span id="index">r00000001</span>"#));
+    assert!(page.contains(r#"title="Number in the project">1.1</li>"#));
+    assert!(page.contains(r#"title="Line in the project, of how many">2/3</li>"#));
+    assert!(page.contains(r#"<a id="previous" class="btn btn-sm btn-outline-secondary py-0" href="/requirement/r00000010/p000004""#));
+    assert!(page.contains(r#"<a id="next" class="btn btn-sm btn-outline-secondary py-0" href="/requirement/r00000002/p000004""#));
+
+    let (_, _, page) = get_from(orm.clone(), "/requirement/r00000010/p000004").await;
+    assert!(page.contains(r#"<span id="previous" class="btn btn-sm btn-outline-secondary py-0 disabled" aria-disabled="true">Previous</span>"#));
+    let (_, _, page) = get_from(orm.clone(), "/requirement/r00000002/p000004").await;
+    assert!(page.contains(r#"<span id="next" class="btn btn-sm btn-outline-secondary py-0 disabled" aria-disabled="true">Next</span>"#));
+
+    // The plain page has none of it.
+    let (_, _, page) = get_from(orm.clone(), "/requirement/r00000001").await;
+    assert!(!page.contains("Project p000004</a>"));
+    assert!(!page.contains(r#"id="previous""#));
+}
+
+/// A requirement not in the project, or a project that does not exist, leads
+/// to the requirement's own page.
+#[tokio::test]
+async fn a_requirement_not_in_the_project_opens_its_own_page() {
+    let router = router(orm_with_a_branch("not-in-project"));
+    for path in [
+        "/requirement/r00000001/p000001",
+        "/requirement/r00000001/p000099",
+        "/requirement/r00000001/p1",
+    ] {
+        let (status, headers, _) = send(&router, get_request(path)).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{path}");
+        assert_eq!(
+            headers[header::LOCATION],
+            "/requirement/r00000001",
+            "{path}"
+        );
+    }
+    let (status, _, _) = send(&router, get_request("/requirement/r00000099/p000004")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+}
+
+/// The index boxes of a project's outline open the requirement as part of the
+/// project, which counts as a visit to the requirement; F9 and F10 step.
+#[tokio::test]
+async fn the_outline_opens_requirements_as_part_of_the_project() {
+    let orm = orm_with_a_branch("outline-in-project");
+    for view in ["", "/add-remove", "/config"] {
+        let (_, _, page) = get_from(orm.clone(), &format!("/project/p000004{view}")).await;
+        assert!(page.contains(r#"<a href="/requirement/r00000001/p000004" class="badge index-badge has-pop">r00000001</a>"#), "{view}");
+    }
+    let (_, headers, _) = get_with_cookies(&orm, "/requirement/r00000001/p000004", "").await;
+    assert!(crumbs_cookie(&headers)
+        .unwrap()
+        .starts_with("littler_crumbs=r00000001;"));
+    // F9 and F10 open Previous and Next on any page that has them.
+    let (_, _, page) = get("in-project-script", "/requirements").await;
+    assert!(page.contains(r#"const step = { F9: "previous", F10: "next" }[event.key];"#));
+}
+
+/// A page left with changes still on their way says so, and the next page
+/// loads again once they have arrived, so that it shows them.
+#[tokio::test]
+async fn the_page_after_leaving_with_changes_shows_them() {
+    let (_, _, page) = get("left-with-changes", "/requirements").await;
+    assert!(page.contains(
+        r#"window.littlerLeftWithChanges = () => sessionStorage.setItem(SENT_ON_LEAVING, "1");"#
+    ));
+    assert!(page.contains("setTimeout(() => location.reload(), 200);"));
+    for script in ["/static/requirement.js", "/static/project.js"] {
+        let (_, _, script) = get("left-with-changes-script", script).await;
+        assert!(script.contains("if (unanswered > 0) window.littlerLeftWithChanges?.();"));
+    }
 }

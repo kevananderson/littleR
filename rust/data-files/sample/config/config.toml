@@ -1,0 +1,18 @@
+[directories]
+code-path = "rust"
+
+[requirements]
+types = ["service", "software", "interface", "environment"]
+
+[server]
+port = 3000
+
+[labels]
+lower-case = false
+dash-only = false
+
+[color.type]
+environment = "honeydew"
+interface = "lavender"
+service = "lightgoldenrodyellow"
+software = "azure"

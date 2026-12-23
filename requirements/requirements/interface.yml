@@ -218,7 +218,7 @@ r00000069:
   type: interface
   title: CLI check command.
   requirement: Running `littleR check` shall check the requirements of the project in the working directory, or in the folder provided `littleR check <folder>`, and indicate pass/fail.
-  description: It only gives the result. The lint-only program shows the problems. While the program is being developed, this functionality is performed by the `check-only` binary in the data-files crate.
+  description: 'It only gives the result: littler check passed: no problems found, or littler check failed with the reason, and every message starts with littler check. The lint-only program shows the problems. While the program is being developed, this functionality is performed by the `check-only` binary in the data-files crate.'
   label:
   - cli
   - verification
@@ -227,7 +227,7 @@ r00000070:
   type: interface
   title: CLI lint command
   requirement: Running `littleR lint` shall print every problem found in the requirements of the project in the working directory, or in the folder provided `littleR lint <folder>`, and indicate pass/fail.
-  description: This helps the user find and correct the problems. In the future, this requirement will refer to the program "littler lint".  While the program is being developed, this functionality is performed by the `lint-only` binary in the data-files crate.
+  description: This helps the user find and correct the problems. Every message starts with littler lint, and the summary is r00000073. In the future, this requirement will refer to the program "littler lint".  While the program is being developed, this functionality is performed by the `lint-only` binary in the data-files crate.
   label:
   - cli
   - verification
@@ -254,7 +254,7 @@ r00000073:
   type: interface
   title: Lint summary.
   requirement: After the problems, linting shall print a summary with the number of errors and warnings.
-  description: If there are none, it prints that no problems were found.
+  description: 'If there are none, it prints: littler lint passed: no problems found. Otherwise, for example: littler lint failed: 1 error and 2 warnings found.'
   label:
   - lint
   - verification
@@ -317,7 +317,7 @@ r00000092:
   type: interface
   title: Requirement page address.
   requirement: The page of a requirement shall be served at /requirement/ followed by its r index.
-  description: For example, /requirement/r00000001. An invalid r index, or one with no requirement, shows the page not found error page.
+  description: For example, /requirement/r00000001. An invalid r index, or one with no requirement, shows the page not found error page. Shown as part of a project, the page has the address of r00000278.
   label:
   - gui
   - server
@@ -469,7 +469,7 @@ r00000119:
   type: interface
   title: Text sent when leaving a field.
   requirement: When the cursor leaves a text field, or the user leaves the page, any change not yet sent shall be sent straight away.
-  description: Clicking outside the field or pressing Tab moves the cursor out of it.
+  description: Clicking outside the field or pressing Tab moves the cursor out of it. The page opened next still shows changes sent on leaving (r00000276).
   label:
   - gui
   - requirement editing
@@ -520,7 +520,7 @@ r00000139:
   type: interface
   title: Init output.
   requirement: The init-only program shall print each folder and file it creates, or that there is nothing to create.
-  description: 'For example, "init: created requirements/config/config.toml" or "init: nothing to create; every default file exists".'
+  description: 'Every line starts with littler init, for example "littler init: created requirements/config/config.toml" or "littler init: nothing to create; every default file exists". With the sample option on a folder that exists, it prints that the folder exists and nothing was done (r00000281).'
   label:
   - cli
   - setup
@@ -1132,7 +1132,7 @@ r00000251:
   type: interface
   title: Requirement page second menu.
   requirement: A requirement page shall have a second menu below the main menu that starts with Requirement and its r index, and shall have no heading.
-  description: The r index is the one that turns red when a change is refused (r00000120). The second menu follows r00000252.
+  description: The r index is the one that turns red when a change is refused (r00000120). The second menu follows r00000252. Shown as part of a project, it starts with the project and adds where the requirement is in it (r00000279).
   label:
   - gui
   - requirement editing
@@ -1309,4 +1309,41 @@ r00000275:
   description: The second menu is always the same height, and on a page without one the bar keeps that room empty at its top. The page beside the bar is not moved.
   label:
   - breadcrumbs
+  - gui
+
+r00000277:
+  type: interface
+  title: Requirement page in a project.
+  requirement: The index box of a row of a project's outline, on its organize, add/remove and config views, shall open the requirement's page as part of that project.
+  description: The page is the requirement page, with what it adds being about the project. Its address is r00000278, and its second menu, with Previous and Next, r00000279. It counts as a visit to the requirement on the breadcrumbs (r00000268), and Delete goes to the top of the breadcrumbs as on the plain page (r00000234). Requirements not in the project keep their plain link.
+  component: requirement detail
+  label:
+  - gui
+  - project
+  - requirement editing
+
+r00000278:
+  type: interface
+  title: Requirement in a project address.
+  requirement: The page of a requirement as part of a project shall be served at /requirement/ followed by its r index, a slash and the p index of the project.
+  description: For example, /requirement/r00000001/ followed by the p index of the project. If the project does not exist or does not hold the requirement, or the p index is not valid, the browser is sent to the requirement's own page (r00000092).
+  label:
+  - gui
+  - project
+
+r00000279:
+  type: interface
+  title: Second menu in a project.
+  requirement: The second menu of a requirement page shown as part of a project shall read Project and its p index as a link to the project, Requirement and its r index, its number in the project's outline, its line out of the number of lines of the outline, and Previous and Next buttons, separated by dividers.
+  description: For example, Project and the p index | Requirement r00000025 | 1.2.3 | 15/120 | Previous Next. The names are bold, as in other second menus (r00000252). Previous and Next follow r00000280; in a project they follow every row of the outline from top to bottom, including the rows inside collapsed branches, and the line counts in the same order.
+  label:
+  - gui
+  - project
+
+r00000280:
+  type: interface
+  title: Previous and next in a list.
+  requirement: Wherever a page shows one item of an ordered list, it shall have Previous and Next buttons, and the keys F9 and F10, that open the item before or after it in the list, after sending any change not yet sent.
+  description: Previous is grayed out on the first item and Next on the last, and the keys then do nothing. The keys work everywhere on the page, also inside a text box. The first such list is a project's outline, stepped through from the requirement page shown as part of the project (r00000279).
+  label:
   - gui

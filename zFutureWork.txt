@@ -19,6 +19,8 @@ Page to see problems:
     - Requirements without a valid type.
     - Duplicate components.
     - Requirements with fields not editable.
+need new init command option --problems that creates a sample project with problems for testing. 
+    - ideally, every know problem is created in a coffee brew example
 
 "Config" is a top level menu item and allows the user to edit the configuration.
 Config allows new fields to be created.
@@ -36,12 +38,11 @@ Config option to title case any field.
 Config option to lower case any field.
 Project icon located above the breadcrumb bar.
 
-pressing back on the browser ensures that all edited fields are sent to the orm.
-Clicking on a requirement from a project navigates to /requirement/r-index/p-index
-    - The second menu reads Project <p-index> | Requirement <r-index> | <number in project> | <line in project>/<total requirements in project> | "Previous" | "Next"
-    - Clicking on previous and next take you to the next requirement in the project.
-    - The first and last requirements in the project will have "Previous" and "Next" grayed out respectively.
-littler init sandbox creates the sandbox folder and populates it with default content to mess with. 
-    - if the folder already exists, it does nothing.
-`littler check` output should be "littler check passed: no problems found" for a successful check.
-`littler lint` output should be "littler lint passed: no problems found" for a successful check.
+new main menu item,"code"
+    - the second menu has two parts.
+        - requirements coverage
+            - scans the source code and identify what requirement
+        - test coverage
+    - uses code-path to find the source code. multiple paths can be included as part of this item. it can be a path or a list of paths.
+    - config can disable either part or both. if both, code does not show as a menu item.
+

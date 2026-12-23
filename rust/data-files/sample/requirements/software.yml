@@ -1,0 +1,24 @@
+r00000004:
+  type: software
+  title: Heater turns off when empty.
+  requirement: The heater shall turn off when the water tank is empty.
+  description: This protects the warmer of r00000002 from running dry.
+  component: warmer
+  label:
+  - safety
+
+r00000005:
+  type: software
+  title: Brew starts on time.
+  requirement: A scheduled brew shall start within one minute of the time set.
+  component: clock
+  label:
+  - schedule
+
+r00000006:
+  type: software
+  title: Warming stops after two hours.
+  requirement: Warming shall stop two hours after the brew ends.
+  component: warmer
+  label:
+  - safety

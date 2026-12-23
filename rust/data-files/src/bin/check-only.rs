@@ -22,15 +22,15 @@ async fn main() -> ExitCode {
     let args = Args::parse();
     match check(args.folder.as_deref()).await {
         Ok(true) => {
-            println!("check passed: no problems found");
+            println!("littler check passed: no problems found");
             ExitCode::SUCCESS
         }
         Ok(false) => {
-            println!("check failed: problems found; run lint to see them");
+            println!("littler check failed: problems found; run littler lint to see them");
             ExitCode::FAILURE
         }
         Err(e) => {
-            println!("check failed: {e}");
+            println!("littler check failed: {e}");
             ExitCode::FAILURE
         }
     }

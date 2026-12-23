@@ -97,6 +97,7 @@ pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
             get(new_requirement::page).post(new_requirement::create),
         )
         .route("/requirement/{r}", get(requirement::page))
+        .route("/requirement/{r}/{p}", get(requirement::page_in_project))
         .route("/requirement/{r}/summary", get(requirement_summary))
         .route("/requirement/{r}/text", post(requirement::edit_text))
         .route("/requirement/{r}/labels/add", post(requirement::add_label))

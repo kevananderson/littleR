@@ -65,7 +65,11 @@ document.getElementById("problem-close").addEventListener("click", () => {
 
 // Sends a form body. Returns the answer's text, or null if it was refused,
 // in which case the problem is shown.
+// Requests sent and not yet answered.
+let unanswered = 0;
+
 async function send(url, body, keepalive) {
+  unanswered++;
   try {
     const response = await fetch(url, {
       method: "POST",
@@ -79,6 +83,8 @@ async function send(url, body, keepalive) {
     showProblem(text, response.status === 422);
   } catch (error) {
     showProblem("The server cannot be reached. Is it still running?", false);
+  } finally {
+    unanswered--;
   }
   return null;
 }
@@ -104,8 +110,12 @@ textForm.addEventListener("input", (event) => {
 // The cursor left a field: send now rather than wait.
 textForm.addEventListener("focusout", () => sendChanges(false));
 
-// Leaving the page: send what is left.
-window.addEventListener("pagehide", () => sendChanges(true));
+// Leaving the page: send what is left, and tell the next page if changes are
+// still on their way.
+window.addEventListener("pagehide", () => {
+  sendChanges(true);
+  if (unanswered > 0) window.littlerLeftWithChanges?.();
+});
 
 // Text fields are only sent by the timer and when leaving a field, so pressing
 // Enter in a one-line box does nothing.

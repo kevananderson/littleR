@@ -760,7 +760,7 @@ r00000268:
   type: software
   title: Breadcrumb stack.
   requirement: Opening a requirement page, any view of a project, the Requirements list, the Projects list or the New Requirement page shall put that page on top of the breadcrumb stack, taking it from where it was, and the stack shall keep at most 250 pages.
-  description: The lists and the New Requirement page are kept on the stack but not shown as crumbs; they are where the browser goes after a delete when they are on top (r00000234). A page that is not found is not put on the stack.
+  description: The lists and the New Requirement page are kept on the stack but not shown as crumbs; they are where the browser goes after a delete when they are on top (r00000234). A page that is not found is not put on the stack. A requirement shown as part of a project (r00000277) counts as a visit to the requirement.
   label:
   - breadcrumbs
   - gui
@@ -773,3 +773,21 @@ r00000273:
   label:
   - breadcrumbs
   - gui
+
+r00000276:
+  type: software
+  title: Page after leaving shows the changes.
+  requirement: A page opened by leaving a page that still has changes on their way to the server, with Back or otherwise, shall show those changes.
+  description: The browser asks for the next page before the page left sends its last changes (r00000119), so the page left marks that changes are on their way, and the next page stays hidden and loads again a moment later. This covers the requirement page and the config view of a project. The New Requirement page keeps its draft in the browser instead (r00000256).
+  label:
+  - gui
+  - requirement editing
+
+r00000281:
+  type: software
+  title: Sample requirements folder.
+  requirement: The init-only program, given a folder and the sample option, shall create the folder holding a small sample of requirements of every type and a sample project, and shall change nothing if the folder exists.
+  description: 'The sample is built into the program: a coffee maker, with labels, components, assumptions, linked indexes, a nested outline and one requirement left out of the project. It passes lint. If the folder exists it prints that it exists and nothing was done. `just init-sandbox` uses it for the sandbox folder (r00000129).'
+  label:
+  - cli
+  - setup

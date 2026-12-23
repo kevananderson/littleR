@@ -8,6 +8,7 @@ pub mod orm;
 pub mod problem;
 pub mod project;
 pub mod requirement;
+pub mod sample;
 mod yml;
 
 pub use config::Config;

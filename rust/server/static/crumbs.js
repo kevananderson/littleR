@@ -59,7 +59,7 @@
   // The requirement or project a boxed link leads to, if it is one.
   function entryOf(link) {
     const href = link.getAttribute("href") ?? "";
-    const found = href.match(/^\/requirement\/(r\d{8})$/) ?? href.match(/^\/project\/(p\d{6})(\/|$)/);
+    const found = href.match(/^\/requirement\/(r\d{8})(\/p\d{6})?$/) ?? href.match(/^\/project\/(p\d{6})(\/|$)/);
     return found ? found[1] : null;
   }
 

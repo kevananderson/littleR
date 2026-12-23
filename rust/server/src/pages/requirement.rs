@@ -12,9 +12,10 @@ use std::collections::BTreeSet;
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
-use data_files::{Item, Orm, RIndex, Requirement};
+use data_files::project::Node;
+use data_files::{Item, Orm, PIndex, Project, RIndex, Requirement};
 use serde::{Deserialize, Serialize};
 
 use super::edit::{self, one_line, text, EditError};
@@ -39,6 +40,45 @@ struct RequirementPage {
     /// lists the indexes typed in the fields.
     known_r: String,
     known_p: String,
+    /// Where the requirement is in a project, when the page is shown as part
+    /// of one.
+    place: Option<Place>,
+}
+
+/// Where a requirement is in a project: its outline number, its line in
+/// outline order out of how many, and the requirements before and after it.
+#[derive(Debug, PartialEq, Eq)]
+struct Place {
+    p: PIndex,
+    number: String,
+    line: usize,
+    total: usize,
+    previous: Option<RIndex>,
+    next: Option<RIndex>,
+}
+
+impl Place {
+    /// Where `r` is in `project`, if it is there.
+    fn find(p: PIndex, project: &Project, r: RIndex) -> Option<Self> {
+        fn add(nodes: &[Node], prefix: &str, rows: &mut Vec<(RIndex, String)>) {
+            for (i, node) in nodes.iter().enumerate() {
+                let number = format!("{prefix}{}", i + 1);
+                rows.push((node.r, number.clone()));
+                add(&node.children, &format!("{number}."), rows);
+            }
+        }
+        let mut rows = Vec::new();
+        add(&project.organization, "", &mut rows);
+        let at = rows.iter().position(|(row, _)| *row == r)?;
+        Some(Self {
+            p,
+            number: rows[at].1.clone(),
+            line: at + 1,
+            total: rows.len(),
+            previous: at.checked_sub(1).map(|before| rows[before].0),
+            next: rows.get(at + 1).map(|(after, _)| *after),
+        })
+    }
 }
 
 #[derive(Template)]
@@ -56,6 +96,30 @@ pub(super) async fn page(
     let Ok(r) = r.parse::<RIndex>() else {
         return not_found().await;
     };
+    show(&orm, r, None).await
+}
+
+/// Shows the page for a requirement as part of a project, at
+/// `/requirement/<r index>/<p index>`. If the project does not hold it, the
+/// browser is sent to the requirement's own page.
+pub(super) async fn page_in_project(
+    State(orm): State<Orm>,
+    Path((r, p)): Path<(String, String)>,
+) -> Result<Response, PageError> {
+    let Ok(r) = r.parse::<RIndex>() else {
+        return not_found().await;
+    };
+    let place = match p.parse::<PIndex>() {
+        Ok(p) => (orm.project(p).await?).and_then(|project| Place::find(p, &project, r)),
+        Err(_) => None,
+    };
+    match place {
+        Some(place) => show(&orm, r, Some(place)).await,
+        None => Ok(Redirect::to(&format!("/requirement/{r}")).into_response()),
+    }
+}
+
+async fn show(orm: &Orm, r: RIndex, place: Option<Place>) -> Result<Response, PageError> {
     let Some(requirement) = orm.requirement(r).await? else {
         return not_found().await;
     };
@@ -72,9 +136,10 @@ pub(super) async fn page(
     if !types.contains(&requirement.kind) {
         types.push(requirement.kind.clone());
     }
-    let known = Known::load(&orm).await?;
+    let known = Known::load(orm).await?;
     render(&RequirementPage {
         r,
+        place,
         known_r: known.r_list(),
         known_p: known.p_list(),
         type_style: type_style(&config.color, &requirement.kind),
@@ -297,4 +362,50 @@ fn start_edit(r: &str, headers: &HeaderMap) -> Result<RIndex, EditError> {
     edit::from_page(headers)?;
     r.parse()
         .map_err(|_| EditError::NotFound(edit::NO_REQUIREMENT))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn r(number: u32) -> RIndex {
+        format!("r{number:08}").parse().unwrap()
+    }
+
+    fn node(number: u32, children: Vec<Node>) -> Node {
+        Node {
+            r: r(number),
+            children,
+        }
+    }
+
+    #[test]
+    fn a_place_is_found_in_outline_order() {
+        let p: PIndex = "p000001".parse().unwrap();
+        let project = Project {
+            organization: vec![
+                node(5, vec![node(7, vec![]), node(3, vec![node(9, vec![])])]),
+                node(1, vec![]),
+            ],
+            config: data_files::project::ProjectConfig {
+                name: "Test".into(),
+            },
+        };
+        let place = Place::find(p, &project, r(9)).unwrap();
+        assert_eq!(
+            place,
+            Place {
+                p,
+                number: "1.2.1".into(),
+                line: 4,
+                total: 5,
+                previous: Some(r(3)),
+                next: Some(r(1)),
+            }
+        );
+        let first = Place::find(p, &project, r(5)).unwrap();
+        assert_eq!((first.previous, first.next), (None, Some(r(7))));
+        assert_eq!(Place::find(p, &project, r(1)).unwrap().next, None);
+        assert_eq!(Place::find(p, &project, r(2)), None);
+    }
 }

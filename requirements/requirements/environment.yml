@@ -100,7 +100,7 @@ r00000129:
   type: environment
   title: Shortcuts duplicated for the `sandbox` folder
   requirement: For every just command that runs a CLI program on the requirements of littleR, named `littler <cmd>`, there shall be a just command that runs `littler <cmd> <sandbox path> that runs the respective command with the sandbox folder as the requirements folder.
-  description: 'For example, `just lint-sandbox` builds and runs the `littler lint ../sandbox` program. This targets the sandbox path. Currently the commands are: gui-sandbox, check-sandbox, lint-sandbox and init-sandbox. `init-sandbox` creates the root sandbox folder instead of the root requirements folder.'
+  description: 'For example, `just lint-sandbox` builds and runs the `littler lint ../sandbox` program. This targets the sandbox path. Currently the commands are: gui-sandbox, check-sandbox, lint-sandbox and init-sandbox. `init-sandbox` creates the sandbox folder holding the sample of r00000281, and changes nothing if it exists.'
   label:
   - cli
   - just
@@ -136,7 +136,7 @@ r00000238:
   type: environment
   title: A Sandbox folder used for developer testing.
   requirement: Developers shall use "sandbox" on the root of this project to build and test the program.
-  description: Empty folders are not saved in git, so the sandbox folder only appears in .gitignore. This integration is supported by just task-runner shortcuts to run key features on the sandbox folder.
+  description: Empty folders are not saved in git, so the sandbox folder only appears in .gitignore. This integration is supported by just task-runner shortcuts to run key features on the sandbox folder. `just init-sandbox` fills a new sandbox with sample requirements to try things on (r00000281).
   label:
   - git
   - testing

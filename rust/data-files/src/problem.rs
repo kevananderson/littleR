@@ -148,7 +148,7 @@ fn write_report(out: &mut impl Write, problems: &[Problem]) -> std::io::Result<(
         writeln!(out, "{problem}")?;
     }
     if problems.is_empty() {
-        return writeln!(out, "lint passed: no problems found");
+        return writeln!(out, "littler lint passed: no problems found");
     }
     let count = |severity, name: &str| {
         let n = problems.iter().filter(|p| p.severity == severity).count();
@@ -156,7 +156,7 @@ fn write_report(out: &mut impl Write, problems: &[Problem]) -> std::io::Result<(
     };
     writeln!(
         out,
-        "lint failed: {} and {} found",
+        "littler lint failed: {} and {} found",
         count(Severity::Error, "error"),
         count(Severity::Warning, "warning"),
     )
@@ -217,10 +217,10 @@ error: wrong
             write_report(&mut out, problems).unwrap();
             String::from_utf8(out).unwrap()
         };
-        assert_eq!(report(&[]), "lint passed: no problems found\n");
+        assert_eq!(report(&[]), "littler lint passed: no problems found\n");
         let text = report(&[problem(None)]);
         assert!(
-            text.ends_with("\n\nlint failed: 1 error and 0 warnings found\n"),
+            text.ends_with("\n\nlittler lint failed: 1 error and 0 warnings found\n"),
             "{text}"
         );
     }
