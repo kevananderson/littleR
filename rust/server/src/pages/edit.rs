@@ -59,9 +59,9 @@ impl From<data_files::Error> for EditError {
         match e {
             Error::RequirementNotFound(_) => Self::NotFound(NO_REQUIREMENT),
             Error::ProjectNotFound(_) => Self::NotFound(NO_PROJECT),
-            Error::InvalidRequirement { reason, .. } | Error::InvalidProject { reason, .. } => {
-                Self::Invalid(reason)
-            }
+            Error::InvalidRequirement { reason, .. }
+            | Error::InvalidProject { reason, .. }
+            | Error::InvalidConfig { reason } => Self::Invalid(reason),
             e => Self::Failed(e.into()),
         }
     }

@@ -26,6 +26,7 @@ r00000018:
   type: interface
   title: Code path setting.
   requirement: The configuration file shall have a [directories] section with a code-path value, the path to the source code the requirements describe.
+  description: The code path can be set on the Config page (r00000293).
   label:
   - configuration
 
@@ -33,7 +34,7 @@ r00000019:
   type: interface
   title: Requirement types setting.
   requirement: The configuration file shall list the allowed requirement types in the types value of the [requirements] section.
-  description: The current types are service, software, interface and environment. A requirement whose type is not listed is still loaded, and a warning is logged.
+  description: The current types are service, software, interface and environment. A requirement whose type is not listed is still loaded, and a warning is logged. The types can be edited on the Config page (r00000286).
   label:
   - configuration
   - requirement type
@@ -142,7 +143,7 @@ r00000053:
   type: interface
   title: Menu on every page.
   requirement: Every page of the user interface shall have the same menu at the top, showing the program name littleR.
-  description: The name links to the index page. The menu items are Requirements, Projects and rNew (r00000239), in that order. The item of the page shown is marked (r00000249), and the menu stays at the top of the window (r00000250). Below the menus, the breadcrumbs bar runs down the left side (r00000266).
+  description: The name links to the index page. The menu items are Requirements, Projects, Config (r00000283) and rNew (r00000239), in that order. The item of the page shown is marked (r00000249), and the menu stays at the top of the window (r00000250). Below the menus, the breadcrumbs bar runs down the left side (r00000266).
   label:
   - gui
 
@@ -183,7 +184,7 @@ r00000058:
   type: interface
   title: Server port setting.
   requirement: The configuration file shall set the port of the user interface server in the port value of the [server] section.
-  description: The default is 3000. A value of 0 uses any free port.
+  description: The default is 3000. A value of 0 uses any free port. The port can be set on the Config page (r00000292).
   label:
   - configuration
   - server
@@ -785,7 +786,7 @@ r00000188:
   type: interface
   title: Label rules in the config.
   requirement: The config file shall have a [labels] section with the parameters lower-case and dash-only, each true or false.
-  description: Both are false by default, so labels are kept as they are typed.
+  description: Both are false by default, so labels are kept as they are typed. The rules can be set on the Config page (r00000291).
   label:
   - configuration
 
@@ -793,7 +794,7 @@ r00000193:
   type: interface
   title: Type colors in the config.
   requirement: The config file shall have a [color.type] table that gives requirement types a color, each as an HTML color name or a color hash.
-  description: For example, interface = "lavender" or service = "#ffee88". A type that is not in the table has no color.
+  description: For example, interface = "lavender" or service = "#ffee88". A type that is not in the table has no color. The colors can be set on the Config page, where a type always has one (r00000289).
   label:
   - configuration
   - gui
@@ -1058,7 +1059,7 @@ r00000236:
 r00000239:
   type: interface
   title: rNew menu item.
-  requirement: The top menu of every page shall have an rNew item, after Projects, that opens the page for creating a requirement.
+  requirement: The top menu of every page shall have an rNew item, after Config, that opens the page for creating a requirement.
   description: It is a menu item like Requirements and Projects, and is shown as the active item on the page it opens. Like the rest of the menu, it is hidden while the problems must be acknowledged.
   label:
   - gui
@@ -1347,3 +1348,123 @@ r00000280:
   description: Previous is grayed out on the first item and Next on the last, and the keys then do nothing. The keys work everywhere on the page, also inside a text box. The first such list is a project's outline, stepped through from the requirement page shown as part of the project (r00000279).
   label:
   - gui
+
+r00000282:
+  type: interface
+  title: Config page.
+  requirement: There shall be a Config page at /config that edits the configuration, with the sections Types, Labels, Server, Directories and Indexes, in that order, on one page.
+  description: The menu item is r00000283 and the second menu is r00000284. Changes are saved as they are made (r00000285). Other open pages learn of a change (r00000295).
+  component: config page
+  label:
+  - configuration
+  - gui
+
+r00000283:
+  type: interface
+  title: Config menu item.
+  requirement: The top menu of every page shall have a Config item, after Projects and before rNew, that opens the Config page.
+  description: It is marked on the Config page, like the other items (r00000249).
+  label:
+  - configuration
+  - gui
+
+r00000284:
+  type: interface
+  title: Config page second menu.
+  requirement: The Config page shall have a second menu that starts with Config, followed by a link to each section; a link shall scroll its section to the top of the page where the page is long enough, and the menu shall underline the section at the top while the page scrolls.
+  description: Config is bold and is not a link (r00000252). Near the end of the page, where the last sections cannot reach the top, the link clicked last stays underlined until the page is scrolled some other way.
+  label:
+  - configuration
+  - gui
+
+r00000285:
+  type: interface
+  title: Config changes saved as they are made.
+  requirement: A change on the Config page shall be saved as it is made, and a change the server refuses shall give its box a red border and show the reason in the problem box at the bottom of the page.
+  description: A text box is sent a second after typing stops, when it is left and on Enter. A switch, a color or a drag is sent at once. Ctrl+Z and Ctrl+Shift+Z undo and redo the changes made on the page (r00000149), as on the editing pages.
+  label:
+  - configuration
+  - gui
+  - undo
+
+r00000286:
+  type: interface
+  title: Types section.
+  requirement: The Types section shall list the requirement types in their order, each in a row with a handle, its name in a box, its color, how many requirements are of the type and a Remove button, followed by an Add type button.
+  description: A type is dragged by its handle to a new place in the list. Add type adds a type at the end, named new type, or new type 2 and so on when that is taken, with its name box ready for typing. The Remove button is faint red, and is grayed out when only one type is left.
+  label:
+  - configuration
+  - gui
+  - requirement type
+
+r00000287:
+  type: interface
+  title: Type names.
+  requirement: A type name shall use letters, digits, dashes and spaces, and no two types shall have the same name ignoring case; renaming a type shall rename it in its requirements, its file and its color.
+  description: Spaces are removed from both ends and repeated spaces become one. A name left empty, or one already used, is refused (r00000285).
+  label:
+  - configuration
+  - requirement type
+
+r00000288:
+  type: interface
+  title: Removing a type.
+  requirement: Removing a type that requirements use shall first ask, in a small dialog, which type to move them to; the last type shall not be removed.
+  description: The dialog says how many requirements are moved, and Cancel leaves everything as it was. A type no requirement uses is removed at once, and its empty file is deleted (r00000298).
+  label:
+  - configuration
+  - requirement type
+
+r00000289:
+  type: interface
+  title: Type colors from named colors.
+  requirement: Each type shall have a color, chosen from a list of the named CSS colors ordered lightest first and then by hue.
+  description: Each color in the list is shown in itself, with dark text on the light colors and light text on the dark ones, and a swatch beside the list shows the color chosen. The grey spellings are left out, as each has a gray twin. A color from the file that is not in the list is shown first.
+  label:
+  - configuration
+  - gui
+  - requirement type
+
+r00000290:
+  type: interface
+  title: Colors of new types.
+  requirement: A new type shall take the first of the colors lightyellow, honeydew, azure, aliceblue, lavender and lavenderblush that no type has, and when every one is taken, they shall be used again in turn.
+  description: The default configuration keeps its own colors (r00000194).
+  label:
+  - configuration
+  - requirement type
+
+r00000291:
+  type: interface
+  title: Label rules section.
+  requirement: The Labels section shall have a switch for each label rule, lower case and dash only; turning a rule on shall list every label it would change, and those merged with another, for the user to confirm, and then rewrite the labels of every requirement.
+  description: For example, Data Storage → data storage (merged). If no label changes, it is turned on without asking. Turning a rule off changes no label. The rewrite can be undone (r00000285).
+  label:
+  - configuration
+  - label
+
+r00000292:
+  type: interface
+  title: Port on the Config page.
+  requirement: The Server section shall set the port, a number from 1024 to 65535, which is used the next time littleR starts.
+  description: A note below it says so. The ports below 1024 are for the system.
+  label:
+  - configuration
+  - server
+
+r00000293:
+  type: interface
+  title: Code path on the Config page.
+  requirement: The Directories section shall set the code path, relative to the folder that holds the requirements folder, and warn when that folder does not exist.
+  description: A path to a folder that does not exist is still saved.
+  label:
+  - configuration
+
+r00000294:
+  type: interface
+  title: Indexes on the Config page.
+  requirement: The Indexes section shall show the last r index and the last p index given, which cannot be changed.
+  description: A note says that indexes are never used again.
+  label:
+  - configuration
+  - index

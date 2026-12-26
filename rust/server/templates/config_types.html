@@ -1,0 +1,13 @@
+{% for row in types %}
+<div class="type-row" data-type="{{ row.name }}" data-count="{{ row.count }}">
+  <span class="type-handle" title="Drag to change the order" aria-hidden="true">&#9776;</span>
+  <input type="text" class="form-control form-control-sm type-name" value="{{ row.name }}" aria-label="Name of the type {{ row.name }}">
+  <span class="type-swatch" style="background-color: {{ row.color }}" aria-hidden="true"></span>
+  <select class="form-select form-select-sm type-color" aria-label="Color of the type {{ row.name }}">
+    {% if !row.named %}<option value="{{ row.color }}" selected>{{ row.color }}</option>{% endif %}
+    {% for color in colors %}<option value="{{ color.name }}" style="background-color: {{ color.name }}; color: {% if color.dark %}#fff{% else %}#000{% endif %}"{% if color.name == row.color %} selected{% endif %}>{{ color.name }}</option>{% endfor %}
+  </select>
+  <span class="type-count text-body-secondary">{{ row.count }} requirement{% if row.count != 1 %}s{% endif %}</span>
+  <button type="button" class="btn btn-sm delete-button type-remove"{% if types.len() == 1 %} disabled title="The last type cannot be removed"{% endif %}>Remove</button>
+</div>
+{% endfor %}

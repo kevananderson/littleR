@@ -37,6 +37,7 @@ enum Entry {
     P(PIndex),
     Requirements,
     Projects,
+    Config,
     New,
 }
 
@@ -45,6 +46,7 @@ impl Entry {
         match text {
             "requirements" => Some(Self::Requirements),
             "projects" => Some(Self::Projects),
+            "config" => Some(Self::Config),
             "new" => Some(Self::New),
             _ => text
                 .parse()
@@ -59,6 +61,7 @@ impl Entry {
         match path {
             "/requirements" => Some(Self::Requirements),
             "/projects" => Some(Self::Projects),
+            "/config" => Some(Self::Config),
             "/requirement/new" => Some(Self::New),
             _ => {
                 if let Some(rest) = path.strip_prefix("/requirement/") {
@@ -86,6 +89,7 @@ impl Entry {
             Self::P(p) => p.to_string(),
             Self::Requirements => "requirements".into(),
             Self::Projects => "projects".into(),
+            Self::Config => "config".into(),
             Self::New => "new".into(),
         }
     }
@@ -166,12 +170,14 @@ struct Crumb {
 #[template(path = "crumbs.html")]
 struct Bar {
     look: Look,
+    /// The mark of the config the page is drawn with (see `watch.js`).
+    stamp: String,
     projects: Vec<Crumb>,
     requirements: Vec<Crumb>,
 }
 
 impl Bar {
-    fn new(stack: &Stack, look: Look) -> Self {
+    fn new(stack: &Stack, look: Look, stamp: String) -> Self {
         let mut projects = Vec::new();
         let mut requirements = Vec::new();
         for entry in &stack.0 {
@@ -189,6 +195,7 @@ impl Bar {
         }
         Self {
             look,
+            stamp,
             projects,
             requirements,
         }
@@ -254,7 +261,8 @@ async fn with_bar(
     if let Some(entry) = visit.filter(|_| parts.status == StatusCode::OK) {
         stack.visit(entry);
     }
-    let page = page.replacen(MARKER, &Bar::new(&stack, look).render()?, 1);
+    let stamp = super::config::stamp(&orm.config().await?);
+    let page = page.replacen(MARKER, &Bar::new(&stack, look, stamp).render()?, 1);
     let kept = stack.text();
     if kept != sent {
         let cookie = format!("{STACK_COOKIE}={kept}; Path=/; Max-Age=31536000; SameSite=Strict");
@@ -343,7 +351,7 @@ mod tests {
     #[test]
     fn projects_show_apart_from_requirements() {
         let stack = Stack::parse("requirements.r00000003.new.p000001.r00000002");
-        let bar = Bar::new(&stack, Look::default());
+        let bar = Bar::new(&stack, Look::default(), String::new());
         let shown = |crumbs: &[Crumb]| {
             crumbs
                 .iter()
@@ -363,7 +371,7 @@ mod tests {
         for number in 1..=12 {
             stack.visit(p(number));
         }
-        let bar = Bar::new(&stack, Look::default());
+        let bar = Bar::new(&stack, Look::default(), String::new());
         assert_eq!(bar.projects.len(), SHOWN_PROJECTS);
         assert_eq!(bar.projects[0].text, "p000012");
         assert_eq!(stack.0.len(), 12);

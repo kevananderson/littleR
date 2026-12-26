@@ -34,7 +34,21 @@ use crate::error::{Error, Result};
 use crate::file::read_text;
 use crate::problem::{Location, Problem, Severity};
 use crate::project::PIndex;
-use crate::requirement::RIndex;
+use crate::requirement::{RIndex, Requirements};
+
+/// The colors a new requirement type is given, in turn: the first one no
+/// type has yet, or, once every one is taken, the next in the cycle.
+pub const NEW_TYPE_COLORS: [&str; 6] = [
+    "lightyellow",
+    "honeydew",
+    "azure",
+    "aliceblue",
+    "lavender",
+    "lavenderblush",
+];
+
+/// The lowest port the server may be set to; those below are for the system.
+pub const LOWEST_PORT: u16 = 1024;
 
 const DEFAULTS_NOTE: &str = "the default configuration is used instead of this file";
 
@@ -289,6 +303,67 @@ impl Config {
         })
     }
 
+    /// Why the config is not valid with these requirements, if it is not:
+    /// there must be a type, each named with letters, digits, dashes and
+    /// single spaces, no two the same ignoring case, every requirement of a
+    /// type in the list and every color a color. The port is not checked
+    /// here, so a port set by hand below [`LOWEST_PORT`] does not stop other
+    /// changes.
+    pub fn problem(&self, requirements: &Requirements) -> Option<String> {
+        let types = &self.requirements.types;
+        if types.is_empty() {
+            return Some("There must be at least one requirement type.".into());
+        }
+        for (i, kind) in types.iter().enumerate() {
+            if !is_type_name(kind) {
+                return Some(format!(
+                    "`{kind}` is not a type name: use letters, digits, dashes and single spaces."
+                ));
+            }
+            if types[..i].iter().any(|other| same_type_name(other, kind)) {
+                return Some(format!("There is already a type named `{kind}`."));
+            }
+        }
+        let mut missing: BTreeMap<&str, usize> = BTreeMap::new();
+        for requirement in requirements.values() {
+            if !types.contains(&requirement.kind) {
+                *missing.entry(&requirement.kind).or_default() += 1;
+            }
+        }
+        if let Some((kind, count)) = missing.into_iter().next() {
+            let what = if count == 1 {
+                "requirement is"
+            } else {
+                "requirements are"
+            };
+            return Some(format!(
+                "{count} {what} of the type `{kind}`, which would not be in the list."
+            ));
+        }
+        if let Some((kind, color)) = (self.color.kind.iter()).find(|(_, color)| !is_color(color)) {
+            return Some(format!("`{color}` is not a color, for the type `{kind}`."));
+        }
+        None
+    }
+
+    /// The color for a new type: the first of [`NEW_TYPE_COLORS`] that no
+    /// type has, or the next in the cycle once every one is taken.
+    pub fn new_type_color(&self) -> &'static str {
+        let used = |color: &&str| {
+            (self.requirements.types.iter()).any(|kind| {
+                self.color
+                    .kind
+                    .get(kind)
+                    .is_some_and(|c| c.eq_ignore_ascii_case(color))
+            })
+        };
+        NEW_TYPE_COLORS
+            .iter()
+            .find(|color| !used(color))
+            .copied()
+            .unwrap_or(NEW_TYPE_COLORS[self.requirements.types.len() % NEW_TYPE_COLORS.len()])
+    }
+
     /// Write the config to a file, creating its folder if needed.
     pub fn write(&self, path: &Path) -> Result<()> {
         let text = toml::to_string(self).map_err(|source| Error::TomlWrite {
@@ -297,6 +372,28 @@ impl Config {
         })?;
         write_text(path, &text)
     }
+}
+
+/// A type name as typed, made tidy: without spaces at either end, and with
+/// one space wherever there were several.
+pub fn tidy_type_name(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Whether `name` can name a type, and so its file: letters, digits, dashes
+/// and single spaces, starting and ending with something other than a space.
+pub fn is_type_name(name: &str) -> bool {
+    !name.is_empty()
+        && name == tidy_type_name(name)
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == ' ')
+}
+
+/// Whether two type names are the same, ignoring case, as file names are on
+/// some systems.
+pub fn same_type_name(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }
 
 /// Write a file, creating its folder if needed.
@@ -411,6 +508,78 @@ mod tests {
         assert!(index.write_into(&path).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "[server\n");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn type_names_are_tidy_and_safe() {
+        assert_eq!(tidy_type_name("  test   case "), "test case");
+        assert!(is_type_name("test-case 2"));
+        assert!(is_type_name("Service"));
+        assert!(!is_type_name(""));
+        assert!(!is_type_name(" a"));
+        assert!(!is_type_name("a  b"));
+        assert!(!is_type_name("a/b"));
+        assert!(!is_type_name("a.b"));
+        assert!(same_type_name("Service", "service"));
+    }
+
+    #[test]
+    fn a_config_is_checked_with_its_requirements() {
+        use crate::requirement::Requirement;
+        let requirement = |kind: &str| Requirement {
+            kind: kind.into(),
+            ..Requirement::default()
+        };
+        let requirements: Requirements = [
+            (RIndex::new(1).unwrap(), requirement("service")),
+            (RIndex::new(2).unwrap(), requirement("service")),
+        ]
+        .into();
+        let mut config = Config::default();
+        assert_eq!(config.problem(&requirements), None);
+        config.requirements.types.retain(|kind| kind != "service");
+        assert_eq!(
+            config.problem(&requirements).unwrap(),
+            "2 requirements are of the type `service`, which would not be in the list."
+        );
+        let mut config = Config::default();
+        config.requirements.types.push("Service".into());
+        assert_eq!(
+            config.problem(&requirements).unwrap(),
+            "There is already a type named `Service`."
+        );
+        let mut config = Config::default();
+        config.requirements.types.push("a/b".into());
+        assert!(config
+            .problem(&requirements)
+            .unwrap()
+            .starts_with("`a/b` is not a type name"));
+        let mut config = Config::default();
+        config.requirements.types.clear();
+        assert!(config.problem(&Requirements::new()).is_some());
+        let mut config = Config::default();
+        config.server.port = 0;
+        assert_eq!(config.problem(&requirements), None);
+        let mut config = Config::default();
+        config.color.kind.insert("service".into(), "nope".into());
+        assert!(config.problem(&requirements).is_some());
+    }
+
+    #[test]
+    fn new_types_take_the_next_color_in_the_cycle() {
+        let mut config = Config::default();
+        config.requirements.types = vec!["a".into()];
+        config.color.kind = [("a".to_string(), "LightYellow".to_string())].into();
+        assert_eq!(config.new_type_color(), "honeydew");
+        for (i, kind) in ["b", "c", "d", "e", "f"].iter().enumerate() {
+            config.requirements.types.push(kind.to_string());
+            config
+                .color
+                .kind
+                .insert(kind.to_string(), NEW_TYPE_COLORS[i + 1].into());
+        }
+        // Every color is taken: the cycle starts again.
+        assert_eq!(config.new_type_color(), NEW_TYPE_COLORS[0]);
     }
 
     #[test]

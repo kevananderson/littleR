@@ -50,6 +50,7 @@
   function addressOf(entry) {
     if (entry === "requirements") return "/requirements";
     if (entry === "projects") return "/projects";
+    if (entry === "config") return "/config";
     if (entry === "new") return "/requirement/new";
     if (/^r\d{8}$/.test(entry)) return `/requirement/${entry}`;
     if (/^p\d{6}$/.test(entry)) return `/project/${entry}`;

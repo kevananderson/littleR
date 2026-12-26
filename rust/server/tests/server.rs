@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use axum::body::{to_bytes, Body};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
-use data_files::Orm;
+use data_files::{Orm, RIndex};
 use server::{router, Error, Server};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower::ServiceExt;
@@ -1581,7 +1581,7 @@ async fn a_requirement_is_deleted() {
 async fn the_menu_has_an_r_new_item() {
     let item = |active: &str| {
         format!(
-            r#"href="/projects">Projects</a>
+            r#"href="/config">Config</a>
         </li>
         <li class="nav-item">
           <a class="nav-link{active}" href="/requirement/new">rNew</a>"#
@@ -2146,12 +2146,12 @@ async fn the_breadcrumbs_bar_keeps_its_width_and_folding() {
     let orm = orm("crumbs-look", "");
     let (_, _, page) = get_with_cookies(&orm, "/", "").await;
     assert!(
-        page.contains(r#"<aside id="crumbs" class="crumbs" aria-label="Breadcrumbs">"#),
+        page.contains(r#"<aside id="crumbs" class="crumbs" data-config=""#),
         "{page}"
     );
     let (_, _, page) = get_with_cookies(&orm, "/", "littler_bar=w200.f").await;
     assert!(page.contains(
-        r#"<aside id="crumbs" class="crumbs folded" style="--crumbs-width: 200px" aria-label="Breadcrumbs">"#
+        r#"<aside id="crumbs" class="crumbs folded" style="--crumbs-width: 200px" data-config=""#
     ), "{page}");
     assert!(page.contains(r#"<button type="button" id="crumbs-fold""#));
     assert!(page.contains(r#"<div id="crumbs-resize""#));
@@ -2295,4 +2295,238 @@ async fn the_page_after_leaving_with_changes_shows_them() {
         let (_, _, script) = get("left-with-changes-script", script).await;
         assert!(script.contains("if (unanswered > 0) window.littlerLeftWithChanges?.();"));
     }
+}
+
+/// The answer to a config change, as JSON.
+fn json(text: &str) -> serde_json::Value {
+    serde_json::from_str(text).unwrap_or_else(|_| panic!("not JSON: {text}"))
+}
+
+/// Config is in the menu, between Projects and rNew, and its page has a
+/// second menu leading to each section.
+#[tokio::test]
+async fn the_config_page_has_its_sections() {
+    let (status, _, page) = get("config-page", "/config").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains(r#"<a class="nav-link active" href="/config">Config</a>"#),
+        "{page}"
+    );
+    let projects = page.find(r#"href="/projects">Projects</a>"#).unwrap();
+    let config = page.find(r#"href="/config">Config</a>"#).unwrap();
+    let new = page.find(r#"href="/requirement/new">rNew</a>"#).unwrap();
+    assert!(projects < config && config < new);
+    let mut last = 0;
+    for (id, label) in [
+        ("types", "Types"),
+        ("labels", "Labels"),
+        ("server", "Server"),
+        ("directories", "Directories"),
+        ("indexes", "Indexes"),
+    ] {
+        assert!(page.contains(&format!(
+            r##"<a class="nav-link" href="#{id}">{label}</a>"##
+        )));
+        let at = page
+            .find(&format!(r#"<section id="{id}" class="config-section">"#))
+            .unwrap();
+        assert!(at > last, "{id}");
+        last = at;
+    }
+    // Each type, with its color chosen, how many requirements are of it, and
+    // Remove; the colors lightest first.
+    assert!(page.contains(r#"<div class="type-row" data-type="service" data-count="2">"#));
+    assert!(page.contains(r#"<option value="lightgoldenrodyellow" style="background-color: lightgoldenrodyellow; color: #000" selected>"#));
+    assert!(page.contains("2 requirements</span>"));
+    assert!(page.contains("1 requirement</span>"));
+    assert!(
+        page.find(r#"<option value="white""#).unwrap()
+            < page.find(r#"<option value="black""#).unwrap()
+    );
+    assert!(page.contains(r#"<option value="navy" style="background-color: navy; color: #fff""#));
+    // The highest indexes are shown, not edited.
+    assert!(page.contains(r#"<dd class="col-auto" id="last-r">r00000010</dd>"#));
+    assert!(page.contains(r#"<script src="/static/config.js"></script>"#));
+}
+
+/// Types are added with the next color of the cycle, renamed with their
+/// requirements, moved, given colors, and removed, their requirements given
+/// another type first. Each change can be undone.
+#[tokio::test]
+async fn types_are_edited_on_the_config_page() {
+    let orm = orm("config-types", "");
+    let (status, answer) = post(&orm, "/config/types/add", "", true).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let answer = json(&answer);
+    assert_eq!(answer["name"], "new type");
+    let config = orm.config().await.unwrap();
+    assert_eq!(config.requirements.types.last().unwrap(), "new type");
+    assert_eq!(config.color.kind["new type"], "lightyellow");
+
+    let (status, answer) = post(
+        &orm,
+        "/config/types/rename",
+        "type=service&name=++Business+++need+",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(json(&answer)["name"], "Business need");
+    assert_eq!(
+        orm.requirement(RIndex::new(2).unwrap())
+            .await
+            .unwrap()
+            .unwrap()
+            .kind,
+        "Business need"
+    );
+    let (status, answer) = post(
+        &orm,
+        "/config/types/rename",
+        "type=software&name=business+NEED",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(answer, "There is already a type named `business NEED`.");
+
+    post(
+        &orm,
+        "/config/types/move",
+        "type=new+type&before=Business+need",
+        true,
+    )
+    .await;
+    assert_eq!(
+        orm.config().await.unwrap().requirements.types[0],
+        "new type"
+    );
+    post(
+        &orm,
+        "/config/types/color",
+        "type=new+type&color=thistle",
+        true,
+    )
+    .await;
+    assert_eq!(
+        orm.config().await.unwrap().color.kind["new type"],
+        "thistle"
+    );
+
+    let (status, answer) = post(&orm, "/config/types/remove", "type=Business+need", true).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        answer,
+        "2 requirements are of the type `Business need`, which would not be in the list."
+    );
+    let (status, _) = post(
+        &orm,
+        "/config/types/remove",
+        "type=Business+need&to=software",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        orm.requirement(RIndex::new(2).unwrap())
+            .await
+            .unwrap()
+            .unwrap()
+            .kind,
+        "software"
+    );
+
+    let (status, answer) = post(&orm, "/config/undo", "", true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json(&answer)["note"], "Undone.");
+    assert_eq!(
+        orm.requirement(RIndex::new(2).unwrap())
+            .await
+            .unwrap()
+            .unwrap()
+            .kind,
+        "Business need"
+    );
+    let (_, answer) = post(&orm, "/config/redo", "", true).await;
+    assert_eq!(json(&answer)["note"], "Redone.");
+    // Edits only come from the page.
+    let (status, _) = post(&orm, "/config/types/add", "", false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+/// The label rules list what they would change, and change it.
+#[tokio::test]
+async fn label_rules_are_set_on_the_config_page() {
+    let orm = orm("config-labels", "");
+    let (_, preview, _) = get_from(
+        orm.clone(),
+        "/config/labels/preview?lower-case=true&dash-only=false",
+    )
+    .await;
+    assert_eq!(preview, "application/json");
+    let router = router(orm.clone());
+    let (_, _, preview) = send(
+        &router,
+        get_request("/config/labels/preview?lower-case=false&dash-only=false"),
+    )
+    .await;
+    assert_eq!(json(&preview)["changes"], serde_json::json!([]));
+    let (status, answer) = post(
+        &orm,
+        "/config/labels",
+        "lower-case=true&dash-only=true",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let answer = json(&answer);
+    assert_eq!(answer["lower_case"], true);
+    assert!(orm.config().await.unwrap().labels.dash_only);
+}
+
+/// The port and code path are set, and checked.
+#[tokio::test]
+async fn the_port_and_code_path_are_set_on_the_config_page() {
+    let orm = orm("config-server", "");
+    let (status, answer) = post(&orm, "/config/port", "port=80", true).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(answer, "The port must be a number from 1024 to 65535.");
+    let (status, answer) = post(&orm, "/config/port", "port=abc", true).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(answer, "The port must be a number from 1024 to 65535.");
+    let (status, answer) = post(&orm, "/config/port", "port=4321", true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json(&answer)["port"], 4321);
+
+    let (_, answer) = post(&orm, "/config/code-path", "path=+nowhere+", true).await;
+    let answer = json(&answer);
+    assert_eq!(answer["code_path"], "nowhere");
+    assert_eq!(answer["code_path_missing"], true);
+    let (_, answer) = post(&orm, "/config/code-path", "path=requirements", true).await;
+    assert_eq!(json(&answer)["code_path_missing"], false);
+}
+
+/// Pages carry the mark of the config they were drawn with, and the mark
+/// changes when the config does, so that they can tell (watch.js).
+#[tokio::test]
+async fn pages_can_tell_the_config_changed() {
+    let orm = orm("config-stamp", "");
+    let router = router(orm.clone());
+    let (_, _, stamp) = send(&router, get_request("/config/stamp")).await;
+    let (_, _, page) = send(&router, get_request("/requirements")).await;
+    assert!(
+        page.contains(&format!(r#"data-config="{stamp}""#)),
+        "{stamp}"
+    );
+    assert!(page.contains(r#"<script src="/static/watch.js"></script>"#));
+    post(&orm, "/config/port", "port=4321", true).await;
+    let (_, _, changed) = send(&router, get_request("/config/stamp")).await;
+    assert_ne!(stamp, changed);
+    let (_, _, script) = send(&router, get_request("/static/watch.js")).await;
+    assert!(script.contains("const CHECK_MS = 30000;"));
+    // A visit to Config is kept on the breadcrumbs, not shown.
+    let (_, headers, _) = get_with_cookies(&orm, "/config", "").await;
+    assert!(crumbs_cookie(&headers)
+        .unwrap()
+        .starts_with("littler_crumbs=config;"));
 }

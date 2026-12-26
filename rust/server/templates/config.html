@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Config - littleR{% endblock %}
+{% block config_active %} active{% endblock %}
+{% block submenu %}
+<nav class="submenu bg-body-tertiary border-bottom px-3" aria-label="Config sections">
+  <ul class="nav nav-underline" id="config-sections">
+    <li class="nav-item submenu-name">Config</li>
+    <li class="vr my-2" aria-hidden="true"></li>
+    <li class="nav-item"><a class="nav-link" href="#types">Types</a></li>
+    <li class="nav-item"><a class="nav-link" href="#labels">Labels</a></li>
+    <li class="nav-item"><a class="nav-link" href="#server">Server</a></li>
+    <li class="nav-item"><a class="nav-link" href="#directories">Directories</a></li>
+    <li class="nav-item"><a class="nav-link" href="#indexes">Indexes</a></li>
+  </ul>
+</nav>
+{% endblock %}
+{% block content %}
+<div id="config" data-undo="/config/undo" data-redo="/config/redo">
+<p class="text-body-secondary">Changes are made as you go, and saved to the config file within a second. Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (&#8984;Z and &#8984;&#8679;Z on a Mac).</p>
+
+<section id="types" class="config-section">
+  <h2 class="h4">Requirement types</h2>
+  <p class="text-body-secondary">Each type has its own file of requirements. Renaming a type renames it in its requirements and its file too. The order is the order of the type lists.</p>
+  <div id="type-list" data-add="/config/types/add" data-rename="/config/types/rename" data-color="/config/types/color" data-move="/config/types/move" data-remove="/config/types/remove">{{ types|safe }}</div>
+  <button type="button" class="btn btn-sm btn-outline-success mt-2" id="add-type">+ Add type</button>
+</section>
+
+<section id="labels" class="config-section">
+  <h2 class="h4">Labels</h2>
+  <p class="text-body-secondary">Turning a rule on changes every label that does not follow it, after you confirm.</p>
+  <form id="label-rules" data-action="/config/labels" data-preview="/config/labels/preview">
+    <div class="form-check form-switch">
+      <input class="form-check-input" type="checkbox" role="switch" id="lower-case" name="lower-case"{% if shown.lower_case %} checked{% endif %}>
+      <label class="form-check-label" for="lower-case">Lower case: labels are written in lower case.</label>
+    </div>
+    <div class="form-check form-switch">
+      <input class="form-check-input" type="checkbox" role="switch" id="dash-only" name="dash-only"{% if shown.dash_only %} checked{% endif %}>
+      <label class="form-check-label" for="dash-only">Dash only: any character other than a letter, digit, space or dash becomes a dash.</label>
+    </div>
+  </form>
+</section>
+
+<section id="server" class="config-section">
+  <h2 class="h4">Server</h2>
+  <label class="form-label" for="port">Port</label>
+  <input type="text" inputmode="numeric" class="form-control config-text" id="port" name="port" value="{{ shown.port }}" data-action="/config/port" style="max-width: 10rem">
+  <div class="form-text">From 1024 to 65535. A new port is used the next time littleR starts.</div>
+</section>
+
+<section id="directories" class="config-section">
+  <h2 class="h4">Directories</h2>
+  <label class="form-label" for="code-path">Code path</label>
+  <input type="text" class="form-control config-text" id="code-path" name="path" value="{{ shown.code_path }}" data-action="/config/code-path" style="max-width: 40rem">
+  <div class="form-text">The folder of the source code the requirements describe, from the folder that holds the requirements folder.</div>
+  <div class="form-text text-danger{% if !shown.code_path_missing %} d-none{% endif %}" id="code-path-missing">This folder does not exist.</div>
+</section>
+
+<section id="indexes" class="config-section">
+  <h2 class="h4">Indexes</h2>
+  <p class="text-body-secondary">The highest indexes ever used. An index is never used again, even after its requirement or project is deleted, so these cannot be changed.</p>
+  <dl class="row mb-0">
+    <dt class="col-auto">Last r index</dt><dd class="col-auto" id="last-r">{{ last_r }}</dd>
+    <dt class="col-auto">Last p index</dt><dd class="col-auto" id="last-p">{{ last_p }}</dd>
+  </dl>
+</section>
+</div>
+
+<div id="remove-dialog" class="card shadow position-fixed top-50 start-50 translate-middle d-none" role="dialog" aria-modal="true" aria-labelledby="remove-text" style="z-index: 1060; max-width: 30rem">
+  <div class="card-body">
+    <p id="remove-text"></p>
+    <label class="form-label" for="remove-to">Move them to</label>
+    <select class="form-select form-select-sm mb-3" id="remove-to"></select>
+    <button type="button" class="btn btn-sm btn-danger" id="remove-confirm">Move and remove</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="remove-cancel">Cancel</button>
+  </div>
+</div>
+
+<div id="problem" class="alert alert-danger alert-dismissible shadow position-fixed bottom-0 start-50 translate-middle-x mb-3 d-none" role="alert" style="max-width: 40rem; z-index: 1050">
+  <span id="problem-text"></span>
+  <button type="button" class="btn-close" id="problem-close" aria-label="Close"></button>
+</div>
+<style>
+  /* A section the second menu leads to is put just below the menus. */
+  .config-section { scroll-margin-top: calc(var(--menu-height, 0px) + 1rem); margin-bottom: 2.5rem; }
+  .type-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; border-bottom: 1px solid var(--bs-border-color); max-width: 50rem; }
+  .type-row.moving { opacity: 0.4; }
+  .type-handle { cursor: grab; user-select: none; touch-action: none; padding: 0 0.25rem; }
+  .type-name { flex: 0 1 14rem; }
+  .type-swatch { flex: none; width: 1.5rem; height: 1.5rem; border: 1px solid var(--bs-border-color); border-radius: 0.25rem; }
+  .type-color { flex: 0 1 14rem; }
+  .type-count { flex: 1; white-space: nowrap; }
+  #type-list { position: relative; }
+  .type-drop-line { position: absolute; left: 0; height: 3px; margin-top: -2px; background-color: var(--bs-primary); pointer-events: none; max-width: 50rem; width: 100%; }
+  body.dragging, body.dragging .type-handle { cursor: grabbing; user-select: none; }
+</style>
+<script src="/static/config.js"></script>
+{% endblock %}

@@ -12,6 +12,8 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::Notify;
 
+mod colors;
+mod config;
 mod crumbs;
 mod edit;
 mod linked;
@@ -42,6 +44,10 @@ const EXIT_JS: &str = include_str!("../static/exit.js");
 /// ones in full, and list them as links beside the box.
 const INDEXES_JS: &str = include_str!("../static/indexes.js");
 
+/// The script of the Config page.
+const CONFIG_JS: &str = include_str!("../static/config.js");
+/// What tells a page that the configuration changed, on every page.
+const WATCH_JS: &str = include_str!("../static/watch.js");
 /// The breadcrumbs bar, on every page with the menu.
 const CRUMBS_JS: &str = include_str!("../static/crumbs.js");
 
@@ -109,6 +115,19 @@ pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
         .route("/requirement/{r}/redo", post(requirement::redo))
         .route("/requirement/{r}/delete", post(requirement::delete))
         .route("/projects", get(projects))
+        .route(config::PAGE, get(config::page))
+        .route("/config/stamp", get(config::current_stamp))
+        .route("/config/types/add", post(config::add_type))
+        .route("/config/types/rename", post(config::rename_type))
+        .route("/config/types/color", post(config::color_type))
+        .route("/config/types/move", post(config::move_type))
+        .route("/config/types/remove", post(config::remove_type))
+        .route("/config/labels", post(config::labels))
+        .route("/config/labels/preview", get(config::labels_preview))
+        .route("/config/port", post(config::port))
+        .route("/config/code-path", post(config::code_path))
+        .route("/config/undo", post(config::undo))
+        .route("/config/redo", post(config::redo))
         .route("/project/{p}", get(project::organize))
         .route("/project/{p}/summary", get(project_summary))
         .route(
@@ -134,6 +153,8 @@ pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
         .route("/static/exit.js", get(exit_js))
         .route("/static/indexes.js", get(indexes_js))
         .route("/static/crumbs.js", get(crumbs_js))
+        .route("/static/config.js", get(config_js))
+        .route("/static/watch.js", get(watch_js))
         .fallback(not_found)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -440,6 +461,20 @@ async fn indexes_js() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         INDEXES_JS,
+    )
+}
+
+async fn config_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        CONFIG_JS,
+    )
+}
+
+async fn watch_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        WATCH_JS,
     )
 }
 

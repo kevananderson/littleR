@@ -82,3 +82,12 @@ r00000199:
   component: requirement
   label:
   - requirements
+
+r00000299:
+  type: service
+  title: Configuration allows for rich customization of the tool.
+  requirement: The configuration file shall allow for rich customization of the tool.
+  description: Configure what parts of the tool are visible, the fields shown, formatting conventions, server ports, and directorires.
+  component: config
+  label:
+  - config

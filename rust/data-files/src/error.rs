@@ -61,6 +61,10 @@ pub enum Error {
     #[error("{p} cannot be changed: {reason}")]
     InvalidProject { p: crate::PIndex, reason: String },
 
+    /// The config was not changed, because the change would make it invalid.
+    #[error("the configuration cannot be changed: {reason}")]
+    InvalidConfig { reason: String },
+
     /// Every r index is used, so a new requirement cannot be added.
     #[error("no r index is left for a new requirement")]
     NoIndexLeft,

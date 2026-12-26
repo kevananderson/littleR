@@ -7,12 +7,13 @@
 //! the reply, so there is only ever one reader or writer of the data.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
-use crate::config::Config;
+use crate::config::{same_type_name, Config};
 use crate::error::{Error, Result};
 use crate::history::{self, History, Item};
 use crate::problem::{self, Problem};
@@ -44,6 +45,8 @@ pub struct Options {
 #[derive(Clone, Debug)]
 pub struct Orm {
     sender: mpsc::Sender<Request>,
+    /// The requirements folder.
+    root: Arc<Path>,
 }
 
 impl Orm {
@@ -134,7 +137,21 @@ impl Orm {
         };
         tokio::spawn(actor.run());
 
-        Ok(Self { sender })
+        Ok(Self {
+            sender,
+            root: root.into(),
+        })
+    }
+
+    /// The requirements folder.
+    pub fn folder(&self) -> &Path {
+        &self.root
+    }
+
+    /// The folder the requirements folder is in: the project's root, which
+    /// the code path of the config is relative to.
+    pub fn project_folder(&self) -> &Path {
+        self.root.parent().unwrap_or(&self.root)
     }
 
     /// Whether the files were opened without finding any problem, neither
@@ -223,6 +240,35 @@ impl Orm {
         let scope = scope.into();
         self.ask(|reply| Request::ChangeProject {
             p,
+            scope,
+            change,
+            reply,
+        })
+        .await?
+    }
+
+    /// Change the config, and get the changed copy. `change` may change the
+    /// requirements too, as renaming or removing a type does; every label
+    /// is then made to follow the label rules of the changed config.
+    ///
+    /// The change is kept so it can be undone, under `scope`, as for
+    /// [`Orm::change_requirement`]. The highest indexes ever used are never
+    /// changed by it, nor by undoing it. The config file is written, with
+    /// the files of the types whose requirements changed, one second after
+    /// the first change that has not been written yet. The file of a type
+    /// taken off the list is deleted then, as it holds no requirement.
+    ///
+    /// Fails, changing nothing, if `change` refuses or if the changed config
+    /// is not valid with the changed requirements (see [`Config::problem`]).
+    pub async fn change_config<F>(&self, scope: impl Into<String>, change: F) -> Result<Config>
+    where
+        F: FnOnce(&mut Config, &mut Requirements) -> std::result::Result<(), String>
+            + Send
+            + 'static,
+    {
+        let change = Box::new(change);
+        let scope = scope.into();
+        self.ask(|reply| Request::ChangeConfig {
             scope,
             change,
             reply,
@@ -344,10 +390,16 @@ impl Orm {
 type Change = Box<dyn FnOnce(&mut Requirement) -> std::result::Result<(), String> + Send>;
 /// A change to a project. Returns why it is refused, if it is.
 type ProjectChange = Box<dyn FnOnce(&mut Project) -> std::result::Result<(), String> + Send>;
+/// A change to the config, and to the requirements with it. Returns why it
+/// is refused, if it is.
+type ConfigChange =
+    Box<dyn FnOnce(&mut Config, &mut Requirements) -> std::result::Result<(), String> + Send>;
 
 /// A file the actor writes.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum File {
+    /// The config file.
+    Config,
     /// The `<type>.yml` file of a requirement type.
     Type(String),
     /// The file of a project.
@@ -391,6 +443,11 @@ enum Request {
         scope: String,
         change: ProjectChange,
         reply: oneshot::Sender<Result<Project>>,
+    },
+    ChangeConfig {
+        scope: String,
+        change: ConfigChange,
+        reply: oneshot::Sender<Result<Config>>,
     },
     GetProjects {
         reply: oneshot::Sender<Projects>,
@@ -481,6 +538,13 @@ impl OrmActor {
                 reply,
             } => {
                 let _ = reply.send(self.change_project(p, scope, change));
+            }
+            Request::ChangeConfig {
+                scope,
+                change,
+                reply,
+            } => {
+                let _ = reply.send(self.change_config(scope, change));
             }
             Request::CreateRequirement { requirement, reply } => {
                 let _ = reply.send(self.create_requirement(requirement));
@@ -578,6 +642,58 @@ impl OrmActor {
         Ok(changed)
     }
 
+    fn change_config(&mut self, scope: String, change: ConfigChange) -> Result<Config> {
+        // Change copies, so that a refused change leaves no trace.
+        let mut config = self.config.clone();
+        let mut requirements = self.requirements.clone();
+        let refused = |reason: String| Error::InvalidConfig { reason };
+        change(&mut config, &mut requirements).map_err(refused)?;
+        config.index = self.config.index.clone();
+        for requirement in requirements.values_mut() {
+            requirement.label = config.labels.clean_all(&requirement.label);
+        }
+        if let Some(reason) = config.problem(&requirements) {
+            return Err(refused(reason));
+        }
+        let changed: Requirements = (requirements.into_iter())
+            .filter(|(r, requirement)| self.requirements.get(r) != Some(requirement))
+            .collect();
+        if config == self.config && changed.is_empty() {
+            return Ok(config);
+        }
+        let before: Requirements = (changed.keys())
+            .filter_map(|r| self.requirements.get(r).map(|req| (*r, req.clone())))
+            .collect();
+        let before = Item::Config(self.config.clone(), before);
+        self.apply_config(config.clone(), changed.clone());
+        self.history
+            .record(scope, before, Item::Config(config.clone(), changed));
+        Ok(config)
+    }
+
+    /// Make `config` the config, keeping the highest indexes ever used, and
+    /// put in the `requirements` it changed, marking the files to write.
+    fn apply_config(&mut self, mut config: Config, requirements: Requirements) {
+        config.index = self.config.index.clone();
+        let old = std::mem::replace(&mut self.config, config);
+        let old_types: BTreeSet<_> = old.requirements.types.into_iter().collect();
+        let new_types: BTreeSet<_> = self.config.requirements.types.iter().cloned().collect();
+        let mut kinds: BTreeSet<String> = old_types
+            .symmetric_difference(&new_types)
+            .cloned()
+            .collect();
+        for (r, requirement) in requirements {
+            kinds.insert(requirement.kind.clone());
+            if let Some(before) = self.requirements.insert(r, requirement) {
+                kinds.insert(before.kind);
+            }
+        }
+        self.mark_changed(File::Config);
+        kinds
+            .into_iter()
+            .for_each(|kind| self.mark_changed(File::Type(kind)));
+    }
+
     fn create_requirement(&mut self, mut requirement: Requirement) -> Result<RIndex> {
         let next = self.config.index.last_r.map_or(1, |r| r.number() + 1);
         let Some(r) = RIndex::new(next) else {
@@ -623,6 +739,9 @@ impl OrmActor {
 
     /// Undo or redo a change in `scope`.
     fn step(&mut self, scope: &str, undo: bool) -> Result<Option<Item>> {
+        if let Some(stepped) = self.step_config(scope, undo) {
+            return stepped;
+        }
         let found = if undo {
             self.history.next_undo(scope)
         } else {
@@ -666,11 +785,45 @@ impl OrmActor {
                 *current = to.clone();
                 vec![File::Project(p)]
             }
-            _ => unreachable!("a change is to one requirement or one project"),
+            _ => unreachable!("a change is to one requirement or one project; see step_config"),
         };
         change.undone = undo;
         files.into_iter().for_each(|file| self.mark_changed(file));
         Ok(Some(to))
+    }
+
+    /// Undo or redo a change to the config in `scope`, if that is the change
+    /// to step; `None` if it is not.
+    fn step_config(&mut self, scope: &str, undo: bool) -> Option<Result<Option<Item>>> {
+        let change = if undo {
+            self.history.next_undo(scope)
+        } else {
+            self.history.next_redo(scope)
+        }?;
+        let (from, to) = if undo {
+            (&change.after, &change.before)
+        } else {
+            (&change.before, &change.after)
+        };
+        let (Item::Config(from, from_requirements), Item::Config(to, to_requirements)) = (from, to)
+        else {
+            return None;
+        };
+        let mut from = from.clone();
+        from.index = self.config.index.clone();
+        let as_it_was = from == self.config
+            && (from_requirements.iter())
+                .all(|(r, requirement)| self.requirements.get(r) == Some(requirement));
+        if !as_it_was {
+            let what = if undo { "undone" } else { "redone" };
+            let reason =
+                format!("The configuration was changed elsewhere, so the change cannot be {what}.");
+            return Some(Err(Error::InvalidConfig { reason }));
+        }
+        let (to, to_requirements) = (to.clone(), to_requirements.clone());
+        change.undone = undo;
+        self.apply_config(to, to_requirements.clone());
+        Some(Ok(Some(Item::Config(self.config.clone(), to_requirements))))
     }
 
     fn clean_labels(&mut self) -> usize {
@@ -705,6 +858,7 @@ impl OrmActor {
         let mut first_error = None;
         for file in std::mem::take(&mut self.changed) {
             let written = match &file {
+                File::Config => self.config.write(&config_path(&self.root)),
                 File::Type(kind) => self.write_type(kind),
                 File::Project(p) => self.write_project(*p),
             };
@@ -728,13 +882,26 @@ impl OrmActor {
         Ok(())
     }
 
-    /// Write the requirements of a type to its file.
+    /// Write the requirements of a type to its file. The file of a type no
+    /// longer in the list, holding no requirement, is deleted instead, unless
+    /// a type in the list has the same file, its name differing only in case.
     fn write_type(&self, kind: &str) -> Result<()> {
         let of_type: Requirements = (self.requirements.iter())
             .filter(|(_, req)| req.kind == kind)
             .map(|(r, req)| (*r, req.clone()))
             .collect();
         let path = self.type_file(kind);
+        let types = &self.config.requirements.types;
+        if of_type.is_empty() && !types.iter().any(|other| same_type_name(other, kind)) {
+            return match std::fs::remove_file(&path) {
+                Ok(()) => {
+                    log::debug!("deleted {}", path.display());
+                    Ok(())
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(source) => Err(Error::Io { path, source }),
+            };
+        }
         requirement::write_file(&path, &of_type)?;
         log::debug!("wrote {}", path.display());
         Ok(())

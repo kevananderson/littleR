@@ -42,6 +42,9 @@
     .exit-button { --bs-btn-bg: orange; --bs-btn-border-color: orange; --bs-btn-color: #000; --bs-btn-hover-bg: darkorange; --bs-btn-hover-border-color: darkorange; --bs-btn-hover-color: #000; --bs-btn-active-bg: darkorange; --bs-btn-active-border-color: darkorange; --bs-btn-active-color: #000; --bs-btn-disabled-bg: orange; --bs-btn-disabled-border-color: orange; --bs-btn-disabled-color: #000; }
     /* The second menu starts with what the page shows, in bold, which is not a link. */
     .submenu-name { font-weight: bold; padding: 0.5rem 0; }
+    /* A faint red button for taking something away, such as Delete: pale until
+       it is under the cursor, then solid red. */
+    .delete-button { --bs-btn-color: lightcoral; --bs-btn-border-color: mistyrose; --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--bs-danger); --bs-btn-hover-border-color: var(--bs-danger); --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--bs-danger); --bs-btn-active-border-color: var(--bs-danger); }
     /* The second menu is always the same height, so that the breadcrumbs bar
        can keep its room on pages without one. */
     :root { --submenu-height: 2.5625rem; }
@@ -132,6 +135,9 @@
           <a class="nav-link{% block projects_active %}{% endblock %}" href="/projects">Projects</a>
         </li>
         <li class="nav-item">
+          <a class="nav-link{% block config_active %}{% endblock %}" href="/config">Config</a>
+        </li>
+        <li class="nav-item">
           <a class="nav-link{% block new_active %}{% endblock %}" href="/requirement/new">rNew</a>
         </li>
       </ul>
@@ -150,5 +156,6 @@
   <script src="/static/exit.js"></script>
   <script src="/static/popup.js"></script>
   <script src="/static/crumbs.js"></script>
+  <script src="/static/watch.js"></script>
 </body>
 </html>

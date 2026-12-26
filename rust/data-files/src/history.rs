@@ -1,22 +1,27 @@
-//! The changes made to requirements and projects, so they can be undone and
-//! redone.
+//! The changes made to requirements, projects and the config, so they can be
+//! undone and redone.
 //!
 //! All changes are kept in one list, oldest first. Each change belongs to a
 //! scope, such as the page it was made on, and is undone and redone only
 //! within that scope.
 use std::collections::VecDeque;
 
+use crate::config::Config;
 use crate::project::{PIndex, Project};
-use crate::requirement::{RIndex, Requirement};
+use crate::requirement::{RIndex, Requirement, Requirements};
 
 /// How many changes are kept. The oldest is forgotten when there are more.
 pub(crate) const DEPTH: usize = 10_000;
 
-/// A requirement or a project, with its index, as it was at one moment.
+/// A requirement or a project, with its index, or the config, as it was at
+/// one moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     Requirement(RIndex, Requirement),
     Project(PIndex, Project),
+    /// The config, with the requirements a change to it changed too, such
+    /// as those of a type that was renamed.
+    Config(Config, Requirements),
 }
 
 /// One change to a requirement or a project: what it was before and after
@@ -87,7 +92,7 @@ mod tests {
     fn title(item: &Item) -> String {
         match item {
             Item::Requirement(_, requirement) => requirement.title.clone(),
-            Item::Project(..) => unreachable!("only requirements are recorded here"),
+            _ => unreachable!("only requirements are recorded here"),
         }
     }
 

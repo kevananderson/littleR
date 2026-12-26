@@ -664,3 +664,124 @@ async fn indexes_are_expanded_and_checked() {
         "After r00000002"
     );
 }
+
+/// Renaming a type renames it in its requirements, its color and its file;
+/// undoing it puts everything back. The highest indexes are left alone.
+#[tokio::test]
+async fn a_type_is_renamed_with_its_requirements_and_file() {
+    let folder = TempFolder::new("rename-type");
+    let orm = folder.orm();
+    let last_r = orm.config().await.unwrap().index.last_r;
+    orm.change_config("config", |config, requirements| {
+        let types = &mut config.requirements.types;
+        let at = types.iter().position(|kind| kind == "service").unwrap();
+        types[at] = "Business need".into();
+        let color = config.color.kind.remove("service").unwrap_or_default();
+        config.color.kind.insert("Business need".into(), color);
+        for requirement in requirements.values_mut() {
+            if requirement.kind == "service" {
+                requirement.kind = "Business need".into();
+            }
+        }
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm.write_changes().await.unwrap();
+    assert!(!folder.0.join("requirements/service.yml").exists());
+    assert_eq!(
+        folder.read("Business need"),
+        "r00000001:\n  type: Business need\n  requirement: One.\n\nr00000002:\n  type: Business need\n  requirement: Two.\n"
+    );
+    let written = std::fs::read_to_string(folder.0.join("config/config.toml")).unwrap();
+    assert!(
+        written.contains(r#"types = ["Business need", "software"]"#),
+        "{written}"
+    );
+
+    let Some(Item::Config(config, requirements)) = orm.undo("config").await.unwrap() else {
+        panic!("the config change is undone");
+    };
+    assert_eq!(config.requirements.types, ["service", "software"]);
+    assert_eq!(config.index.last_r, last_r);
+    assert_eq!(requirements.len(), 2);
+    orm.write_changes().await.unwrap();
+    assert!(!folder.0.join("requirements/Business need.yml").exists());
+    assert!(folder.read("service").contains("  type: service\n"));
+}
+
+/// A type that still has requirements cannot be taken off the list, nor can
+/// the last type; an unused one is, and its file is deleted.
+#[tokio::test]
+async fn a_type_in_use_is_not_removed() {
+    let folder = TempFolder::new("remove-type");
+    let orm = folder.orm();
+    let remove = |kind: &'static str| {
+        move |config: &mut Config, _: &mut Requirements| {
+            config.requirements.types.retain(|other| other != kind);
+            Ok(())
+        }
+    };
+    let refused = orm
+        .change_config("config", remove("service"))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "the configuration cannot be changed: 2 requirements are of the type `service`, which would not be in the list."
+    );
+    orm.change_config("config", remove("software"))
+        .await
+        .unwrap();
+    orm.write_changes().await.unwrap();
+    assert!(!folder.0.join("requirements/software.yml").exists());
+    assert!(folder.0.join("requirements/service.yml").exists());
+}
+
+/// Turning a label rule on makes every label follow it, and undoing it puts
+/// the labels back.
+#[tokio::test]
+async fn label_rules_rewrite_the_labels() {
+    let folder = TempFolder::new("label-rules");
+    let orm = folder.orm();
+    orm.change_requirement(r(1), "test", |req| {
+        req.label = ["Data/Storage".to_string(), "data-storage".to_string()].into();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm.change_config("config", |config, _| {
+        config.labels.lower_case = true;
+        config.labels.dash_only = true;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let labels = orm.requirement(r(1)).await.unwrap().unwrap().label;
+    assert_eq!(labels.into_iter().collect::<Vec<_>>(), ["data-storage"]);
+    orm.undo("config").await.unwrap();
+    let labels = orm.requirement(r(1)).await.unwrap().unwrap().label;
+    assert_eq!(labels.len(), 2);
+}
+
+/// A config change is not undone once the config was changed some other way.
+#[tokio::test]
+async fn a_config_changed_elsewhere_is_not_undone() {
+    let folder = TempFolder::new("config-elsewhere");
+    let orm = folder.orm();
+    let port = |port: u16| {
+        move |config: &mut Config, _: &mut Requirements| {
+            config.server.port = port;
+            Ok(())
+        }
+    };
+    orm.change_config("a", port(4000)).await.unwrap();
+    orm.change_config("b", port(5000)).await.unwrap();
+    let refused = orm.undo("a").await.unwrap_err();
+    assert!(
+        refused.to_string().contains("changed elsewhere"),
+        "{refused}"
+    );
+    assert!(orm.undo("b").await.unwrap().is_some());
+    assert_eq!(orm.config().await.unwrap().server.port, 4000);
+}
