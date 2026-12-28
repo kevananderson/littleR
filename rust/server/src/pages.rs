@@ -46,6 +46,8 @@ const EXIT_JS: &str = include_str!("../static/exit.js");
 /// What the editing pages do with indexes typed in their boxes: write short
 /// ones in full, and list them as links beside the box.
 const INDEXES_JS: &str = include_str!("../static/indexes.js");
+/// The shared width of the text boxes of the editing pages.
+const FIELD_WIDTH_JS: &str = include_str!("../static/field_width.js");
 
 /// The script of the Config page.
 const CONFIG_JS: &str = include_str!("../static/config.js");
@@ -100,6 +102,7 @@ pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
         .route("/", get(index))
         .route(problems::PAGE, get(problems::page))
         .route(problems::ACKNOWLEDGE, post(problems::acknowledge))
+        .route(problems::REREAD, post(problems::reread))
         .route("/requirements", get(requirements))
         .route(
             new_requirement::PAGE,
@@ -182,6 +185,7 @@ pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
         .route("/static/popup.js", get(popup_js))
         .route("/static/exit.js", get(exit_js))
         .route("/static/indexes.js", get(indexes_js))
+        .route("/static/field_width.js", get(field_width_js))
         .route("/static/crumbs.js", get(crumbs_js))
         .route("/static/config.js", get(config_js))
         .route("/static/watch.js", get(watch_js))
@@ -498,6 +502,13 @@ async fn bootstrap_css() -> impl IntoResponse {
 
 async fn logo_png() -> impl IntoResponse {
     ([(header::CONTENT_TYPE, "image/png")], LOGO_PNG)
+}
+
+async fn field_width_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        FIELD_WIDTH_JS,
+    )
 }
 
 async fn new_requirement_js() -> impl IntoResponse {

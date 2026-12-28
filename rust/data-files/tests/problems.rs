@@ -221,9 +221,7 @@ r00000007:
         .join("requirements")
         .join("service.yml");
     assert!(
-        problems[8]
-            .note
-            .contains(&format!("{}:1:1", first.display())),
+        problems[8].note.contains(&format!("{}:1:1", shown(&first))),
         "{}",
         problems[8].note
     );
@@ -518,7 +516,7 @@ async fn problems_are_logged() {
         .join("requirements")
         .join("requirements")
         .join("software.yml");
-    let path = path.display().to_string();
+    let path = shown(&path);
     let logged = LOGGER.0.lock().unwrap().clone();
     let logged: Vec<_> = logged
         .into_iter()
@@ -575,7 +573,7 @@ fn programs_fail_a_project_with_problems() {
         .join("requirements")
         .join("requirements")
         .join("software.yml");
-    let path = path.display();
+    let path = shown(&path);
     let expected = format!(
         "\
 error: r00000003 has an unknown field `surprise`
@@ -1008,4 +1006,9 @@ async fn fields_without_tables_take_the_default_ones() {
         config.field.requirements.0.keys().collect::<Vec<_>>(),
         ["title"]
     );
+}
+
+/// A path as problems show it: with forward slashes only.
+fn shown(path: &std::path::Path) -> String {
+    path.display().to_string().replace('\\', "/")
 }

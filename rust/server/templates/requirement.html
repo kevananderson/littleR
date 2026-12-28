@@ -27,11 +27,11 @@
 Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (⌘Z and ⌘⇧Z on a Mac).</p>
 
 <form id="text-form" data-part="text" action="/requirement/{{ r }}/text" data-undo="/requirement/{{ r }}/undo" data-redo="/requirement/{{ r }}/redo" method="post"></form>
-<div class="mb-4">
+<div class="field-grid mb-4">
 {% for field in fields %}
 {% if field.kind == "labels" %}
-<div class="mb-3">
-  <div class="form-label">{{ field.label }}</div>
+<div class="field-label">{{ field.label }}</div>
+<div class="field-box">
   <div id="labels" class="mb-2">
   {% include "labels.html" %}
   </div>
@@ -41,6 +41,7 @@ Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (⌘Z and �
     <button type="submit" class="btn btn-secondary">Add</button>
   </form>
 </div>
+<div class="field-links"></div>
 {% else %}
 {% call boxes::field_box(field, "text-form") %}{% endcall %}
 {% endif %}
@@ -68,5 +69,6 @@ Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (⌘Z and �
 </style>
 <div id="known-indexes" data-r="{{ known_r }}" data-p="{{ known_p }}" hidden></div>
 <script src="/static/indexes.js"></script>
+<script src="/static/field_width.js"></script>
 <script src="/static/requirement.js"></script>
 {% endblock %}

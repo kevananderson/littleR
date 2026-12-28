@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Problems - littleR{% endblock %}
-{% block menu %}{% if !must_acknowledge %}{{ super() }}{% endif %}{% endblock %}
+{# Until the problems are acknowledged, the menu has only the logo and Exit. #}
+{% block menu %}{% if !must_acknowledge %}{{ super() }}{% else %}<span class="me-auto"></span>
+      <button type="button" id="exit" class="btn btn-sm exit-button" title="Stop littleR and close this tab">Exit</button>{% endif %}{% endblock %}
 {% block crumbs %}{% if !must_acknowledge %}{{ super() }}{% endif %}{% endblock %}
 {% block content %}
 <h1>Problems in the requirements</h1>
@@ -9,7 +11,7 @@
   <p>These problems were found when the files were opened.</p>
   <p class="mb-0">Saving from littleR rewrites a file from what it could read. Entries that were
   skipped because of errors, comments and the file's layout will be overwritten. Fix the files
-  first if you want to keep them, then restart littleR. Missing folders, a missing config file
+  first if you want to keep them, then read them again. Missing folders, a missing config file
   and missing type files are created with their defaults when you continue.</p>
 </div>
 {% endif %}
@@ -18,8 +20,13 @@
 {% endfor %}
 <p><strong>{{ summary }}</strong></p>
 {% if must_acknowledge %}
-<form action="/problems/acknowledge" method="post">
-  <button type="submit" class="btn btn-warning">I understand these problems may be overwritten.</button>
-</form>
+<div class="d-flex flex-wrap gap-2">
+  <form action="/problems/acknowledge" method="post">
+    <button type="submit" class="btn btn-warning">I understand these problems may be overwritten.</button>
+  </form>
+  <form action="/problems/reread" method="post">
+    <button type="submit" class="btn btn-outline-secondary">I have manually fixed the issues, restart the server.</button>
+  </form>
+</div>
 {% endif %}
 {% endblock %}

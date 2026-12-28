@@ -17,6 +17,8 @@ use super::{render, AppState, PageError};
 pub(super) const PAGE: &str = "/problems";
 /// The address the acknowledge button sends to.
 pub(super) const ACKNOWLEDGE: &str = "/problems/acknowledge";
+/// The address the button for files fixed by hand sends to.
+pub(super) const REREAD: &str = "/problems/reread";
 
 /// Whether the problems have been acknowledged, shared by every request until
 /// the server stops.
@@ -48,7 +50,7 @@ pub(super) async fn require_acknowledgment(
 ) -> Result<Response, PageError> {
     let path = request.uri().path();
     let always =
-        path == PAGE || path == ACKNOWLEDGE || path == super::EXIT || path.starts_with("/static/");
+        [PAGE, ACKNOWLEDGE, REREAD, super::EXIT].contains(&path) || path.starts_with("/static/");
     if always || state.acknowledged.allows_use(&state.orm).await? {
         return Ok(next.run(request).await);
     }
@@ -70,7 +72,8 @@ struct ProblemsPage {
 }
 
 /// A problem as lint prints it, with its place made into a link that opens
-/// the file in VS Code.
+/// the file in VS Code. The place is shown as lint writes it, which may be a
+/// relative path; the link has the full path, which VS Code needs.
 struct ShownProblem {
     before: String,
     link: String,
@@ -86,10 +89,21 @@ impl ShownProblem {
         let (before, after) = text.split_once(&link).unwrap_or((&text, ""));
         Self {
             before: before.to_string(),
-            editor_link: editor_link(&link),
+            editor_link: editor_link(&full_place(problem)),
             link,
             after: after.to_string(),
         }
+    }
+}
+
+/// A problem's place as `path:line:column`, with the full path: a relative
+/// one is made full from the folder the server runs in.
+fn full_place(problem: &Problem) -> String {
+    let full = std::path::absolute(&problem.path).unwrap_or_else(|_| problem.path.clone());
+    let path = full.display().to_string();
+    match &problem.location {
+        Some(at) => format!("{path}:{}:{}", at.line, at.column),
+        None => path,
     }
 }
 
@@ -129,6 +143,21 @@ pub(super) async fn acknowledge(State(state): State<AppState>) -> Result<Redirec
     Ok(Redirect::to("/"))
 }
 
+/// Reads every file again, after the user fixed them by hand, and shows the
+/// problems page with what is found then. Refused once the problems are
+/// acknowledged, since littleR's own changes may then be waiting to be
+/// written.
+pub(super) async fn reread(State(state): State<AppState>) -> Result<Response, PageError> {
+    if state.acknowledged.0.load(Ordering::Relaxed) {
+        let refusal = "The problems were acknowledged, so the files are not read again \
+                       until littleR is started again.";
+        return Ok((StatusCode::CONFLICT, refusal).into_response());
+    }
+    state.orm.reread().await?;
+    log::info!("read the files again");
+    Ok(Redirect::to(PAGE).into_response())
+}
+
 /// The number of errors and warnings, as lint shows it.
 fn summary(problems: &[Problem]) -> String {
     if problems.is_empty() {
@@ -148,6 +177,25 @@ fn summary(problems: &[Problem]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_have_the_full_path_of_a_relative_place() {
+        let problem = Problem {
+            severity: Severity::Warning,
+            title: "t".into(),
+            note: "n".into(),
+            path: "../sandbox/projects/p000001.yml".into(),
+            location: None,
+        };
+        let shown = ShownProblem::new(&problem);
+        assert_eq!(shown.link, "../sandbox/projects/p000001.yml");
+        let full = std::path::absolute("../sandbox/projects/p000001.yml").unwrap();
+        assert_eq!(shown.editor_link, editor_link(&full.display().to_string()));
+        // Windows also takes out the `..`.
+        if cfg!(windows) {
+            assert!(!shown.editor_link.contains(".."), "{}", shown.editor_link);
+        }
+    }
 
     #[test]
     fn editor_links_use_forward_slashes_and_escape_spaces() {

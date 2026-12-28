@@ -901,3 +901,11 @@ r00000331:
   labels:
   - lint
   - project
+
+r00000336:
+  type: software
+  title: Files read again.
+  requirement: When asked to read the files again, the ORM shall replace its configuration, requirements, projects and problems with those read from the requirements folder, and start its undo history empty.
+  description: It is only asked before the problems are acknowledged, when every edit is refused, so no change is waiting to be written. The problems are written to the log again.
+  labels:
+  - data storage

@@ -486,6 +486,29 @@ async fn project_fields_change_with_the_config() {
     assert!(folder.read_project().contains("  phase: Design\n"));
 }
 
+/// Reading the files again takes what was changed in them by hand, with its
+/// problems, and starts the undo history empty.
+#[tokio::test]
+async fn files_are_read_again() {
+    let folder = TempFolder::new("reread");
+    let orm = folder.orm();
+    retitle(&orm, 1, "Changed").await;
+    orm.write_changes().await.unwrap();
+    std::fs::write(
+        folder.0.join("projects/p000001.yml"),
+        "config:\n  name: By hand\n\norganization:\n- r00000099\n",
+    )
+    .unwrap();
+    assert!(orm.problems().await.unwrap().is_empty());
+    orm.reread().await.unwrap();
+    let project = orm.project(p1()).await.unwrap().unwrap();
+    assert_eq!(project.config.name, "By hand");
+    let problems = orm.problems().await.unwrap();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].title, "requirement r00000099 does not exist");
+    assert!(orm.undo("test").await.unwrap().is_none());
+}
+
 #[tokio::test]
 async fn a_new_requirement_gets_the_next_index() {
     let folder = TempFolder::new("create");

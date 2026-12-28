@@ -89,7 +89,7 @@ impl Problem {
     pub fn link(&self) -> String {
         match &self.location {
             Some(at) => link(&self.path, at.line, at.column),
-            None => self.path.display().to_string(),
+            None => shown_path(&self.path),
         }
     }
 
@@ -133,7 +133,18 @@ impl fmt::Display for Problem {
 
 /// A place in a file as `path:line:column`.
 pub(crate) fn link(path: &Path, line: usize, column: usize) -> String {
-    format!("{}:{line}:{column}", path.display())
+    format!("{}:{line}:{column}", shown_path(path))
+}
+
+/// A path as a problem shows it: with forward slashes only, so that a
+/// folder typed with them and the files found in it read the same.
+fn shown_path(path: &Path) -> String {
+    let shown = path.display().to_string();
+    if cfg!(windows) {
+        shown.replace('\\', "/")
+    } else {
+        shown
+    }
 }
 
 /// Print every problem, then a summary, to the standard output.

@@ -521,7 +521,7 @@ async fn requirement_page_shows_the_requirement() {
     );
     assert!(page.contains(">The second.</textarea>"));
     // Each type, and the box, have the color of the type.
-    assert!(page.contains(r#"<select id="type" name="type" form="text-form" class="form-select" style="background-color: lightgoldenrodyellow" data-required>"#), "{page}");
+    assert!(page.contains(r#"<select id="type" name="type" form="text-form" class="form-select field-select" style="background-color: lightgoldenrodyellow" data-required>"#), "{page}");
     assert!(page.contains(
         r#"<option value="service" style="background-color: lightgoldenrodyellow" selected>"#
     ));
@@ -1649,7 +1649,7 @@ async fn the_new_requirement_page_has_an_empty_form() {
     );
     assert!(page.contains(r#"<button type="submit" form="new-requirement" id="create" class="btn btn-success" disabled>Create</button>"#));
     // Labels are added as on the requirement page.
-    assert!(page.contains(r#"<div class="form-label">Labels</div>"#));
+    assert!(page.contains(r#"<div class="field-label">Labels</div>"#));
     assert!(page.contains(
         r#"<input id="new-label" class="form-control" placeholder="New label" data-indexes="r">"#
     ));
@@ -2774,9 +2774,35 @@ async fn editing_pages_show_the_configured_fields_in_order() {
     }
     // r00000002 has no priority, so emptying it is no change and not red.
     let (_, _, page) = get_from(orm.clone(), "/requirement/r00000002").await;
-    assert!(page.contains(r#"<select id="priority" name="priority" form="text-form" class="form-select" data-required>"#), "{page}");
+    assert!(page.contains(r#"<select id="priority" name="priority" form="text-form" class="form-select field-select" data-required>"#), "{page}");
     let (_, _, page) = get_from(orm.clone(), "/requirement/new").await;
-    assert!(page.contains(r#"<select id="priority" name="priority" form="new-requirement" class="form-select" data-required data-refuse="typed-empty">"#), "{page}");
+    assert!(page.contains(r#"<select id="priority" name="priority" form="new-requirement" class="form-select field-select" data-required data-refuse="typed-empty">"#), "{page}");
+
+    // On every editing page the names are beside their boxes, in a grid,
+    // and the text boxes share a width the script lets the user drag.
+    for path in [
+        "/requirement/r00000002",
+        "/requirement/new",
+        "/project/p000001/config",
+    ] {
+        let (_, _, page) = get_from(orm.clone(), path).await;
+        assert!(page.contains(r#"<div class="field-grid"#), "{path}");
+        assert!(
+            page.contains(r#"class="field-label">Title</label>"#) || path.starts_with("/project"),
+            "{path}"
+        );
+        assert!(
+            page.contains(r#"<script src="/static/field_width.js"></script>"#),
+            "{path}"
+        );
+    }
+    let (_, _, page) = get_from(orm.clone(), "/requirement/r00000002").await;
+    assert!(page.contains(r#"<div class="text-size"><input id="title" name="title" form="text-form" class="form-control""#), "{page}");
+    assert!(page.contains(r#"<textarea id="requirement" name="requirement" form="text-form" class="form-control text-size" rows="3""#), "{page}");
+    let (status, content_type, script) = get_from(orm, "/static/field_width.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(content_type.starts_with("text/javascript"));
+    assert!(script.contains("littler:text-width"));
 }
 
 /// A configured field is edited and created like the others, and checked.
@@ -3344,4 +3370,52 @@ async fn project_fields_are_edited_and_shown() {
     let answer = ok(post(&orm, "/config/undo", "", true).await);
     assert_eq!(answer["note"], "Undone.");
     assert_eq!(value(orm.clone(), "phase").await, "build");
+}
+
+/// Before the problems are acknowledged, the problems page has only the logo
+/// and Exit in its menu, and a button that reads the files again once they
+/// are fixed by hand. After acknowledging, the button is gone and refused.
+#[tokio::test]
+async fn files_fixed_by_hand_are_read_again() {
+    let test = "reread";
+    let router = router(orm_with_problems(test));
+    let (_, _, page) = send(&router, get_request("/problems")).await;
+    assert!(
+        page.contains(r#"<button type="button" id="exit""#),
+        "{page}"
+    );
+    assert!(page.contains(r#"<script src="/static/exit.js"></script>"#));
+    assert!(page.contains(r#"<img src="/static/logo.png" alt="littleR">"#));
+    assert!(!page.contains(r#"href="/requirements""#));
+    assert!(page.contains(r#"<form action="/problems/reread" method="post">"#));
+    assert!(page.contains(">I have manually fixed the issues, restart the server.</button>"));
+
+    // Still there after reading the files again, if they were not fixed.
+    let reread = || {
+        Request::post("/problems/reread")
+            .body(Body::empty())
+            .unwrap()
+    };
+    let (status, headers, _) = send(&router, reread()).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(headers[header::LOCATION], "/problems");
+    let (_, _, page) = send(&router, get_request("/problems")).await;
+    assert!(page.contains("1 error and 1 warning found."), "{page}");
+
+    // Fixed by hand: no problems are left, and the other pages open.
+    std::fs::write(
+        root(test).join("requirements/projects/p000001.yml"),
+        "config:\n  name: Test\norganization:\n- r00000001\n",
+    )
+    .unwrap();
+    let (status, _, _) = send(&router, reread()).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let (_, _, page) = send(&router, get_request("/problems")).await;
+    assert!(page.contains("No problems found."), "{page}");
+    assert!(!page.contains("/problems/reread"));
+    let (status, _, _) = send(&router, get_request("/requirements")).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, answer) = send(&router, reread()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(answer.contains("acknowledged"), "{answer}");
 }

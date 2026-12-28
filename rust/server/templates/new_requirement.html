@@ -7,11 +7,11 @@
 <p class="text-body-secondary">The requirement gets the next r index when it is created, and its page opens to go on editing it. Fields marked with * are required.</p>
 
 <form id="new-requirement" action="/requirement/new" method="post" data-run="{{ run }}"></form>
-<div class="mb-4">
+<div class="field-grid mb-4">
 {% for field in fields %}
 {% if field.kind == "labels" %}
-<div class="mb-3">
-  <div class="form-label">{{ field.label }}</div>
+<div class="field-label">{{ field.label }}</div>
+<div class="field-box">
   <div id="labels" class="mb-2"><span class="text-body-secondary">No labels.</span></div>
   <form id="add-label" class="d-flex gap-2" style="max-width: 30rem">
     <label for="new-label" class="visually-hidden">New label</label>
@@ -19,6 +19,7 @@
     <button type="submit" class="btn btn-secondary">Add</button>
   </form>
 </div>
+<div class="field-links"></div>
 {% else %}
 {% call boxes::field_box(field, "new-requirement") %}{% endcall %}
 {% endif %}
@@ -34,5 +35,6 @@
   #create:disabled { background-color: var(--bs-gray-300); border-color: var(--bs-gray-300); color: var(--bs-gray-600); opacity: 0.7; cursor: not-allowed; pointer-events: auto; }
 </style>
 <script src="/static/indexes.js"></script>
+<script src="/static/field_width.js"></script>
 <script src="/static/new_requirement.js"></script>
 {% endblock %}

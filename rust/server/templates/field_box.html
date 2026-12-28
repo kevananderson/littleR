@@ -1,22 +1,21 @@
-{# One field's box, in the form with the id `form`. #}
+{# One field, in the form with the id `form`, as three cells of a
+   `.field-grid`: its name, its box, and the links to the indexes written in
+   it. A select box is as wide as its longest option; the text boxes share
+   one width, which field_width.js lets the user drag. #}
 {% macro field_box(field, form) %}
-<div class="mb-3">
-  <label for="{{ field.id }}" class="form-label">{{ field.label }}{% if field.required %} <span class="text-danger" title="Required">*</span>{% endif %}</label>
+<label for="{{ field.id }}" class="field-label">{{ field.label }}{% if field.required %} <span class="text-danger" title="Required">*</span>{% endif %}</label>
+<div class="field-box">
   {% if field.kind == "select" %}
-  <select id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-select"{% if !field.style.is_empty() %} style="{{ field.style }}"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}>
+  <select id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-select field-select"{% if !field.style.is_empty() %} style="{{ field.style }}"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}>
     {% for (option, style) in field.options %}
     <option value="{{ option }}"{% if !style.is_empty() %} style="{{ style }}"{% endif %}{% if *option == field.value %} selected{% endif %}>{{ option }}</option>
     {% endfor %}
   </select>
+  {% else if field.kind == "long text" %}
+  <textarea id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-control text-size" rows="3"{% if field.indexes %} data-indexes="{{ field.index_kinds }}"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}{% if !field.keyword.is_empty() %} data-keyword="{{ field.keyword }}"{% endif %}>{{ field.value }}</textarea>
   {% else %}
-  {% if field.indexes %}<div class="d-flex gap-3">{% endif %}
-    {% if field.kind == "long text" %}
-    <textarea id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-control" rows="3"{% if field.indexes %} data-indexes="{{ field.index_kinds }}"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}{% if !field.keyword.is_empty() %} data-keyword="{{ field.keyword }}"{% endif %}>{{ field.value }}</textarea>
-    {% else %}
-    <input id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-control" value="{{ field.value }}"{% if field.indexes %} data-indexes="{{ field.index_kinds }}"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}>
-    {% endif %}
-    {% if field.indexes %}<div class="index-links" data-for="{{ field.id }}"></div>
-  </div>{% endif %}
+  <div class="text-size"><input id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-control" value="{{ field.value }}"{% if field.indexes %} data-indexes="{{ field.index_kinds }}"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}></div>
   {% endif %}
 </div>
+<div class="field-links">{% if field.indexes %}<div class="index-links" data-for="{{ field.id }}"></div>{% endif %}</div>
 {% endmacro %}

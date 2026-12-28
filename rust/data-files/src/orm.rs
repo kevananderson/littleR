@@ -97,57 +97,12 @@ impl Orm {
 
     /// Load the data files in the requirements folder `root` and start the actor.
     fn load(root: &Path, options: Options) -> Result<Self> {
-        let mut problems = Vec::new();
-        let config = Config::load(&config_path(root), &mut problems);
-        let requirements = requirement::load_all_with_config(
-            &root.join(REQUIREMENT_FILES_DIR),
-            &config,
-            &mut problems,
-        );
-        let projects = project::load_all(
-            &root.join(PROJECT_FILES_DIR),
-            &config,
-            &requirements,
-            &mut problems,
-        );
-        for (p, project) in &projects {
-            let mut clean = project.clone();
-            config.clean_project(&mut clean);
-            for name in config.fields_of(Owner::Projects) {
-                let (value, becomes) = (project.value(name), clean.value(name));
-                if value == becomes {
-                    continue;
-                }
-                let what = match name.as_str() {
-                    PROJECT_NAME => "the name".to_string(),
-                    _ => format!("the `{name}`"),
-                };
-                problems.push(Problem {
-                    severity: Severity::Warning,
-                    title: format!("{what} of {p} does not follow the formatting rules"),
-                    note: format!(
-                        "it becomes `{becomes}` when the problems are accepted in the server; the \
-                         config asks for {}",
-                        config.project_rules(name).describe()
-                    ),
-                    path: yml::file_path(&root.join(PROJECT_FILES_DIR), &p.to_string()),
-                    location: None,
-                });
-            }
-        }
-        let mut config = config;
-        let index = &mut config.index;
-        index.last_r = index.last_r.max(requirements.keys().max().copied());
-        index.last_p = index.last_p.max(projects.keys().max().copied());
-
-        // Report them file by file, in the order they are in each file.
-        problems.sort_by_key(|p| {
-            (
-                p.path.clone(),
-                p.location.as_ref().map(|at| (at.line, at.column)),
-            )
-        });
-        problems.iter().for_each(Problem::log);
+        let Loaded {
+            config,
+            requirements,
+            projects,
+            problems,
+        } = read_files(root);
         if options.lint {
             problem::print_report(&problems);
         }
@@ -346,6 +301,15 @@ impl Orm {
         self.ask(|reply| Request::CleanValues { reply }).await
     }
 
+    /// Read every file of the requirements folder again, as when the ORM was
+    /// opened, in place of what it holds: the configuration, the
+    /// requirements, the projects and the problems. The undo history starts
+    /// empty. Changes not written yet are lost, so call it only when none
+    /// can have been made, such as before the problems are acknowledged.
+    pub async fn reread(&self) -> Result<()> {
+        self.ask(|reply| Request::Reread { reply }).await
+    }
+
     /// Undo the latest change made in `scope` that is not undone yet, and get
     /// the requirement or project it changed, as it is now. `None` if there
     /// is nothing to undo.
@@ -501,6 +465,9 @@ enum Request {
     Init {
         reply: oneshot::Sender<Result<Vec<PathBuf>>>,
     },
+    Reread {
+        reply: oneshot::Sender<()>,
+    },
 }
 
 /// Owns the data. Runs as a tokio task until every [`Orm`] handle is dropped.
@@ -549,6 +516,17 @@ impl OrmActor {
         match request {
             Request::GetConfig { reply } => {
                 let _ = reply.send(self.config.clone());
+            }
+            Request::Reread { reply } => {
+                let loaded = read_files(&self.root);
+                self.config = loaded.config;
+                self.requirements = loaded.requirements;
+                self.projects = loaded.projects;
+                self.problems = loaded.problems;
+                self.changed.clear();
+                self.write_at = None;
+                self.history = History::new(history::DEPTH);
+                let _ = reply.send(());
             }
             Request::GetRequirements { reply } => {
                 let _ = reply.send(self.requirements.clone());
@@ -1041,6 +1019,76 @@ fn config_path(requirements: &Path) -> PathBuf {
     CONFIG_FILE
         .iter()
         .fold(requirements.to_path_buf(), |p, part| p.join(part))
+}
+
+/// What is read from the files of a requirements folder.
+struct Loaded {
+    config: Config,
+    requirements: Requirements,
+    projects: Projects,
+    problems: Vec<Problem>,
+}
+
+/// Read the data files in the requirements folder `root`, and write the
+/// problems found in them to the log.
+fn read_files(root: &Path) -> Loaded {
+    let mut problems = Vec::new();
+    let config = Config::load(&config_path(root), &mut problems);
+    let requirements = requirement::load_all_with_config(
+        &root.join(REQUIREMENT_FILES_DIR),
+        &config,
+        &mut problems,
+    );
+    let projects = project::load_all(
+        &root.join(PROJECT_FILES_DIR),
+        &config,
+        &requirements,
+        &mut problems,
+    );
+    for (p, project) in &projects {
+        let mut clean = project.clone();
+        config.clean_project(&mut clean);
+        for name in config.fields_of(Owner::Projects) {
+            let (value, becomes) = (project.value(name), clean.value(name));
+            if value == becomes {
+                continue;
+            }
+            let what = match name.as_str() {
+                PROJECT_NAME => "the name".to_string(),
+                _ => format!("the `{name}`"),
+            };
+            problems.push(Problem {
+                severity: Severity::Warning,
+                title: format!("{what} of {p} does not follow the formatting rules"),
+                note: format!(
+                    "it becomes `{becomes}` when the problems are accepted in the server; the \
+                     config asks for {}",
+                    config.project_rules(name).describe()
+                ),
+                path: yml::file_path(&root.join(PROJECT_FILES_DIR), &p.to_string()),
+                location: None,
+            });
+        }
+    }
+    let mut config = config;
+    let index = &mut config.index;
+    index.last_r = index.last_r.max(requirements.keys().max().copied());
+    index.last_p = index.last_p.max(projects.keys().max().copied());
+
+    // Report them file by file, in the order they are in each file.
+    problems.sort_by_key(|p| {
+        (
+            p.path.clone(),
+            p.location.as_ref().map(|at| (at.line, at.column)),
+        )
+    });
+    problems.iter().for_each(Problem::log);
+    Loaded {
+        config,
+        requirements,
+        projects,
+        problems,
+    }
 }
 
 /// Look in `start` and each of its parents for a `requirements` folder.

@@ -6,6 +6,8 @@ Filter Bar
 
 Config
     - On config page, the Formatting has sections Requirement Fields and Project Fields, both should be Title Case
+    - format ideas:
+        - no double spaces
 
 Add ranked full-text search
 
@@ -17,8 +19,7 @@ Create littler program to contain the individual binaries.
     - takes user to a location where they can create a new project.
     - a new project starts with the default option of each project select field that has one.
 
-web page links do not open the code
-
+components
 the sample requirements should only have one instance of each component. components are defined where a requirement carves out a new idea, rather than extending an existing idea. 
 
 Reports are printed for a project
@@ -35,8 +36,6 @@ Page to see problems:
     - Requirements with fields not editable.
 need new init command option --problems that creates a sample project with problems for testing. 
     - ideally, every know problem is created in a coffee brew example
-
-Project icon located above the breadcrumb bar.
 
 new main menu item,"code"
     - the second menu has two parts.
@@ -63,7 +62,4 @@ new main menu item,"code"
     - separate command line `littler code` performs enabled scans and summarizes the results by project.
 
 batch update feature.
-
-format ideas
-    - no double spaces
 

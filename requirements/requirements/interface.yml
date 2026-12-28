@@ -245,8 +245,8 @@ r00000071:
 r00000072:
   type: interface
   title: Links to problems.
-  requirement: The place of a problem shall be written as path:line:column, using the full path of the file.
-  description: Editors such as VS Code turn this into a link, whatever folder the program runs in. Lines and columns start at 1.
+  requirement: The place of a problem shall be written as path:line:column, with the path of the file starting from the requirements folder as it was given, and with forward slashes only.
+  description: A requirements folder found by searching from the working folder is a full path; one named when the program starts, such as ../sandbox, is kept as typed, so the places stay short. Editors such as VS Code turn the place into a link in a terminal opened in the same folder. Lines and columns start at 1. The Problems page links to the full path (r00000114).
   labels:
   - lint
   - verification
@@ -308,7 +308,7 @@ r00000091:
   type: interface
   title: Requirement page.
   requirement: Each requirement shall have a page that shows its r index and lets the user edit every configured field, in the order of the fields.
-  description: The r index cannot be changed. The page is part of the Requirements menu item. The fields are those of r00000300. A select field is a list of its options with a blank first; a text field is a one-line box; a long text field is a text area; labels are shown as on r00000092. A required field has a red * after its name.
+  description: The r index cannot be changed. The page is part of the Requirements menu item. The fields are those of r00000300. A select field is a list of its options with a blank first; a text field is a one-line box; a long text field is a text area; labels are shown as on r00000092. A required field has a red * after its name. The names and boxes are laid out as in r00000337.
   component: requirement detail
   labels:
   - gui
@@ -417,7 +417,7 @@ r00000111:
   type: interface
   title: Problems landing page.
   requirement: If problems were found when the files were opened, the user interface shall open on a page that lists every problem as lint shows it.
-  description: Every other page and every edit leads to this page until the problems are acknowledged. The menu is hidden there until then. The stylesheet and script still load.
+  description: Every other page and every edit leads to this page until the problems are acknowledged. Until then its menu has only the logo and Exit (r00000335). The stylesheet and script still load.
   labels:
   - gui
   - verification
@@ -443,8 +443,8 @@ r00000113:
 r00000114:
   type: interface
   title: Links that open files in an editor.
-  requirement: Each place on the problems page shall be a link that opens the file at that line and column in VS Code.
-  description: The links use the vscode://file address form.
+  requirement: Each place on the problems page shall be a link that opens the file at that line and column in VS Code, using the full path of the file even when the place is shown with a relative one.
+  description: The links use the vscode://file address form. A relative path is made full from the folder the server runs in, since VS Code cannot know that folder. The text of the place stays as r00000072 writes it.
   labels:
   - gui
   - verification
@@ -1197,7 +1197,7 @@ r00000260:
   type: interface
   title: Indexes listed beside the boxes.
   requirement: On the editing pages, the indexes written in each box that may hold them shall be listed in a column to its right, as boxed links to their pages, while the text in the box stays as it is typed.
-  description: The column is 14rem wide, with the indexes one under another, once each, in the order written, and is updated as the text changes. The boxes are component and every text and long text field on the requirement page and the New Requirement page, and the name on a project's config view. The requirement field has no column. An index that does not exist is shown as in r00000261.
+  description: The column is 14rem wide, just right of the box (r00000339), with the indexes one under another, once each, in the order written, and is updated as the text changes. The boxes are component and every text and long text field on the requirement page and the New Requirement page, and the name and every text and long text field on a project's config view. The requirement field has no column. An index that does not exist is shown as in r00000261.
   labels:
   - gui
   - index
@@ -1722,5 +1722,55 @@ r00000333:
   title: Tab icon.
   requirement: Every page of the user interface shall give the browser the littleR logo as its icon.
   description: The browser shows it on the tab and in bookmarks. It is the same image as the logo in the main menu (r00000332).
+  labels:
+  - gui
+
+r00000334:
+  type: interface
+  title: Files fixed button.
+  requirement: Until the problems are acknowledged, the problems page shall have a button that reads every file again and then shows the problems page with the problems found in them.
+  description: 'The button reads: I have manually fixed the issues, restart the server. It is next to the acknowledge button (r00000113) and sends to /problems/reread. The server keeps running, on the same port and in the same tab (r00000336). With no problems left, the page says none were found and the rest of the user interface can be used. Once the problems are acknowledged the button is never shown again, and a request to /problems/reread is refused.'
+  labels:
+  - gui
+  - verification
+
+r00000335:
+  type: interface
+  title: Exit on the problems page.
+  requirement: Until the problems are acknowledged, the problems page shall have a menu with only the logo and the Exit button.
+  description: The other menu items lead to pages that are not open yet. Exit works as on every other page (r00000117).
+  labels:
+  - gui
+  - verification
+
+r00000337:
+  type: interface
+  title: Field names beside their boxes.
+  requirement: On the editing pages, each field's name shall be on the same line as its box, in a column as wide as the longest name, so that every box starts at the same place.
+  description: The editing pages are the requirement page, the New Requirement page and a project's config view. The names are in italics, in a light gray, with the red * of a required field after the name. The labels take a row the same way, with the labels and the New label box where a box would be. The indexes written in a box are listed to its right (r00000260).
+  labels:
+  - gui
+
+r00000338:
+  type: interface
+  title: Select boxes fit their options.
+  requirement: On the editing pages, a select box shall be as wide as its longest option.
+  description: This covers the type and every select field.
+  labels:
+  - gui
+
+r00000339:
+  type: interface
+  title: Text box width.
+  requirement: On the editing pages, every text and long text box shall have the same width, 50rem to start, which the user can change by dragging the right edge of any of them, and the width shall be kept in this browser.
+  description: Dragging one box changes them all, so their right edges line up. A long text box can also be made taller by dragging its bottom edge, for that box only, and its height is not kept. The width is shared by every editing page.
+  labels:
+  - gui
+
+r00000340:
+  type: interface
+  title: Text box borders on demand.
+  requirement: On the editing pages, a text or long text box shall show its border only while the cursor is in it or the mouse is over it.
+  description: Otherwise only its text shows, in the same place, so the page reads like the requirement itself. Its corner for dragging the width (r00000339) shows only then too. A red border for text that would be refused always shows (r00000264). Select boxes and the New label box keep their borders.
   labels:
   - gui
