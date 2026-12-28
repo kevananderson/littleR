@@ -1,11 +1,12 @@
-Layout
-Add ability to collapse the filter bar.
-Label the filter bar "Filter Bar" in the upper left hand corner.
-Add a box around the filter bar making it clear that it is separate.
-Label the rows of the filter bar: Options, Selections, Filter Text
-On config page, the Formatting has sections Requirement Fields and Project Fields, both should be Title Case
+Filter Bar
+    - Add ability to collapse the filter bar.
+    - Label the filter bar "Filter Bar" in the upper left hand corner.
+    - Add a box around the filter bar making it clear that it is separate.
+    - Label the rows of the filter bar: Options, Selections, Filter Text
 
-Feature
+Config
+    - On config page, the Formatting has sections Requirement Fields and Project Fields, both should be Title Case
+
 Add ranked full-text search
 
 "Help" is a top level menu item that explains all the items and interface controls on the current page.
@@ -27,7 +28,6 @@ Reports are printed for a project
     - project summary
     - project requirements matrix
     - project test matrix
-
 
 Page to see problems:
     - Requirements without a valid type.

@@ -25,6 +25,8 @@ mod requirement;
 
 /// Bootstrap, built into the program so that pages work offline.
 const BOOTSTRAP_CSS: &str = include_str!("../static/bootstrap.min.css");
+/// The littleR logo, in the corner of the main menu and as the tab icon.
+const LOGO_PNG: &[u8] = include_bytes!("../static/logo.png");
 /// The script of the requirement page.
 const REQUIREMENT_JS: &str = include_str!("../static/requirement.js");
 /// The script of the page for creating a requirement.
@@ -171,6 +173,7 @@ pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
         .route("/project/{p}/redo", post(project::redo))
         .route(EXIT, post(exit_server))
         .route("/static/bootstrap.min.css", get(bootstrap_css))
+        .route("/static/logo.png", get(logo_png))
         .route("/static/requirement.js", get(requirement_js))
         .route("/static/new_requirement.js", get(new_requirement_js))
         .route("/static/project.js", get(project_js))
@@ -491,6 +494,10 @@ async fn bootstrap_css() -> impl IntoResponse {
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
         BOOTSTRAP_CSS,
     )
+}
+
+async fn logo_png() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "image/png")], LOGO_PNG)
 }
 
 async fn new_requirement_js() -> impl IntoResponse {

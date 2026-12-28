@@ -142,8 +142,8 @@ r00000048:
 r00000053:
   type: interface
   title: Menu on every page.
-  requirement: Every page of the user interface shall have the same menu at the top, showing the program name littleR.
-  description: The name links to the index page. The menu items are Requirements, Projects, Config (r00000283) and rNew (r00000239), in that order. The item of the page shown is marked (r00000249), and the menu stays at the top of the window (r00000250). Below the menus, the breadcrumbs bar runs down the left side (r00000266).
+  requirement: Every page of the user interface shall have the same menu at the top, starting with the littleR logo.
+  description: The logo links to the index page (r00000332). The menu items are Requirements, Projects, Config (r00000283) and rNew (r00000239), in that order. The item of the page shown is marked (r00000249), and the menu stays at the top of the window (r00000250). Below the menus, the breadcrumbs bar runs down the left side (r00000266).
   labels:
   - gui
 
@@ -1708,3 +1708,19 @@ r00000330:
   labels:
   - gui
   - project
+
+r00000332:
+  type: interface
+  title: Logo in the main menu.
+  requirement: The main menu shall start with the littleR logo, about as tall as the menu items, in place of the program name, and the logo shall link to the index page.
+  description: 'The logo has the alternative text littleR, read by screen readers and shown when the pointer rests on it. It is the image the Python littleR used for its menu and its icon, cropped to the mark, served by the program at /static/logo.png.'
+  labels:
+  - gui
+
+r00000333:
+  type: interface
+  title: Tab icon.
+  requirement: Every page of the user interface shall give the browser the littleR logo as its icon.
+  description: The browser shows it on the tab and in bookmarks. It is the same image as the logo in the main menu (r00000332).
+  labels:
+  - gui

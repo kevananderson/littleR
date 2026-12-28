@@ -817,7 +817,16 @@ async fn every_page_has_the_menu() {
     ] {
         let (status, _, page) = get("menu", path).await;
         assert_eq!(status, expected, "{path}");
-        assert!(page.contains(r#"href="/">littleR</a>"#), "{path}");
+        assert!(
+            page.contains(
+                r#"<a class="navbar-brand" href="/" title="littleR"><img src="/static/logo.png" alt="littleR"></a>"#
+            ),
+            "{path}"
+        );
+        assert!(
+            page.contains(r#"<link rel="icon" type="image/png" href="/static/logo.png">"#),
+            "{path}"
+        );
         assert!(
             page.contains(r#"href="/requirements">Requirements</a>"#),
             "{path}"
@@ -839,6 +848,17 @@ async fn pages_use_only_built_in_files() {
     let (_, _, page) = get("offline", "/requirements").await;
     assert!(page.contains(r#"href="/static/bootstrap.min.css""#));
     assert!(!page.contains("http://") && !page.contains("https://"));
+
+    // The logo is a PNG image, the one the Python littleR used.
+    let router = router(orm("logo", ""));
+    let response = router
+        .oneshot(get_request("/static/logo.png"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+    let logo = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    assert!(logo.starts_with(b"\x89PNG\r\n\x1a\n"));
 
     let (status, content_type, css) = get("css", "/static/bootstrap.min.css").await;
     assert_eq!(status, StatusCode::OK);

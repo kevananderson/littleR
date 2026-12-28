@@ -188,7 +188,7 @@ r00000064:
   type: software
   title: Works offline.
   requirement: The user interface shall be styled with Bootstrap and shall not need an internet connection.
-  description: The Bootstrap stylesheet is built into the program.
+  description: The Bootstrap stylesheet and the logo are built into the program.
   labels:
   - gui
 

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}littleR{% endblock %}</title>
+  <link rel="icon" type="image/png" href="/static/logo.png">
   <link rel="stylesheet" href="/static/bootstrap.min.css">
   <style>
     /* Boxes such as types and labels: the size and weight of the text around
@@ -31,6 +32,9 @@
        from the top of the bar to its bottom. */
     .main-menu { padding-top: 0; padding-bottom: 0; }
     .main-menu .navbar-nav .nav-link { padding: 1rem 0.75rem; }
+    /* The logo, about as tall as the menu items. */
+    .main-menu .navbar-brand { padding: 0; }
+    .main-menu .navbar-brand img { display: block; height: 2rem; width: auto; }
     .main-menu .navbar-nav .nav-link.active { background-color: var(--bs-secondary-bg); }
     /* An index that does not exist: a pale red box with a line through it,
        which is not a link, and keeps its look under the cursor. */
@@ -127,7 +131,7 @@
   <header>
   <nav class="navbar navbar-expand bg-body-tertiary border-bottom main-menu">
     <div class="container-fluid">
-      <a class="navbar-brand" href="/">littleR</a>
+      <a class="navbar-brand" href="/" title="littleR"><img src="/static/logo.png" alt="littleR"></a>
       {% block menu %}
       <ul class="navbar-nav me-auto">
         <li class="nav-item">
