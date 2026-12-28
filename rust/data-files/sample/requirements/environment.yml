@@ -3,7 +3,7 @@ r00000009:
   title: Kitchen counter.
   requirement: The coffee maker shall fit on a kitchen counter under the cabinets.
   assumptions: Cabinets are at least 45 cm above the counter.
-  label:
+  labels:
   - size
 
 r00000010:
@@ -11,5 +11,5 @@ r00000010:
   title: Not in the project yet.
   requirement: The coffee maker shall run on household power.
   description: This one is left out of the sample project, so that it can be added on the add/remove view.
-  label:
+  labels:
   - power

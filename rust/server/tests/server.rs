@@ -43,7 +43,7 @@ r00000002:
   title: <b>Second</b>
   requirement: The second.
   component: gui
-  label:
+  labels:
   - menu
 
 r00000010:
@@ -138,9 +138,9 @@ async fn requirements_are_listed_in_index_order() {
     assert!(place("r00000001") < place("r00000002"));
     assert!(place("r00000002") < place("r00000010"));
     for cell in [
-        r#"<td><span class="badge border text-body type-badge" style="background-color: azure">software</span></td>"#,
-        r#"<td class="has-pop">First</td>"#,
-        "<td>gui</td>",
+        r#"<td class="c-type"><span class="badge border text-body type-badge" style="background-color: azure">software</span></td>"#,
+        r#"<td class="c-title has-pop">First</td>"#,
+        r#"<td class="c-component">gui</td>"#,
         ">menu</span>",
     ] {
         place(cell);
@@ -266,8 +266,9 @@ async fn the_columns_start_with_set_widths_and_can_be_resized() {
     assert!(cols.windows(2).all(|pair| pair[0] < pair[1]));
     let total: i32 = widths.iter().map(|(_, rem)| rem).sum();
     place(&format!(
-        "#requirements {{ table-layout: fixed; width: {total}rem; border-collapse: separate; border-spacing: 0; }}"
+        r#"<table class="table table-striped table-hover" id="requirements" style="width: {total}rem">"#
     ));
+    place("#requirements { table-layout: fixed; border-collapse: separate; border-spacing: 0; }");
     assert_eq!(page.matches(r#"<span class="resize""#).count(), 5);
     let (_, _, script) = get("requirements-widths-js", "/static/requirements.js").await;
     assert!(script.contains("littler:widths:requirements"));
@@ -288,7 +289,7 @@ async fn only_the_requirements_list_scrolls() {
     place("#requirements thead { position: sticky; top: 0; z-index: 2; }");
     // The table and the note are inside the scrolling area.
     let area = place(r#"<div id="requirements-scroll">"#);
-    assert!(area < place(r#"<table class="table table-striped table-hover" id="requirements">"#));
+    assert!(area < place(r#"<table class="table table-striped table-hover" id="requirements" "#));
     assert!(area < place(r#"<p id="none-shown""#));
     // Other pages scroll as a whole.
     let (_, _, projects) = get("projects-scroll", "/projects").await;
@@ -329,8 +330,8 @@ async fn the_index_type_and_component_headers_sort() {
     place(r#"<th scope="col">Labels<span class="resize""#);
     assert_eq!(page.matches(r#"class="sort-arrow""#).count(), 3);
     // The rows carry the values they are sorted by.
-    place(r#"<tr data-r="r00000002" data-type="service" data-component="gui" "#);
-    place(r#"<tr data-r="r00000001" data-type="software" data-component="" "#);
+    place(r#"<tr data-r="r00000002" data-type="service" data-component="gui">"#);
+    place(r#"<tr data-r="r00000001" data-type="software" data-component="">"#);
 
     let (status, content_type, script) =
         get("requirements-sort-js", "/static/requirements.js").await;
@@ -475,7 +476,7 @@ async fn post(orm: &Orm, path: &str, form: &str, from_page: bool) -> (StatusCode
 }
 
 const TEXT_FORM: &str = "type=software&title=New+%3Ctitle%3E&requirement=Line+one%0D%0ALine+two\
-    &description=+&assumptions=&component=+cli+";
+    &description=+&component=+cli+";
 
 #[tokio::test]
 async fn requirement_indexes_link_to_their_pages() {
@@ -519,7 +520,7 @@ async fn requirement_page_shows_the_requirement() {
     );
     assert!(page.contains(">The second.</textarea>"));
     // Each type, and the box, have the color of the type.
-    assert!(page.contains(r#"<select id="type" name="type" class="form-select" style="background-color: lightgoldenrodyellow">"#));
+    assert!(page.contains(r#"<select id="type" name="type" form="text-form" class="form-select" style="background-color: lightgoldenrodyellow" data-required>"#), "{page}");
     assert!(page.contains(
         r#"<option value="service" style="background-color: lightgoldenrodyellow" selected>"#
     ));
@@ -548,12 +549,12 @@ async fn text_edits_change_the_requirement() {
     let r = "r00000002".parse().unwrap();
     let changed = orm.requirement(r).await.unwrap().unwrap();
     assert_eq!(changed.kind, "software");
-    assert_eq!(changed.title, "New <title>");
+    assert_eq!(changed.title(), "New <title>");
     assert_eq!(changed.requirement, "Line one\nLine two");
-    assert_eq!(changed.description, "");
+    assert_eq!(changed.field("description"), "");
     assert_eq!(changed.component, "cli");
     // The labels are a separate part.
-    assert!(changed.label.contains("menu"));
+    assert!(changed.labels.contains("menu"));
 
     let (_, _, page) = get_from(orm, "/requirements").await;
     assert!(page.contains("New &#60;title&#62;"), "{page}");
@@ -605,17 +606,22 @@ async fn only_the_fields_sent_are_changed() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let after = orm.requirement(r).await.unwrap().unwrap();
-    assert_eq!(after.title, "Only this");
+    assert_eq!(after.title(), "Only this");
     assert_eq!(
-        (after.kind, after.requirement, after.label),
-        (before.kind, before.requirement, before.label)
+        (after.kind, after.requirement, after.labels),
+        (before.kind, before.requirement, before.labels)
     );
 
     // Nothing sent, nothing changed.
     let (status, _) = post(&orm, "/requirement/r00000002/text", "", true).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        orm.requirement(r).await.unwrap().unwrap().title,
+        orm.requirement(r)
+            .await
+            .unwrap()
+            .unwrap()
+            .title()
+            .to_string(),
         "Only this"
     );
 }
@@ -670,7 +676,7 @@ async fn labels_are_added_and_removed() {
     assert_eq!(status, StatusCode::OK);
     assert!(part.contains("No labels."), "{part}");
     let r = "r00000002".parse().unwrap();
-    assert!(orm.requirement(r).await.unwrap().unwrap().label.is_empty());
+    assert!(orm.requirement(r).await.unwrap().unwrap().labels.is_empty());
 }
 
 #[tokio::test]
@@ -911,7 +917,7 @@ async fn undo_and_redo_work_on_the_page_they_are_sent_from() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(first.title, "Elsewhere");
+    assert_eq!(first.title(), "Elsewhere");
 
     let (_, answer) = post(&orm, "/requirement/r00000002/redo", "", true).await;
     assert!(
@@ -1044,8 +1050,8 @@ async fn the_add_remove_view_has_two_lists_with_the_filter_bar_between() {
     };
     assert!(
         at(
-            r#"<div class="available-row pgrid prow" data-r="r00000001" data-type="software" data-component="" data-title="First" data-requirement="#
-        ) < at(r#"data-r="r00000002" data-type="service" data-component="gui" "#)
+            r#"<div class="available-row pgrid prow" data-r="r00000001" data-type="software" data-component="">"#
+        ) < at(r#"data-r="r00000002" data-type="service" data-component="gui">"#)
     );
     assert!(
         at(r#"aria-label="Add r00000001 to the project">+</button>"#)
@@ -1217,7 +1223,7 @@ async fn project_changes_are_undone_on_any_view_of_the_project() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(second.title, "Elsewhere");
+    assert_eq!(second.title(), "Elsewhere");
 
     let (_, answer) = post(&orm, "/project/p000003/redo", "", true).await;
     assert!(
@@ -1308,7 +1314,7 @@ async fn each_view_has_its_own_outline_controls() {
             "{path}"
         );
         assert!(
-            handle < link && link < title && title < kind && kind < component,
+            handle < link && link < kind && kind < title && title < component,
             "{path}"
         );
         // There is no remove button with text any more.
@@ -1475,7 +1481,7 @@ async fn new_labels_follow_the_label_rules() {
 async fn accepting_the_problems_makes_old_labels_follow_the_rules() {
     let test = "label-rules-accept";
     let interface =
-        "r00000020:\n  type: interface\n  requirement: Twenty.\n  label:\n  - Web/GUI\n";
+        "r00000020:\n  type: interface\n  requirement: Twenty.\n  labels:\n  - Web/GUI\n";
     let orm = orm_with(
         test,
         LABEL_RULES,
@@ -1500,7 +1506,7 @@ async fn accepting_the_problems_makes_old_labels_follow_the_rules() {
     let written =
         std::fs::read_to_string(root(test).join("requirements/requirements/interface.yml"))
             .unwrap();
-    assert!(written.ends_with("  label:\n  - web-gui\n"), "{written}");
+    assert!(written.ends_with("  labels:\n  - web-gui\n"), "{written}");
 }
 
 #[tokio::test]
@@ -1610,13 +1616,7 @@ async fn the_new_requirement_page_has_an_empty_form() {
     assert!(page.contains(r#"<option value="service" style="background-color: lightgoldenrodyellow" selected>service</option>"#), "{page}");
     assert!(page
         .contains(r#"<option value="software" style="background-color: azure">software</option>"#));
-    for name in [
-        "title",
-        "requirement",
-        "description",
-        "assumptions",
-        "component",
-    ] {
+    for name in ["title", "requirement", "description", "component"] {
         assert!(page.contains(&format!(r#"name="{name}""#)), "{name}");
     }
     // The requirement is marked as required, and Create is grayed out at first.
@@ -1625,7 +1625,7 @@ async fn the_new_requirement_page_has_an_empty_form() {
     );
     assert!(page.contains(r#"<button type="submit" form="new-requirement" id="create" class="btn btn-success" disabled>Create</button>"#));
     // Labels are added as on the requirement page.
-    assert!(page.contains(r#"<h2 class="h5">Labels</h2>"#));
+    assert!(page.contains(r#"<div class="form-label">Labels</div>"#));
     assert!(page.contains(
         r#"<input id="new-label" class="form-control" placeholder="New label" data-indexes="r">"#
     ));
@@ -1634,7 +1634,7 @@ async fn the_new_requirement_page_has_an_empty_form() {
     let (status, content_type, script) = get("new-page", "/static/new_requirement.js").await;
     assert_eq!(status, StatusCode::OK);
     assert!(content_type.starts_with("text/javascript"));
-    assert!(script.contains("create.disabled = !requirementText.value.trim();"));
+    assert!(script.contains("create.disabled = required.some((box) => !box.value.trim());"));
     assert!(script.contains(r#"body.set("labels", labels.join("\n"));"#));
 }
 
@@ -1681,13 +1681,13 @@ async fn a_requirement_is_created() {
     assert_eq!(
         (
             created.kind.as_str(),
-            created.title.as_str(),
+            created.title(),
             created.requirement.as_str()
         ),
         ("software", "New", "The new one.")
     );
     assert_eq!(
-        created.label,
+        created.labels,
         ["gui".to_string(), "undo".to_string()].into()
     );
     let (_, answer) = post(&orm, "/requirement/new", form, true).await;
@@ -1745,7 +1745,6 @@ async fn the_outline_shows_labels_and_chevrons() {
         ),
         "{page}"
     );
-    assert!(page.contains(r#"data-title="Tenth" data-requirement="The tenth.""#));
     assert!(page.contains(">&rsaquo;</button>"));
     assert!(
         page.contains(".outline-row:not(.collapsed) .outline-toggle { transform: rotate(90deg); }")
@@ -1769,7 +1768,7 @@ async fn the_outline_shows_labels_and_chevrons() {
 async fn titles_and_indexes_have_a_pop_up() {
     let (_, _, page) = get("pop-up", "/requirements").await;
     assert!(
-        page.contains(r#"data-title="First" data-requirement="#),
+        page.contains(r#"<td class="c-title has-pop">First</td>"#),
         "{page}"
     );
     assert!(page.contains(r#"<script src="/static/popup.js"></script>"#));
@@ -1913,7 +1912,7 @@ async fn indexes_in_requirement_edits() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(r2.title, "Like r00000001 and r00000099");
+    assert_eq!(r2.title(), "Like r00000001 and r00000099");
 }
 
 /// The editing pages list the indexes typed in a box beside it.
@@ -1921,7 +1920,7 @@ async fn indexes_in_requirement_edits() {
 async fn editing_pages_list_indexes_beside_the_boxes() {
     for path in ["/requirement/r00000002", "/requirement/new"] {
         let (_, _, page) = get("index-columns", path).await;
-        for field in ["title", "description", "assumptions", "component"] {
+        for field in ["title", "description", "component"] {
             assert!(
                 page.contains(&format!(
                     r#"<div class="index-links" data-for="{field}"></div>"#
@@ -1931,9 +1930,7 @@ async fn editing_pages_list_indexes_beside_the_boxes() {
         }
         assert!(!page.contains(r#"data-for="requirement""#), "{path}");
         assert!(
-            page.contains(
-                r#"<textarea id="requirement" name="requirement" class="form-control" rows="3" data-refuse="r p "#
-            ),
+            page.contains(r#"<textarea id="requirement" name="requirement" form="#),
             "{path}"
         );
         assert!(page.contains(r#"<div id="known-indexes" data-r="r00000001 r00000002 r00000010" data-p="p000001 p000002 p000010" hidden></div>"#), "{path}");
@@ -1973,19 +1970,23 @@ async fn shown_text_boxes_its_indexes() {
     let title = format!(r#"After {} and {missing}"#, link("r00000002"));
     let (_, _, page) = get_from(orm.clone(), "/requirements").await;
     assert!(
-        page.contains(&format!(r#"<td class="has-pop">{title}</td>"#)),
+        page.contains(&format!(r#"<td class="c-title has-pop">{title}</td>"#)),
         "{page}"
     );
-    assert!(page.contains(&format!("<td>{}</td>", link("r00000010"))));
+    assert!(page.contains(&format!(
+        r#"<td class="c-component">{}</td>"#,
+        link("r00000010")
+    )));
     let (_, _, page) = get_from(orm.clone(), "/project/p000004").await;
     assert!(
         page.contains(&format!(r#"<div class="c-title has-pop">{title}</div>"#)),
         "{page}"
     );
     // The pop-up gets the title as HTML.
+    let (_, _, answer) = get_from(orm.clone(), "/requirement/r00000001/summary").await;
     assert!(
-        page.contains(r#"data-title="After &#60;a href=&#34;/requirement/r00000002&#34;"#),
-        "{page}"
+        answer.contains(r#""html":"After <a href=\"/requirement/r00000002\" class=\"badge index-badge\">r00000002</a>"#),
+        "{answer}"
     );
     let (_, answer) = post(&orm, "/project/p000004/config", "name=Branch+p4+r1", true).await;
     assert!(
@@ -2009,7 +2010,7 @@ async fn boxed_links_have_a_pop_up_everywhere() {
     assert_eq!(content_type, "application/json");
     assert_eq!(
         answer,
-        r#"{"type":"service","style":"background-color: lightgoldenrodyellow","title":"&#60;b&#62;Second&#60;/b&#62;","requirement":"The second."}"#
+        r#"{"style":"background-color: lightgoldenrodyellow","fields":[{"kind":"type","label":"Type","text":"service","html":"service"},{"kind":"title","label":"Title","text":"<b>Second</b>","html":"&#60;b&#62;Second&#60;/b&#62;"},{"kind":"requirement","label":"Requirement","text":"The second.","html":"The second."}]}"#
     );
     let (_, _, answer) = get_from(orm.clone(), "/project/p000004/summary").await;
     assert_eq!(answer, r#"{"name":"Branch","count":3}"#);
@@ -2039,6 +2040,9 @@ async fn boxed_links_have_a_pop_up_everywhere() {
     }
     let (_, _, script) = get("popup-summary", "/static/popup.js").await;
     assert!(script.contains("`/${found[1]}/summary`"));
+    // The type and select fields are boxes, those next to each other on one line.
+    assert!(script.contains(r#"field.kind === "type" || field.kind === "select""#));
+    assert!(script.contains(r#"badge.className = "badge component-badge";"#));
     // A missing index keeps its look under the cursor.
     let (_, _, page) = get("missing-hover", "/requirements").await;
     assert!(page.contains(
@@ -2050,17 +2054,19 @@ async fn boxed_links_have_a_pop_up_everywhere() {
 #[tokio::test]
 async fn refused_text_has_a_red_border() {
     let (_, _, page) = get("red-borders", "/requirement/r00000002").await;
-    assert!(page.contains(r#"rows="3" data-refuse="r p empty">The second.</textarea>"#));
+    assert!(
+        page.contains(r#"rows="3" data-required data-refuse="r p empty">The second.</textarea>"#)
+    );
     assert_eq!(
         page.matches(r#"data-indexes="r" data-refuse="p""#).count(),
-        4
+        3
     );
     assert!(page.contains(".refused-text, .refused-text:focus { border-color: var(--bs-danger); }"));
     let (_, _, page) = get("red-borders-new", "/requirement/new").await;
     assert!(page.contains(r#"data-refuse="r p typed-empty"></textarea>"#));
     assert_eq!(
         page.matches(r#"data-indexes="r" data-refuse="p""#).count(),
-        4
+        3
     );
     let (_, _, script) = get("red-borders-js", "/static/indexes.js").await;
     assert!(script.contains(r#"box.classList.toggle("refused-text", refused(box));"#));
@@ -2318,7 +2324,7 @@ async fn the_config_page_has_its_sections() {
     assert!(projects < config && config < new);
     let mut last = 0;
     for (id, label) in [
-        ("types", "Types"),
+        ("requirements", "Requirements"),
         ("labels", "Labels"),
         ("server", "Server"),
         ("directories", "Directories"),
@@ -2529,4 +2535,466 @@ async fn pages_can_tell_the_config_changed() {
     assert!(crumbs_cookie(&headers)
         .unwrap()
         .starts_with("littler_crumbs=config;"));
+}
+
+/// A config with a select field, priority, between the title and the
+/// requirement, and labels before the component. Priority is made required
+/// by [`fields_orm`], as the files would have problems if it were required
+/// when they are opened.
+const FIELDS_CONFIG: &str = "\
+[requirements]
+fields = [\"type\", \"title\", \"priority\", \"requirement\", \"due date\", \"labels\", \"component\"]
+
+[field.title]
+format = \"text\"
+
+[field.priority]
+format = \"select\"
+options = [\"high\", \"low\"]
+
+[field.\"due date\"]
+format = \"long text\"
+";
+
+/// An ORM with [`FIELDS_CONFIG`], with priority made required.
+async fn fields_orm(test: &str) -> Orm {
+    let orm = orm(test, FIELDS_CONFIG);
+    orm.change_config("test", |config, _| {
+        config.field.0.get_mut("priority").unwrap().required = true;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm
+}
+
+/// The editing pages show the fields of the config, in its order.
+#[tokio::test]
+async fn editing_pages_show_the_configured_fields_in_order() {
+    let orm = fields_orm("fields-pages").await;
+    for path in ["/requirement/r00000002", "/requirement/new"] {
+        let (_, _, page) = get_from(orm.clone(), path).await;
+        let at = |text: &str| page.find(text).unwrap_or_else(|| panic!("{path}: {text}"));
+        let order = [
+            r#"id="type""#,
+            r#"id="title""#,
+            r#"id="priority""#,
+            r#"id="requirement""#,
+            r#"id="due_date""#,
+            r#"id="labels""#,
+            r#"id="component""#,
+        ]
+        .map(at);
+        assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{path}");
+        assert!(!page.contains(r#"id="description""#), "{path}");
+        assert!(page
+            .contains(r#"Priority <span class="text-danger" title="Required">*</span></label>"#));
+        assert!(
+            page.contains(r#"<option value="high">high</option>"#),
+            "{path}"
+        );
+        assert!(
+            page.contains(r#"<textarea id="due_date" name="due date""#),
+            "{path}"
+        );
+    }
+    // r00000002 has no priority, so emptying it is no change and not red.
+    let (_, _, page) = get_from(orm.clone(), "/requirement/r00000002").await;
+    assert!(page.contains(r#"<select id="priority" name="priority" form="text-form" class="form-select" data-required>"#), "{page}");
+    let (_, _, page) = get_from(orm.clone(), "/requirement/new").await;
+    assert!(page.contains(r#"<select id="priority" name="priority" form="new-requirement" class="form-select" data-required data-refuse="typed-empty">"#), "{page}");
+}
+
+/// A configured field is edited and created like the others, and checked.
+#[tokio::test]
+async fn configured_fields_are_edited_and_checked() {
+    let orm = fields_orm("fields-edit").await;
+    let r = "r00000002".parse().unwrap();
+    let path = "/requirement/r00000002/text";
+    let (status, _) = post(
+        &orm,
+        path,
+        "due+date=Line+one%0D%0ALine+two&priority=+high+",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let changed = orm.requirement(r).await.unwrap().unwrap();
+    assert_eq!(changed.field("due date"), "Line one\nLine two");
+    assert_eq!(changed.field("priority"), "high");
+    for (form, reason) in [
+        (
+            "priority=mid",
+            "`mid` is not one of the options of `priority`.",
+        ),
+        ("priority=", "The field `priority` is required."),
+        ("description=x", "There is no field named `description`."),
+    ] {
+        assert_eq!(
+            post(&orm, path, form, true).await,
+            (StatusCode::UNPROCESSABLE_ENTITY, reason.to_string()),
+            "{form}"
+        );
+    }
+    // Undo answers with the fields by name; both were one change.
+    let (_, answer) = post(&orm, "/requirement/r00000002/undo", "", true).await;
+    assert_eq!(json(&answer)["fields"]["priority"], "");
+    assert_eq!(json(&answer)["fields"]["due date"], "");
+    // A new requirement needs the required field.
+    let new = "type=service&requirement=New&labels=a%0Ab";
+    let (status, answer) = post(&orm, "/requirement/new", new, true).await;
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The field `priority` is required."
+        )
+    );
+    let (status, answer) = post(
+        &orm,
+        "/requirement/new",
+        &format!("{new}&priority=low"),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let created = orm
+        .requirement(answer.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(created.field("priority"), "low");
+    assert_eq!(created.labels.len(), 2);
+}
+
+/// The lists show the columns of the config, and the pop-up its fields.
+#[tokio::test]
+async fn lists_and_the_pop_up_show_the_configured_fields() {
+    let config = FIELDS_CONFIG.replace(
+        "[field.title]",
+        "columns = [\"priority\", \"labels\", \"title\"]\npop-up = [\"priority\", \"title\"]\n\n[field.title]",
+    );
+    let orm = orm("fields-lists", &config);
+    let r = "r00000002".parse().unwrap();
+    orm.change_requirement(r, "test", |req| {
+        req.set_field("priority", "high".into());
+        req.set_field("title", String::new());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let (_, _, page) = get_from(orm.clone(), "/requirements").await;
+    let at = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} in {page}"))
+    };
+    assert!(at(r#"<col data-column="f-priority""#) < at(r#"<col data-column="label""#));
+    assert!(at(r#"<col data-column="label""#) < at(r#"<col data-column="title""#));
+    assert!(!page.contains(r#"data-column="type""#));
+    at(r#"data-sort="f-priority">Priority"#);
+    at(r#"<div class="filter-box" id="filter-f-priority">"#);
+    at(r#"data-column="f-priority" data-value="high""#);
+    at(r#"<tr data-r="r00000002" data-f-priority="high">"#);
+    at(r#"<td class="c-f-priority">high</td>"#);
+    // A title left empty shows the requirement.
+    at(r#"<td class="c-title has-pop">The second.</td>"#);
+    let (_, _, page) = get_from(orm.clone(), "/project/p000001").await;
+    assert!(
+        page.contains(" var(--c-f-priority) var(--c-label) var(--c-title);"),
+        "{page}"
+    );
+    let (_, _, answer) = get_from(orm.clone(), "/requirement/r00000002/summary").await;
+    assert_eq!(
+        answer,
+        r#"{"style":"background-color: lightgoldenrodyellow","fields":[{"kind":"select","label":"Priority","text":"high","html":"high"},{"kind":"title","label":"Title","text":"","html":"The second."}]}"#
+    );
+}
+
+/// The Config page lists the fields, with the options of select fields, and
+/// the checklists of the lists and the pop-up.
+#[tokio::test]
+async fn the_config_page_shows_the_fields() {
+    let orm = orm("config-fields-page", FIELDS_CONFIG);
+    let (_, _, page) = get_from(orm, "/config").await;
+    let at = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} in {page}"))
+    };
+    assert!(
+        at(r##"<a class="nav-link" href="#requirements">Requirements</a>"##)
+            < at(r##"<a class="nav-link" href="#labels">"##)
+    );
+    for id in ["types", "fields", "lists", "pop-up"] {
+        assert!(!page.contains(&format!(r##"href="#{id}""##)), "{id}");
+    }
+    assert!(at(r#"id="fields">Fields</h3>"#) < at(r#"id="lists">Lists</h3>"#));
+    assert!(at(r#"id="lists">Lists</h3>"#) < at(r#"id="pop-up">Pop-up</h3>"#));
+    assert!(at(r#"id="pop-up">Pop-up</h3>"#) < at(r#"<h2>Labels</h2>"#));
+    assert!(at(r#"data-field="title""#) < at(r#"data-field="priority""#));
+    assert!(
+        at(r#"<h3 class="h5 mt-3" id="fields">Fields</h3>"#)
+            < at(r#"<h3 class="h5 mt-4" id="types">Type</h3>"#)
+    );
+    // Each select field's options have a subsection after Type.
+    assert!(at(r#"id="types">Type</h3>"#) < at(r#"id="options-priority">Priority</h3>"#));
+    assert!(at(r#"id="options-priority">Priority</h3>"#) < at(r#"id="lists">Lists</h3>"#));
+    assert!(!page.contains(r#"id="options-due_date""#));
+    at(r#"<span class="field-format ps-2">Format</span>"#);
+    at(r#"<div class="type-row field-row fixed">"#);
+    at(r#"<span class="field-fixed-name">Type</span>"#);
+    at(r#"<span class="text-body-secondary">always</span>"#);
+    at(r#"<input type="text" class="form-control form-control-sm field-name" value="due date""#);
+    at(r#"<option value="long text" selected>long text</option>"#);
+    at(r#"<div class="type-row option-row" data-option="high" data-count="0">"#);
+    // The columns checked come first, in their order.
+    at(r#"id="column-type" checked>"#);
+    at(r#"<input class="form-check-input check-field" type="checkbox" id="column-priority">"#);
+    at(r#"id="pop-up-requirement" checked>"#);
+}
+
+/// Fields are added, renamed with their values, given formats, made
+/// required, moved and removed, and their options edited like the types.
+#[tokio::test]
+async fn fields_are_edited_on_the_config_page() {
+    let orm = orm("config-fields", FIELDS_CONFIG);
+    let r = "r00000002".parse().unwrap();
+    orm.change_requirement(r, "test", |req| {
+        req.set_field("priority", "high".into());
+        req.set_field("due date", "a\nb".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let ok = |(status, answer): (StatusCode, String)| {
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        json(&answer)
+    };
+    let refused = |(status, answer): (StatusCode, String)| {
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
+        answer
+    };
+    let answer = ok(post(&orm, "/config/fields/add", "", true).await);
+    assert_eq!(answer["name"], "new field");
+    assert!(answer["fields"]
+        .as_str()
+        .unwrap()
+        .contains(r#"data-field="new field""#));
+    let config = orm.config().await.unwrap();
+    assert_eq!(config.requirements.fields.last().unwrap(), "new field");
+
+    ok(post(
+        &orm,
+        "/config/fields/rename",
+        "field=due+date&name=+deadline+",
+        true,
+    )
+    .await);
+    assert_eq!(
+        orm.requirement(r).await.unwrap().unwrap().field("deadline"),
+        "a\nb"
+    );
+    assert_eq!(
+        refused(
+            post(
+                &orm,
+                "/config/fields/rename",
+                "field=deadline&name=Type",
+                true
+            )
+            .await
+        ),
+        "There is already a field named `Type`."
+    );
+    assert_eq!(
+        refused(post(&orm, "/config/fields/rename", "field=type&name=kind", true).await),
+        "The field `type` is fixed."
+    );
+
+    let (_, _, preview) = get_from(
+        orm.clone(),
+        "/config/fields/format/preview?field=deadline&format=text",
+    )
+    .await;
+    assert_eq!(json(&preview)["joined"], 1);
+    ok(post(
+        &orm,
+        "/config/fields/format",
+        "field=deadline&format=text",
+        true,
+    )
+    .await);
+    assert_eq!(
+        orm.requirement(r).await.unwrap().unwrap().field("deadline"),
+        "a b"
+    );
+    ok(post(
+        &orm,
+        "/config/fields/format",
+        "field=deadline&format=select",
+        true,
+    )
+    .await);
+    assert_eq!(
+        orm.config().await.unwrap().field.0["deadline"].options,
+        ["a b"]
+    );
+
+    let (_, _, preview) = get_from(
+        orm.clone(),
+        "/config/fields/required/preview?field=priority",
+    )
+    .await;
+    let missing = json(&preview)["missing"].clone();
+    assert!(
+        missing
+            .as_array()
+            .unwrap()
+            .contains(&"r00000010 Tenth".into()),
+        "{missing}"
+    );
+    assert!(!missing.to_string().contains("r00000002"));
+    ok(post(
+        &orm,
+        "/config/fields/required",
+        "field=priority&required=true",
+        true,
+    )
+    .await);
+    assert!(orm.config().await.unwrap().is_required("priority"));
+
+    ok(post(
+        &orm,
+        "/config/fields/move",
+        "field=priority&before=type",
+        true,
+    )
+    .await);
+    assert_eq!(
+        orm.config().await.unwrap().requirements.fields[0],
+        "priority"
+    );
+    assert_eq!(
+        refused(post(&orm, "/config/fields/remove", "field=labels", true).await),
+        "The field `labels` is fixed."
+    );
+
+    let answer = ok(post(&orm, "/config/fields/options/add", "field=priority", true).await);
+    assert_eq!(answer["name"], "new option");
+    ok(post(
+        &orm,
+        "/config/fields/options/rename",
+        "field=priority&option=high&name=top",
+        true,
+    )
+    .await);
+    assert_eq!(
+        orm.requirement(r).await.unwrap().unwrap().field("priority"),
+        "top"
+    );
+    assert_eq!(
+        refused(
+            post(
+                &orm,
+                "/config/fields/options/rename",
+                "field=priority&option=top&name=low",
+                true
+            )
+            .await
+        ),
+        "There is already an option `low`."
+    );
+    ok(post(
+        &orm,
+        "/config/fields/options/move",
+        "field=priority&option=low&before=top",
+        true,
+    )
+    .await);
+    assert_eq!(
+        orm.config().await.unwrap().field.0["priority"].options,
+        ["low", "top", "new option"]
+    );
+    // A default is listed first and given to the requirements with none.
+    ok(post(
+        &orm,
+        "/config/fields/options/default",
+        "field=priority&option=low",
+        true,
+    )
+    .await);
+    let config = orm.config().await.unwrap();
+    assert_eq!(config.field.0["priority"].default.as_deref(), Some("low"));
+    assert_eq!(config.field.0["priority"].options[0], "low");
+    let ten = "r00000010".parse().unwrap();
+    assert_eq!(
+        orm.requirement(ten)
+            .await
+            .unwrap()
+            .unwrap()
+            .field("priority"),
+        "low"
+    );
+    assert_eq!(
+        orm.requirement(r).await.unwrap().unwrap().field("priority"),
+        "top"
+    );
+    assert_eq!(
+        refused(
+            post(
+                &orm,
+                "/config/fields/options/move",
+                "field=priority&option=top&before=low",
+                true
+            )
+            .await
+        ),
+        "The default option is always first."
+    );
+    let (_, _, page) = get_from(orm.clone(), "/requirement/new").await;
+    assert!(
+        page.contains(r#"<option value="low" selected>low</option>"#),
+        "{page}"
+    );
+    ok(post(&orm, "/config/undo", "", true).await);
+    assert_eq!(
+        orm.requirement(ten)
+            .await
+            .unwrap()
+            .unwrap()
+            .field("priority"),
+        ""
+    );
+    ok(post(
+        &orm,
+        "/config/fields/options/remove",
+        "field=priority&option=top&to=low",
+        true,
+    )
+    .await);
+    assert_eq!(
+        orm.requirement(r).await.unwrap().unwrap().field("priority"),
+        "low"
+    );
+
+    ok(post(&orm, "/config/columns", "name=title&name=priority", true).await);
+    ok(post(&orm, "/config/pop-up", "name=priority", true).await);
+    let config = orm.config().await.unwrap();
+    assert_eq!(config.requirements.columns, ["title", "priority"]);
+    assert_eq!(config.requirements.pop_up, ["priority"]);
+    refused(post(&orm, "/config/columns", "name=nothing", true).await);
+
+    // Removing a field takes it from the lists and the requirements.
+    ok(post(&orm, "/config/fields/remove", "field=priority", true).await);
+    let config = orm.config().await.unwrap();
+    assert!(!config.requirements.fields.contains(&"priority".to_string()));
+    assert_eq!(config.requirements.columns, ["title"]);
+    assert_eq!(
+        orm.requirement(r).await.unwrap().unwrap().field("priority"),
+        ""
+    );
+    ok(post(&orm, "/config/undo", "", true).await);
+    assert_eq!(
+        orm.requirement(r).await.unwrap().unwrap().field("priority"),
+        "low"
+    );
 }

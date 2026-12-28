@@ -3,7 +3,7 @@ r00000012:
   title: Data files crate.
   requirement: All reading and writing of the project data files shall be done by the data-files crate.
   description: The data files are the configuration, the requirements and the projects.
-  label:
+  labels:
   - data storage
   - rust
 
@@ -12,7 +12,7 @@ r00000014:
   title: Single owner of the data.
   requirement: All data read from the data files shall be owned by a single actor task, which is the only reader and writer of that data.
   description: Requests are sent to the actor over tokio channels. This avoids locks and conflicting writes.
-  label:
+  labels:
   - actor
   - concurrency
   - orm
@@ -22,7 +22,7 @@ r00000015:
   title: Data access through the ORM handle.
   requirement: Callers shall access the data through async methods on a cloneable Orm handle; each method sends a request to the actor and waits for its reply.
   description: All clones of the handle talk to the same actor. The actor stops when the last handle is dropped.
-  label:
+  labels:
   - actor
   - orm
 
@@ -31,7 +31,7 @@ r00000016:
   title: Find the requirements folder.
   requirement: The software shall find the requirements folder by looking in the working directory and then in each of its parent directories.
   description: This lets the tool run from anywhere inside the project, such as the repository root or the rust folder.
-  label:
+  labels:
   - configuration
   - data storage
 
@@ -40,7 +40,7 @@ r00000020:
   title: Configuration defaults.
   requirement: Every configuration value shall have a default, used when the value, its section or the whole configuration file is missing or cannot be read.
   description: The tool can always start, even without a configuration file.
-  label:
+  labels:
   - configuration
 
 r00000021:
@@ -48,7 +48,7 @@ r00000021:
   title: Configuration problems logged.
   requirement: A missing configuration file shall be logged as a warning, and a configuration file that cannot be opened or decoded shall be logged as an error.
   description: In every case the default configuration is used.
-  label:
+  labels:
   - configuration
   - logging
 
@@ -57,7 +57,7 @@ r00000023:
   title: Logging through the log crate.
   requirement: All libraries in the project shall write log messages through the log crate, and the application using the library shall choose where the messages go.
   description: Nothing is written until the application sets up a logger.
-  label:
+  labels:
   - logging
 
 r00000027:
@@ -65,7 +65,7 @@ r00000027:
   title: Unique r indexes.
   requirement: Each r index shall be unique across all requirement files.
   description: When an r index is found more than once, in one file or in several, the later entry is logged as an error and skipped.
-  label:
+  labels:
   - index
 
 r00000028:
@@ -73,7 +73,7 @@ r00000028:
   title: New r index allocation.
   requirement: A new r index shall be one larger than the largest r index ever used; indexes of deleted requirements shall not be reused.
   description: The largest ever used is kept in the [index] section of the config file (r00000236).
-  label:
+  labels:
   - index
 
 r00000032:
@@ -81,7 +81,7 @@ r00000032:
   title: Invalid requirement entries skipped.
   requirement: When reading a requirement file, an invalid entry shall be logged as an error and skipped, and the rest of the file shall still load.
   description: An entry is invalid if it does not parse, meaning its r index or its fields are invalid. Every entry that parses is loaded; a type that is not in the configuration or does not match the file, or an empty optional field, is only logged as a warning. A file that cannot be read or decoded is logged as an error and skipped; a missing file is logged as a warning.
-  label:
+  labels:
   - data storage
   - logging
 
@@ -89,7 +89,7 @@ r00000034:
   type: software
   title: Requirements held in a hash map.
   requirement: Requirements held in memory shall be stored in a hash map keyed by r index.
-  label:
+  labels:
   - data storage
   - index
 
@@ -97,14 +97,14 @@ r00000035:
   type: software
   title: Requirements loaded by the ORM.
   requirement: The ORM shall load all requirement files at startup and provide all requirements, or one requirement by its r index.
-  label:
+  labels:
   - orm
 
 r00000036:
   type: software
   title: Typed errors.
   requirement: The all library shall report errors with a typed error enum.
-  label:
+  labels:
   - errors
   - rust
 
@@ -113,7 +113,7 @@ r00000042:
   title: Requirements shared between projects.
   requirement: A requirement shall be able to be part of more than one project.
   description: Each project can arrange the same requirements differently.
-  label:
+  labels:
   - project
 
 r00000049:
@@ -121,7 +121,7 @@ r00000049:
   title: Missing requirements dropped from projects.
   requirement: A requirement listed in a project that does not exist shall be logged as an error and dropped from the project.
   description: The requirements below a dropped item take its place, moving up one level. An item that is not a valid r index is handled the same way.
-  label:
+  labels:
   - logging
   - project
 
@@ -130,7 +130,7 @@ r00000050:
   title: Requirement listed once per project.
   requirement: A requirement shall appear at most once in a project; any later repeat shall be logged as an error and dropped.
   description: This gives each requirement a single parent in a project and prevents loops. The requirements below a dropped repeat move up one level.
-  label:
+  labels:
   - logging
   - project
 
@@ -138,7 +138,7 @@ r00000051:
   type: software
   title: Invalid project files skipped.
   requirement: A project file that cannot be read or decoded, or whose name is not a valid p index, shall be logged as an error and skipped, and the other projects shall still load.
-  label:
+  labels:
   - logging
   - project
 
@@ -146,7 +146,7 @@ r00000052:
   type: software
   title: Projects loaded by the ORM.
   requirement: The ORM shall load all project files at startup and provide all projects, or one project by its p index.
-  label:
+  labels:
   - orm
   - project
 
@@ -155,7 +155,7 @@ r00000059:
   title: Server crate.
   requirement: The user interface shall be served by an axum server in the server crate.
   description: It is used from a web browser for now. It will later be shown in its own window with tao and wry.
-  label:
+  labels:
   - gui
   - server
 
@@ -164,7 +164,7 @@ r00000060:
   title: Server data from the ORM.
   requirement: The server shall be given an ORM handle when it is created and shall get all of its data through that handle.
   description: The ORM reads the files once, so changes to the files are shown after a restart.
-  label:
+  labels:
   - orm
   - server
 
@@ -172,7 +172,7 @@ r00000062:
   type: software
   title: Port in use.
   requirement: If the configured port is not available, the server shall fail to start with an error naming the address.
-  label:
+  labels:
   - errors
   - server
 
@@ -181,7 +181,7 @@ r00000063:
   title: Page templates.
   requirement: Pages shall be made from askama templates that share one base template.
   description: The base template holds the menu. Templates are checked when the program is built, and text from the data files is escaped.
-  label:
+  labels:
   - gui
 
 r00000064:
@@ -189,7 +189,7 @@ r00000064:
   title: Works offline.
   requirement: The user interface shall be styled with Bootstrap and shall not need an internet connection.
   description: The Bootstrap stylesheet is built into the program.
-  label:
+  labels:
   - gui
 
 r00000065:
@@ -197,7 +197,7 @@ r00000065:
   title: Error pages.
   requirement: An unknown address, or a failure while making a page, shall show an error page that keeps the menu.
   description: The details of a failure are logged.
-  label:
+  labels:
   - errors
   - gui
   - logging
@@ -207,7 +207,7 @@ r00000075:
   title: Check function.
   requirement: The ORM shall have a check function that returns true if no problems were found when the files were opened, and false otherwise.
   description: Both errors and warnings are problems. A requirement that is not in any project is not a problem.
-  label:
+  labels:
   - orm
   - verification
 
@@ -215,7 +215,7 @@ r00000076:
   type: software
   title: Lint option.
   requirement: The ORM shall have an option to print every problem found to the standard output when it opens the files.
-  label:
+  labels:
   - lint
   - orm
 
@@ -224,7 +224,7 @@ r00000077:
   title: Problems found while loading.
   requirement: The problems shall be found by the same code that loads the data files.
   description: The rules are defined once, so checking and loading cannot disagree.
-  label:
+  labels:
   - verification
 
 r00000078:
@@ -232,7 +232,7 @@ r00000078:
   title: Every problem reported.
   requirement: All the problems in a file shall be reported, not only the first one.
   description: A file that is not valid YML, and an invalid configuration file, report only the first problem, because the rest of the file cannot be read reliably.
-  label:
+  labels:
   - verification
 
 r00000079:
@@ -240,7 +240,7 @@ r00000079:
   title: Requirement file layout checked.
   requirement: A requirement file that is not laid out the way it would be written shall be reported as a warning.
   description: This covers entries and labels that are not sorted, a missing blank line between entries, empty optional fields and repeated labels. The requirements are still loaded.
-  label:
+  labels:
   - data storage
   - verification
 
@@ -249,7 +249,7 @@ r00000080:
   title: Problems kept by the ORM.
   requirement: The ORM shall keep the problems found when the files were opened, write them to the log, and provide them on request.
   description: Problems are listed file by file, in the order they are in each file.
-  label:
+  labels:
   - logging
   - orm
   - verification
@@ -259,7 +259,7 @@ r00000084:
   title: Repeated sections and parameters dropped from projects.
   requirement: When a section or a config parameter is given more than once in a project file, the first shall be used and any later repeat shall be dropped and logged as a warning.
   description: The rest of the project still loads. For example, if the name is given twice, the project has the first name.
-  label:
+  labels:
   - logging
   - project
 
@@ -268,7 +268,7 @@ r00000085:
   title: Repeated fields dropped from requirements.
   requirement: When a field is given more than once in a requirement, the first shall be used and any later repeat shall be dropped and logged as a warning.
   description: The requirement still loads. For example, if the title is given twice, the requirement has the first title.
-  label:
+  labels:
   - data storage
   - logging
 
@@ -277,7 +277,7 @@ r00000098:
   title: Requirements changed through the ORM.
   requirement: The ORM shall let a requirement be changed in a single request, and keep the change so it can be undone.
   description: The actor makes the change, so no other request can come between reading and changing the requirement. A change that would leave type or requirement empty, that changes the type to one that is not configured, or that is for an r index with no requirement, is refused and changes nothing.
-  label:
+  labels:
   - orm
   - requirement editing
 
@@ -286,7 +286,7 @@ r00000099:
   title: Edits only from the user interface.
   requirement: The server shall refuse an edit that does not carry the header the requirement page sends.
   description: Other websites cannot make a browser send this header to the server, so they cannot change requirements.
-  label:
+  labels:
   - requirement editing
   - security
   - server
@@ -296,7 +296,7 @@ r00000100:
   title: Edited text tidied.
   requirement: Text edited in the user interface shall be stored with the line endings used in the files, and one-line fields shall have spaces removed from both ends.
   description: Text that is only spaces becomes empty. Browsers send line breaks as CR LF, but the files use LF.
-  label:
+  labels:
   - requirement editing
   - server
 
@@ -305,7 +305,7 @@ r00000115:
   title: Acknowledgment lasts until the server stops.
   requirement: The server shall remember that the problems were acknowledged until it stops, for every page and every browser window.
   description: After a restart the files are read again, and any problems must be acknowledged again.
-  label:
+  labels:
   - server
   - verification
 
@@ -314,7 +314,7 @@ r00000116:
   title: Edits refused until acknowledged.
   requirement: Until the problems are acknowledged, the server shall refuse an edit with a message saying that the problems must be acknowledged first.
   description: This covers a requirement page that was opened before the server restarted.
-  label:
+  labels:
   - requirement editing
   - server
 
@@ -323,7 +323,7 @@ r00000121:
   title: Only changed fields sent.
   requirement: The requirement page shall send only the text fields that changed, and the server shall change only the fields it is sent.
   description: An edit therefore never overwrites a field that it did not change, such as the labels. Each changed field is sent in its own request.
-  label:
+  labels:
   - requirement editing
   - server
 
@@ -332,7 +332,7 @@ r00000122:
   title: Refused fields sent again.
   requirement: Fields refused by the server shall be sent again with the next change, until they are accepted.
   description: This keeps what the page shows and what the server holds the same.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -341,7 +341,7 @@ r00000123:
   title: Changes sent in order.
   requirement: The requirement page shall send one change at a time, in the order the changes were made.
   description: A later change can then never be overtaken by an earlier one.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -350,7 +350,7 @@ r00000126:
   title: Folder structure created by writing programs.
   requirement: The required folders of a requirements folder shall be created if they are missing, by init-only and by the server when the problems are acknowledged. Opening a requirements folder shall not change it.
   description: Currently that is the config, requirements, and projects folders. check-only and lint-only only read, and report the missing folders and files.
-  label:
+  labels:
   - cli
   - data storage
   - setup
@@ -360,7 +360,7 @@ r00000130:
   title: Command-line arguments.
   requirement: CLI programs shall read their command-line arguments with the clap library.
   description: clap gives the usage, the help and the errors for wrong arguments.
-  label:
+  labels:
   - cli
 
 r00000132:
@@ -368,7 +368,7 @@ r00000132:
   title: Changes written after a second.
   requirement: The ORM shall write the file of a changed requirement's type one second after the first change that has not been written yet.
   description: Further changes do not restart the timer, so a file is written at most once a second. With no change, nothing is written.
-  label:
+  labels:
   - data storage
   - orm
 
@@ -377,7 +377,7 @@ r00000133:
   title: Type change writes both files.
   requirement: When the type of a requirement changes, the files of both the old and the new type shall be written.
   description: The requirement moves from one file to the other.
-  label:
+  labels:
   - data storage
   - requirement type
 
@@ -386,7 +386,7 @@ r00000134:
   title: Last changes written when stopping.
   requirement: The server shall write the changes that are not written yet when it is stopped with Ctrl+C.
   description: The ORM also writes them when every handle to it is dropped.
-  label:
+  labels:
   - data storage
   - orm
   - server
@@ -395,7 +395,7 @@ r00000135:
   type: software
   title: Failed writes tried again.
   requirement: A file that cannot be written shall be logged as an error, and written again with the next write.
-  label:
+  labels:
   - errors
   - orm
 
@@ -404,7 +404,7 @@ r00000136:
   title: Only configured types.
   requirement: The type of a requirement shall only be changed to a type listed in the configuration.
   description: The type designates the file name, so this also keeps files from being written outside the requirements folder. A requirement whose type is not configured can keep it.
-  label:
+  labels:
   - requirement editing
   - requirement type
 
@@ -413,7 +413,7 @@ r00000138:
   title: Init does not overwrite.
   requirement: Writing the default files shall not change any file that exists.
   description: This applies to init-only and to the server when the problems are acknowledged. An invalid config file stays as it is.
-  label:
+  labels:
   - data storage
   - setup
 
@@ -422,7 +422,7 @@ r00000141:
   title: New requirements folder.
   requirement: When init-only or server-only is run without a folder and no requirements folder is found, a requirements folder shall be made in the working directory.
   description: init-only creates it at once. server-only creates it when the problems are acknowledged.
-  label:
+  labels:
   - cli
   - setup
 
@@ -430,7 +430,7 @@ r00000142:
   type: software
   title: Default requirement types.
   requirement: The default configuration shall list the types as service, software, interface and environment.
-  label:
+  labels:
   - configuration
   - requirement type
 
@@ -439,7 +439,7 @@ r00000146:
   title: One change per field.
   requirement: Each text field that changed shall be sent to the server in its own request, so that each is a separate change.
   description: Changing the title and the requirement in the same second makes two changes, which are undone one at a time.
-  label:
+  labels:
   - gui
   - requirement editing
   - undo
@@ -449,7 +449,7 @@ r00000147:
   title: Changes kept for undo.
   requirement: Each change accepted by the ORM shall contain the r index or p index of what was changed, the page the change was made on, and the requirement or project before and after the change.
   description: For a requirement, that is its text and labels; for a project, its configuration and organization. Undo puts back what was there before the change, and redo what was there after it. A change that changes nothing is not kept.
-  label:
+  labels:
   - orm
   - undo
 
@@ -458,7 +458,7 @@ r00000148:
   title: Common list of changes.
   requirement: The changes of every page shall be kept in one list, holding the last 10000 changes.
   description: When there are more, the oldest is forgotten. The list is kept in memory, so it starts empty when the server starts.
-  label:
+  labels:
   - orm
   - undo
 
@@ -467,7 +467,7 @@ r00000149:
   title: Undo per page.
   requirement: Undo and redo shall only affect the changes made on the page where the user is.
   description: Each change contains the address of the page it was made on, such as /requirement/r00000002.
-  label:
+  labels:
   - requirement editing
   - undo
 
@@ -476,7 +476,7 @@ r00000150:
   title: Redo until a new change.
   requirement: A change that was undone shall only be redone as long as no new change is made on the same page.
   description: A new change on another page does not affect it.
-  label:
+  labels:
   - requirement editing
   - undo
 
@@ -484,7 +484,7 @@ r00000151:
   type: software
   title: Navigation makes no changes.
   requirement: Opening pages of the user interface shall not create changes.
-  label:
+  labels:
   - gui
   - undo
 
@@ -493,7 +493,7 @@ r00000152:
   title: Undo refused after other changes.
   requirement: An undo shall be refused, changing nothing, if the requirement or project is no longer as it was after the change; a redo, if it is no longer as it was before it.
   description: That happens only if the requirement or project was changed in some other way since, and undoing would throw that change away. The page shows the message in its floating box. Today a requirement is only changed on its own page, so this guards against future ways of changing it.
-  label:
+  labels:
   - errors
   - undo
 
@@ -501,7 +501,7 @@ r00000154:
   type: software
   title: Undo saved.
   requirement: Undone and redone changes shall be written to the files like any other change.
-  label:
+  labels:
   - data storage
   - undo
 
@@ -510,7 +510,7 @@ r00000155:
   title: History kept by the ORM.
   requirement: The list of changes shall be kept by the ORM actor, with the page as a name given by the server.
   description: The actor is the only owner of the requirements, so it can check and apply an undo in the same step as it changes the requirement, and any future front end, such as the littler CLI, gets undo too. The ORM does not know what a page is; to it the page is the name of a group of changes.
-  label:
+  labels:
   - actor
   - orm
   - undo
@@ -520,7 +520,7 @@ r00000156:
   title: Undo addresses.
   requirement: The page shall undo by posting to /requirement/<r index>/undo and redo by posting to /requirement/<r index>/redo.
   description: Like edits, they need the header the page's script sends. The answer gives the note, the text fields and the labels part.
-  label:
+  labels:
   - gui
   - server
   - undo
@@ -530,7 +530,7 @@ r00000172:
   title: Project changes checked.
   requirement: The ORM shall refuse a change to a project that would leave its name empty, or list a requirement that does not exist or a requirement already in the project.
   description: A refused change leaves the project as it was. The page shows the reason in its floating box.
-  label:
+  labels:
   - errors
   - orm
   - project
@@ -540,7 +540,7 @@ r00000173:
   title: Project changes written after a second.
   requirement: The ORM shall write the file of a changed project one second after the first change that has not been written yet.
   description: Projects are written with the same timer as requirements, and also when the server stops. See r00000132.
-  label:
+  labels:
   - orm
   - project
 
@@ -549,7 +549,7 @@ r00000175:
   title: Project edit addresses.
   requirement: The project page shall send its configuration to /project/<p index>/config, a requirement to add to /project/<p index>/add-remove, with the r index it goes before or under when it was dragged, an undo to /project/<p index>/undo and a redo to /project/<p index>/redo.
   description: Like the requirement page, every edit sends the edit header, and the server refuses edits without it.
-  label:
+  labels:
   - project
   - server
 
@@ -558,7 +558,7 @@ r00000187:
   title: Move and remove addresses.
   requirement: The organize view shall send a move to /project/<p index>/move with the r index and the r index it goes before or under, and the add/remove view shall send a remove to /project/<p index>/remove with the r index.
   description: A move with neither goes last at the top level. Like every edit, they send the edit header. The answer is the new outline.
-  label:
+  labels:
   - project
   - server
 
@@ -567,7 +567,7 @@ r00000189:
   title: Lower-case labels.
   requirement: When lower-case is true, labels shall be kept in lower case.
   description: A new label with capitals is saved in lower case without a message.
-  label:
+  labels:
   - configuration
   - requirement editing
 
@@ -576,7 +576,7 @@ r00000190:
   title: Dash-only labels.
   requirement: When dash-only is true, each character of a label other than a letter, a digit, a space or a dash shall become a dash.
   description: A new label is changed without a message, so "web/gui" is saved as "web-gui". Line feeds are already not allowed in labels.
-  label:
+  labels:
   - configuration
   - requirement editing
 
@@ -585,7 +585,7 @@ r00000191:
   title: Labels against the rules reported.
   requirement: A label in the requirement files that does not follow the label rules shall be a lint warning, and shall be loaded as it is.
   description: The warning says what the label becomes.
-  label:
+  labels:
   - configuration
   - lint
 
@@ -594,7 +594,7 @@ r00000192:
   title: Labels fixed when the problems are accepted.
   requirement: When the user accepts the problems in the server, every label shall be made to follow the label rules, and the files that change shall be written.
   description: Labels are only changed after the user has seen the warnings. These changes are not undone with Ctrl+Z. Labels may become the same after the rules.
-  label:
+  labels:
   - configuration
   - label
   - orm
@@ -604,7 +604,7 @@ r00000195:
   title: Invalid colors.
   requirement: A color in the config that is not an HTML color name, or a
   description: The rest of the config is still used.
-  label:
+  labels:
   - configuration
   - errors
   - lint
@@ -614,7 +614,7 @@ r00000207:
   title: Sort ties and blanks.
   requirement: When the requirements are sorted by a column, requirements with equal values shall stay in index order, and requirements with no value shall come last in either direction.
   description: Upper and lower case letters sort together.
-  label:
+  labels:
   - gui
   - sort
 
@@ -623,7 +623,7 @@ r00000208:
   title: Sort kept in the browser.
   requirement: The column and direction the Requirements page is sorted by shall be kept in the browser, so the page is sorted the same way when it is shown again.
   description: The choice is kept in the browser's local storage, not in the files.
-  label:
+  labels:
   - gui
   - sort
 
@@ -632,7 +632,7 @@ r00000211:
   title: Filter meaning.
   requirement: The Requirements page shall list only the requirements that, in every column with green values, have at least one of the green values, and that have none of the red values.
   description: The columns are combined with and. (none) matches a requirement with no component, or with no labels. When no requirement matches, a note says so. Hidden rows do not break the stripes of the table.
-  label:
+  labels:
   - filter
   - gui
 
@@ -641,7 +641,7 @@ r00000213:
   title: Filter kept in the browser.
   requirement: The chosen values of the filter bar, whether each is green or red, and their groups, shall be kept in the browser, so the Requirements page shows the same filter when it is shown again.
   description: The choice is kept in the browser's local storage, not in the files. A chosen value that no requirement has any more is dropped.
-  label:
+  labels:
   - filter
   - gui
 
@@ -650,7 +650,7 @@ r00000216:
   title: Column widths kept in the browser.
   requirement: The column widths of the requirements list shall be kept in the browser, so the list has the same widths when it is shown again.
   description: The widths are kept in the browser's local storage, not in the files.
-  label:
+  labels:
   - gui
 
 r00000222:
@@ -658,7 +658,7 @@ r00000222:
   title: Filter group meaning.
   requirement: A group of filter values shall match a requirement only when the requirement has every value of the group.
   description: A green group is one of the values joined by "or", so the requirement is listed if it matches the group or any other green value of the column. A red group hides only the requirements that have all of its values.
-  label:
+  labels:
   - filter
   - gui
 
@@ -667,7 +667,7 @@ r00000226:
   title: Project view layout kept in the browser.
   requirement: The column widths of the project pages and the share of room between the add/remove view's lists shall be kept in the browser, the same for every project.
   description: They are kept in the browser's local storage, not in the files.
-  label:
+  labels:
   - gui
   - project
 
@@ -676,7 +676,7 @@ r00000228:
   title: Add/remove filter kept for each project.
   requirement: The filter of the add/remove view shall be kept in the browser for each project separately, and apart from the filter of the Requirements page.
   description: It is kept in the browser's local storage, not in the files, and stays when the lists change after an add, a remove or an undo.
-  label:
+  labels:
   - filter
   - gui
   - project
@@ -686,7 +686,7 @@ r00000235:
   title: Deleting a requirement.
   requirement: Deleting a requirement shall remove it from the file of its type and from every project that holds it, and shall not be undoable.
   description: In a project, the requirements directly below it take its place, as when it is removed there (r00000186). Earlier changes that no longer match the files, such as a change to a project that held it, are refused if undone. The highest indexes ever used are written to the config file first (r00000236), so its index is not used again (r00000028). It is taken off the breadcrumbs (r00000273).
-  label:
+  labels:
   - orm
   - project
   - requirement editing
@@ -696,7 +696,7 @@ r00000237:
   title: Delete address.
   requirement: The requirement page shall delete its requirement by posting to /requirement/<r index>/delete.
   description: Like edits, it needs the header the page script sends. The answer has no text when the requirement is deleted; a requirement that does not exist is not found.
-  label:
+  labels:
   - gui
   - server
 
@@ -705,7 +705,7 @@ r00000241:
   title: Create grayed out until the requirement is typed.
   requirement: The Create button of the new requirement page shall be grayed out while the requirement text is blank, and turn on as soon as it is typed.
   description: A type is always chosen, since it is picked from a list. The other fields are optional. A label already added, or a blank one, is refused with a message, as on the requirement page.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -714,7 +714,7 @@ r00000242:
   title: Creating a requirement.
   requirement: Creating a requirement shall give it an r index one larger than the highest ever used, write that index to the [index] section of the config file before the requirement is added, and add it to the file of its type.
   description: The requirement must be valid and its type configured; otherwise nothing is added and no index is used. Its labels follow the label rules. Creating it cannot be undone; it can be deleted (r00000235).
-  label:
+  labels:
   - index
   - orm
   - requirement editing
@@ -724,7 +724,7 @@ r00000243:
   title: Create address.
   requirement: The new requirement page shall create its requirement by posting its form to /requirement/new, which answers with the new r index.
   description: Like edits, it needs the header the page script sends. The labels are sent in one value, one to a line. A refusal answers with the reason, such as "Type the requirement."
-  label:
+  labels:
   - gui
   - server
 
@@ -733,7 +733,7 @@ r00000257:
   title: Requirement field names no requirement.
   requirement: The requirement field of a requirement shall not name an r index.
   description: Requirements are named in the other fields instead. Check and lint report one in the files as an error, but the requirement is still loaded so it can be fixed. The user interface refuses a change or a new requirement that has one, and says why.
-  label:
+  labels:
   - index
   - requirements
 
@@ -742,7 +742,7 @@ r00000258:
   title: p indexes only in projects.
   requirement: A p index shall be written only in a project's fields, such as its name, and never in any field or label of a requirement.
   description: The user interface refuses a change or a new requirement that has one, and says why. Check and lint report one in the files as a warning, and the requirement is still loaded. A project's fields may name both projects and requirements.
-  label:
+  labels:
   - index
   - project
   - requirements
@@ -752,7 +752,7 @@ r00000262:
   title: Named indexes checked.
   requirement: When the files are opened, an index named in the text of a requirement or a project that does not exist shall be reported as a warning.
   description: This covers the r indexes in every field and label of a requirement but its requirement field, and the r and p indexes in a project's fields. An index counts only as a whole word in lower case, r and 8 digits or p and 6 digits. An r index in a requirement field is an error (r00000257) and a p index in a requirement is a warning (r00000258).
-  label:
+  labels:
   - errors
   - index
 
@@ -761,7 +761,7 @@ r00000268:
   title: Breadcrumb stack.
   requirement: Opening a requirement page, any view of a project, the Requirements list, the Projects list, the Config page or the New Requirement page shall put that page on top of the breadcrumb stack, taking it from where it was, and the stack shall keep at most 250 pages.
   description: The lists, the Config page and the New Requirement page are kept on the stack but not shown as crumbs; they are where the browser goes after a delete when they are on top (r00000234). A page that is not found is not put on the stack. A requirement shown as part of a project (r00000277) counts as a visit to the requirement.
-  label:
+  labels:
   - breadcrumbs
   - gui
 
@@ -770,7 +770,7 @@ r00000273:
   title: Breadcrumbs kept in cookies.
   requirement: The breadcrumb stack, the width of the bar and whether it is folded shall be kept in cookies shared by every tab, from which the server draws the bar into each page, and pages whose requirement or project no longer exists shall be dropped from the stack.
   description: The cookies are littler_crumbs, the pages newest first, separated by dots, and littler_bar. They are dropped when the bar is drawn, and a requirement deleted on its page is taken off the stack at once (r00000235).
-  label:
+  labels:
   - breadcrumbs
   - gui
 
@@ -779,7 +779,7 @@ r00000276:
   title: Page after leaving shows the changes.
   requirement: A page opened by leaving a page that still has changes on their way to the server, with Back or otherwise, shall show those changes.
   description: The browser asks for the next page before the page left sends its last changes (r00000119), so the page left marks that changes are on their way, and the next page stays hidden and loads again a moment later. This covers the requirement page and the config view of a project. The New Requirement page keeps its draft in the browser instead (r00000256).
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -788,7 +788,7 @@ r00000281:
   title: Sample requirements folder.
   requirement: The init-only program, given a folder and the sample option, shall create the folder holding a small sample of requirements of every type and a sample project, and shall change nothing if the folder exists.
   description: 'The sample is built into the program: a coffee maker, with labels, components, assumptions, linked indexes, a nested outline and one requirement left out of the project. It passes lint. If the folder exists it prints that it exists and nothing was done. `just init-sandbox` uses it for the sandbox folder (r00000129).'
-  label:
+  labels:
   - cli
   - setup
 
@@ -797,7 +797,7 @@ r00000295:
   title: Open pages told of config changes.
   requirement: Every page shall check whether the configuration was changed since the page was made, when its tab is shown and every 30 seconds, and if it was, show a note with a Reload button.
   description: The page holds a stamp of the configuration, which it compares with the one at /config/stamp. The last indexes given are left out of the stamp, so a new requirement does not count as a change.
-  label:
+  labels:
   - configuration
   - gui
 
@@ -806,7 +806,7 @@ r00000296:
   title: Config edit addresses.
   requirement: The Config page shall send its changes to addresses under /config, which answer with what the page shows.
   description: 'The addresses are /config/types/add, /config/types/rename, /config/types/color, /config/types/move, /config/types/remove, /config/labels, /config/port, /config/code-path, /config/undo and /config/redo. The changes a label rule would make are asked of /config/labels/preview. Like every edit, they send the edit header (r00000099).'
-  label:
+  labels:
   - configuration
   - server
 
@@ -814,8 +814,8 @@ r00000297:
   type: software
   title: Configuration changed through the ORM.
   requirement: The ORM shall change the configuration, and the requirements the change touches, in a single request, refuse a change that would leave the configuration invalid, write the config file, and keep the change so it can be undone.
-  description: A change is refused when it would leave no type, a type name that is not allowed or used twice ignoring case, a requirement of a type that is not listed, or a color that is not a color. The labels are rewritten when a label rule is turned on. An undo or redo is refused if the configuration was changed elsewhere since.
-  label:
+  description: A change is refused when it would leave no type, a type name that is not allowed or used twice ignoring case, a requirement of a type that is not listed, a color that is not a color, a field list or field table that is not right (r00000300), or a requirement value in a field that is not configured or that is not one of its options. The labels are rewritten when a label rule is turned on. An undo or redo is refused if the configuration was changed elsewhere since.
+  labels:
   - configuration
   - orm
   - undo
@@ -825,7 +825,53 @@ r00000298:
   title: Type files follow the types.
   requirement: When a type is renamed, its requirements shall be written to the file of the new name and the old file deleted, and when a type with no requirements is removed, its file shall be deleted.
   description: The old file is not deleted when a type keeps the same name with other capitals, as Windows file names ignore capitals.
-  label:
+  labels:
   - configuration
   - orm
   - requirement type
+
+r00000307:
+  type: software
+  title: Required fields.
+  requirement: A field the configuration makes required shall not be emptied when a requirement is edited, a new requirement shall not be created without it, and check and lint shall warn about each requirement with no value in it.
+  description: Component and labels cannot be required (r00000301). A requirement that had no value can be saved without one. Making a field required changes no requirement.
+  labels:
+  - configuration
+  - requirement field
+  - verification
+
+r00000308:
+  type: software
+  title: Renaming and changing a field.
+  requirement: Renaming a field shall rename its key in every requirement and in the columns and pop-up lists, and renaming a select option shall change every value that was the old option.
+  description: Making a field a select field gives it the values in use as its options. Making long text one line joins the lines of each value with a space. A select field made text keeps its values. Each change can be undone.
+  labels:
+  - configuration
+  - requirement field
+
+r00000309:
+  type: software
+  title: Removing a field.
+  requirement: Removing a field from the configuration shall drop its value from every requirement and take it out of the columns and pop-up lists.
+  description: The removal can be undone, which puts the values back. A field found in a requirement file that is not configured stays an unknown field error.
+  labels:
+  - configuration
+  - requirement field
+
+r00000315:
+  type: software
+  title: Pop-ups always current.
+  requirement: Each time a pop-up is shown, what it shows shall be asked of the server, and never kept by the page, so that a change to the configuration or to a requirement shows in the next pop-up without loading the page again.
+  description: The browser is told not to keep the answer either.
+  labels:
+  - configuration
+  - gui
+
+r00000318:
+  type: software
+  title: Choosing a default fills empty values.
+  requirement: Making an option the default of its field shall list it first and give it to every requirement with no value in the field, and new requirements shall start with it.
+  description: Requirements with another option keep it. Renaming the default renames the default too; removing it, or making the field not a select field, leaves the field with no default. The change can be undone.
+  labels:
+  - configuration
+  - requirement field

@@ -17,12 +17,10 @@ fn temp_dir(name: &str) -> PathBuf {
 fn requirements() -> Requirements {
     let requirement = Requirement {
         kind: "service".into(),
-        title: String::new(),
         requirement: "The system shall work.".into(),
-        description: String::new(),
-        assumptions: String::new(),
         component: String::new(),
-        label: BTreeSet::new(),
+        labels: BTreeSet::new(),
+        ..Requirement::default()
     };
     (1..=9)
         .map(|n| (RIndex::new(n).unwrap(), requirement.clone()))

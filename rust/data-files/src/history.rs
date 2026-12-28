@@ -82,16 +82,14 @@ mod tests {
     use super::*;
 
     fn titled(title: &str) -> Item {
-        let requirement = Requirement {
-            title: title.into(),
-            ..Requirement::default()
-        };
+        let mut requirement = Requirement::default();
+        requirement.set_field("title", title.into());
         Item::Requirement(RIndex::new(1).unwrap(), requirement)
     }
 
     fn title(item: &Item) -> String {
         match item {
-            Item::Requirement(_, requirement) => requirement.title.clone(),
+            Item::Requirement(_, requirement) => requirement.title().to_string(),
             _ => unreachable!("only requirements are recorded here"),
         }
     }

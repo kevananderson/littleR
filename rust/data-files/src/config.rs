@@ -6,6 +6,9 @@
 //!
 //! [requirements]
 //! types = ["service", "software", "interface", "environment"]
+//! fields = ["type", "title", "requirement", "description", "component", "labels"]
+//! columns = ["type", "title", "component", "labels"]
+//! pop-up = ["type", "title", "requirement"]
 //!
 //! [server]
 //! port = 3000
@@ -20,10 +23,21 @@
 //! service = "lightgoldenrodyellow"
 //! software = "azure"
 //!
+//! [field.title]
+//! format = "text"
+//!
+//! [field.description]
+//! format = "long text"
+//!
 //! [index]
 //! last-r = "r00000232"
 //! last-p = "p000001"
 //! ```
+//!
+//! The fields `type`, `requirement`, `component` and `labels` are fixed: they
+//! are always in the list of fields and have no `[field]` table. Every other
+//! field in the list has one. A select field may name one of its options as
+//! its `default`, which new requirements start with; it is listed first.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -34,7 +48,7 @@ use crate::error::{Error, Result};
 use crate::file::read_text;
 use crate::problem::{Location, Problem, Severity};
 use crate::project::PIndex;
-use crate::requirement::{RIndex, Requirements};
+use crate::requirement::{RIndex, Requirement, Requirements};
 
 /// The colors a new requirement type is given, in turn: the first one no
 /// type has yet, or, once every one is taken, the next in the cycle.
@@ -49,6 +63,19 @@ pub const NEW_TYPE_COLORS: [&str; 6] = [
 
 /// The lowest port the server may be set to; those below are for the system.
 pub const LOWEST_PORT: u16 = 1024;
+
+/// The fields every requirement has, which cannot be renamed or removed and
+/// have no `[field]` table: `type` and `requirement` are always required,
+/// `component` is one line of text, and `labels` is a set of labels.
+pub const FIXED_FIELDS: [&str; 4] = ["type", "requirement", "component", "labels"];
+
+/// The key labels were written under before they were `labels`; still read.
+pub const OLD_LABELS_KEY: &str = "label";
+
+/// Whether `name` is one of the [`FIXED_FIELDS`].
+pub fn is_fixed_field(name: &str) -> bool {
+    FIXED_FIELDS.contains(&name)
+}
 
 const DEFAULTS_NOTE: &str = "the default configuration is used instead of this file";
 
@@ -68,6 +95,9 @@ pub struct Config {
     pub labels: LabelsConfig,
     /// The `[color]` section.
     pub color: ColorConfig,
+    /// The `[field.<name>]` tables: how each field that is not fixed is
+    /// written in, by name.
+    pub field: FieldTables,
     /// The `[index]` section.
     #[serde(skip_serializing_if = "IndexConfig::is_empty")]
     pub index: IndexConfig,
@@ -96,15 +126,106 @@ pub struct RequirementsConfig {
     /// The allowed requirement types. Each type is stored in its own file,
     /// `requirements/requirements/<type>.yml`.
     pub types: Vec<String>,
+    /// The fields of a requirement, in the order they are shown on the
+    /// requirement pages and written in the files.
+    pub fields: Vec<String>,
+    /// The fields shown as columns of the Requirements list and a project's
+    /// outline, in order, after the index.
+    pub columns: Vec<String>,
+    /// The fields the pop-up of a requirement shows, in order.
+    pub pop_up: Vec<String>,
 }
 
 impl Default for RequirementsConfig {
     fn default() -> Self {
+        let strings = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
         Self {
-            types: ["service", "software", "interface", "environment"]
-                .map(String::from)
-                .to_vec(),
+            types: strings(&["service", "software", "interface", "environment"]),
+            fields: strings(&DEFAULT_FIELDS.map(|(name, _)| name)),
+            columns: strings(&["type", "title", "component", "labels"]),
+            pop_up: strings(&["type", "title", "requirement"]),
         }
+    }
+}
+
+/// The fields of the default config, each with its format; `None` for a
+/// fixed field.
+const DEFAULT_FIELDS: [(&str, Option<Format>); 6] = [
+    ("type", None),
+    ("title", Some(Format::Text)),
+    ("requirement", None),
+    ("description", Some(Format::LongText)),
+    ("component", None),
+    ("labels", None),
+];
+
+/// How a field is written in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum Format {
+    /// One of a list of options.
+    #[serde(rename = "select")]
+    Select,
+    /// One line of text.
+    #[default]
+    #[serde(rename = "text")]
+    Text,
+    /// Text of any number of lines.
+    #[serde(rename = "long text")]
+    LongText,
+}
+
+impl Format {
+    /// The name of the format, as in the config file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Select => "select",
+            Self::Text => "text",
+            Self::LongText => "long text",
+        }
+    }
+
+    /// Every format, in the order they are offered.
+    pub const ALL: [Format; 3] = [Format::Text, Format::LongText, Format::Select];
+}
+
+/// A `[field.<name>]` table.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct FieldConfig {
+    pub format: Format,
+    /// The options of a select field, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    /// Whether every requirement must have a value in the field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub required: bool,
+    /// The option a select field's new requirements start with. It is
+    /// always the first option.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+}
+
+/// The `[field.<name>]` tables, by field name.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(transparent)]
+pub struct FieldTables(pub BTreeMap<String, FieldConfig>);
+
+impl Default for FieldTables {
+    fn default() -> Self {
+        Self(
+            (DEFAULT_FIELDS.iter())
+                .filter_map(|(name, format)| {
+                    let format = (*format)?;
+                    Some((
+                        name.to_string(),
+                        FieldConfig {
+                            format,
+                            ..FieldConfig::default()
+                        },
+                    ))
+                })
+                .collect(),
+        )
     }
 }
 
@@ -252,7 +373,153 @@ impl Config {
         };
         let mut config = Self::parse(path, &text, problems);
         config.drop_bad_colors(path, &text, problems);
+        // A file without [field] tables has those of the default config for
+        // the fields it lists.
+        let has_tables =
+            toml::from_str::<toml::Table>(&text).is_ok_and(|table| table.contains_key("field"));
+        if !has_tables {
+            let fields = config.requirements.fields.clone();
+            config.field.0.retain(|name, _| fields.contains(name));
+        }
+        for reason in config.tidy_fields() {
+            problems.push(Problem {
+                severity: Severity::Error,
+                title: reason.trim_end_matches('.').to_string(),
+                note: "the configuration is used with this put right".into(),
+                path: path.to_path_buf(),
+                location: None,
+            });
+        }
         config
+    }
+
+    /// The table of a field that is not fixed, if it has one.
+    pub fn field_config(&self, name: &str) -> Option<&FieldConfig> {
+        self.field.0.get(name)
+    }
+
+    /// Whether a field must have a value: always for `type` and
+    /// `requirement`, never for `component` and `labels`, and for the others
+    /// as their table says.
+    pub fn is_required(&self, name: &str) -> bool {
+        match name {
+            "type" | "requirement" => true,
+            "component" | "labels" => false,
+            _ => self.field_config(name).is_some_and(|field| field.required),
+        }
+    }
+
+    /// The fields that are neither fixed nor `type`, in order: those whose
+    /// values a requirement keeps by name.
+    pub fn named_fields(&self) -> impl Iterator<Item = &String> {
+        (self.requirements.fields.iter()).filter(|name| !is_fixed_field(name))
+    }
+
+    /// Put the fields right, returning why each change was needed: field
+    /// names are like type names and used once ignoring case, the fixed
+    /// fields are listed, every other listed field has a table and no other
+    /// field has one, only select fields have options, each once, and the
+    /// columns and pop-up name listed fields, each once.
+    pub fn tidy_fields(&mut self) -> Vec<String> {
+        let mut reasons = Vec::new();
+        let listed = std::mem::take(&mut self.requirements.fields);
+        for name in listed {
+            if name == OLD_LABELS_KEY {
+                reasons.push(format!(
+                    "`{name}` cannot name a field: older files keep their labels under it."
+                ));
+            } else if !is_type_name(&name) {
+                reasons.push(format!(
+                    "`{name}` is not a field name: use letters, digits, dashes and single spaces."
+                ));
+            } else if (self.requirements.fields.iter()).any(|other| same_type_name(other, &name)) {
+                reasons.push(format!("There is already a field named `{name}`."));
+            } else {
+                self.requirements.fields.push(name);
+            }
+        }
+        for fixed in FIXED_FIELDS {
+            if !self.requirements.fields.iter().any(|name| name == fixed) {
+                reasons.push(format!(
+                    "The field `{fixed}` must be in the list of fields."
+                ));
+                self.requirements.fields.push(fixed.to_string());
+            }
+        }
+        let fields = self.requirements.fields.clone();
+        let tables = &mut self.field.0;
+        tables.retain(|name, _| {
+            if is_fixed_field(name) {
+                reasons.push(format!(
+                    "The field `{name}` is fixed, so it has no [field] table."
+                ));
+                false
+            } else if !fields.contains(name) {
+                reasons.push(format!(
+                    "`{name}` has a [field] table, but is not in the list of fields."
+                ));
+                false
+            } else {
+                true
+            }
+        });
+        for name in fields.iter().filter(|name| !is_fixed_field(name)) {
+            if !tables.contains_key(name) {
+                reasons.push(format!("The field `{name}` has no [field] table."));
+                tables.insert(name.clone(), FieldConfig::default());
+            }
+        }
+        for (name, field) in tables.iter_mut() {
+            if field.format != Format::Select && !field.options.is_empty() {
+                reasons.push(format!(
+                    "Only select fields have options, and `{name}` is not one."
+                ));
+                field.options.clear();
+            }
+            let options = std::mem::take(&mut field.options);
+            for option in options {
+                if !is_option(&option) {
+                    reasons.push(format!(
+                        "`{option}` is not an option of `{name}`: an option is one line of text."
+                    ));
+                } else if field.options.contains(&option) {
+                    reasons.push(format!(
+                        "`{name}` has the option `{option}` more than once."
+                    ));
+                } else {
+                    field.options.push(option);
+                }
+            }
+            if let Some(default) = field.default.take() {
+                match field.options.iter().position(|option| *option == default) {
+                    Some(at) => {
+                        // The default is always listed first.
+                        let option = field.options.remove(at);
+                        field.options.insert(0, option);
+                        field.default = Some(default);
+                    }
+                    None => reasons.push(format!(
+                        "The default of `{name}`, `{default}`, is not one of its options."
+                    )),
+                }
+            }
+        }
+        for (list, what) in [
+            (&mut self.requirements.columns, "columns"),
+            (&mut self.requirements.pop_up, "pop-up"),
+        ] {
+            let names = std::mem::take(list);
+            for name in names {
+                if !fields.contains(&name) {
+                    reasons.push(format!("The {what} name `{name}`, which is not a field."));
+                } else if list.contains(&name) {
+                    reasons.push(format!("The {what} name `{name}` more than once."));
+                } else {
+                    list.push(name);
+                }
+            }
+        }
+        reasons
     }
 
     /// Remove the type colors that are not colors, reporting each.
@@ -310,6 +577,12 @@ impl Config {
     /// here, so a port set by hand below [`LOWEST_PORT`] does not stop other
     /// changes.
     pub fn problem(&self, requirements: &Requirements) -> Option<String> {
+        if let Some(reason) = self.clone().tidy_fields().into_iter().next() {
+            return Some(reason);
+        }
+        if let Some(reason) = self.values_problem(requirements) {
+            return Some(reason);
+        }
         let types = &self.requirements.types;
         if types.is_empty() {
             return Some("There must be at least one requirement type.".into());
@@ -346,6 +619,81 @@ impl Config {
         None
     }
 
+    /// Why a requirement, as a change makes it from `before` or as it is
+    /// created, does not fit the fields, if it does not: every value is in a
+    /// field, a select field's value changed to one of its options, and no
+    /// required field is left empty that had a value or is being created.
+    pub fn requirement_problem(
+        &self,
+        before: Option<&Requirement>,
+        after: &Requirement,
+    ) -> Option<String> {
+        if let Some(name) = (after.fields.keys()).find(|name| self.field_config(name).is_none()) {
+            return Some(format!("There is no field named `{name}`."));
+        }
+        for name in self.named_fields() {
+            let value = after.field(name);
+            let had = before.map(|before| before.field(name));
+            if value.is_empty() {
+                if self.is_required(name) && had != Some("") {
+                    return Some(format!("The field `{name}` is required."));
+                }
+                continue;
+            }
+            let Some(field) = self.field_config(name) else {
+                continue;
+            };
+            if field.format == Format::Select
+                && had != Some(value)
+                && !field.options.iter().any(|option| option == value)
+            {
+                return Some(format!("`{value}` is not one of the options of `{name}`."));
+            }
+        }
+        None
+    }
+
+    /// Why the values of the requirements do not fit the fields, if they do
+    /// not: every value is in a listed field, and every value of a select
+    /// field is one of its options.
+    fn values_problem(&self, requirements: &Requirements) -> Option<String> {
+        let mut unlisted: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut not_options: BTreeMap<&str, usize> = BTreeMap::new();
+        for requirement in requirements.values() {
+            for (name, value) in &requirement.fields {
+                match self.field_config(name) {
+                    None => *unlisted.entry(name).or_default() += 1,
+                    Some(field) if field.format == Format::Select => {
+                        if !field.options.contains(value) {
+                            *not_options.entry(name).or_default() += 1;
+                        }
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        let some = |count: usize| {
+            if count == 1 {
+                "1 requirement has".to_string()
+            } else {
+                format!("{count} requirements have")
+            }
+        };
+        if let Some((name, count)) = unlisted.into_iter().next() {
+            return Some(format!(
+                "{} a value in `{name}`, which would not be a field.",
+                some(count)
+            ));
+        }
+        if let Some((name, count)) = not_options.into_iter().next() {
+            return Some(format!(
+                "{} a value in `{name}` that would not be one of its options.",
+                some(count)
+            ));
+        }
+        None
+    }
+
     /// The color for a new type: the first of [`NEW_TYPE_COLORS`] that no
     /// type has, or the next in the cycle once every one is taken.
     pub fn new_type_color(&self) -> &'static str {
@@ -364,13 +712,25 @@ impl Config {
             .unwrap_or(NEW_TYPE_COLORS[self.requirements.types.len() % NEW_TYPE_COLORS.len()])
     }
 
-    /// Write the config to a file, creating its folder if needed.
+    /// Write the config to a file, creating its folder if needed. The
+    /// `[field]` tables are written in the order of the fields.
     pub fn write(&self, path: &Path) -> Result<()> {
-        let text = toml::to_string(self).map_err(|source| Error::TomlWrite {
+        let to_toml = |source| Error::TomlWrite {
             path: path.to_path_buf(),
             source,
-        })?;
-        write_text(path, &text)
+        };
+        let mut table = toml::Table::try_from(self).map_err(to_toml)?;
+        if let Some(toml::Value::Table(tables)) = table.get_mut("field") {
+            let mut ordered = toml::Table::new();
+            for name in &self.requirements.fields {
+                if let Some(value) = tables.remove(name) {
+                    ordered.insert(name.clone(), value);
+                }
+            }
+            ordered.extend(std::mem::take(tables));
+            *tables = ordered;
+        }
+        write_text(path, &toml::to_string(&table).map_err(to_toml)?)
     }
 }
 
@@ -388,6 +748,12 @@ pub fn is_type_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_alphanumeric() || c == '-' || c == ' ')
+}
+
+/// Whether `text` can be an option of a select field: one line, not blank,
+/// without spaces at either end.
+pub fn is_option(text: &str) -> bool {
+    !text.trim().is_empty() && text.trim() == text && !text.contains(['\n', '\r'])
 }
 
 /// Whether two type names are the same, ignoring case, as file names are on
@@ -595,5 +961,176 @@ mod tests {
         let default = Config::default();
         assert_eq!(default.labels, LabelsConfig::default());
         assert_eq!(default.color.kind["service"], "lightgoldenrodyellow");
+    }
+
+    fn names(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn parses_fields_with_their_tables() {
+        let config: Config = toml::from_str(
+            "[requirements]\nfields = [\"type\", \"requirement\", \"due date\", \"priority\", \"component\", \"labels\"]\n\
+             columns = [\"priority\"]\npop-up = [\"type\"]\n\n\
+             [field.\"due date\"]\nformat = \"text\"\n\n\
+             [field.priority]\nformat = \"select\"\noptions = [\"high\", \"low\"]\nrequired = true\n",
+        )
+        .unwrap();
+        assert_eq!(
+            config.field_config("due date").unwrap().format,
+            Format::Text
+        );
+        let priority = config.field_config("priority").unwrap();
+        assert_eq!(priority.format, Format::Select);
+        assert_eq!(priority.options, names(&["high", "low"]));
+        assert!(config.is_required("priority") && !config.is_required("due date"));
+        assert!(config.is_required("type") && !config.is_required("labels"));
+        assert_eq!(config.clone().tidy_fields(), Vec::<String>::new());
+        assert_eq!(
+            config.named_fields().collect::<Vec<_>>(),
+            ["due date", "priority"]
+        );
+        assert!(toml::from_str::<Config>("[field.x]\nformat = \"long\"").is_err());
+    }
+
+    #[test]
+    fn fields_are_put_right() {
+        let mut config = Config::default();
+        config.requirements.fields =
+            names(&["type", "title", "Title", "a/b", "label", "requirement"]);
+        config.requirements.columns = names(&["title", "nope", "title"]);
+        config.field.0.insert("type".into(), FieldConfig::default());
+        config.field.0.insert("gone".into(), FieldConfig::default());
+        config.field.0.remove("title");
+        config.field.0.insert(
+            "title".into(),
+            FieldConfig {
+                options: names(&["a"]),
+                ..FieldConfig::default()
+            },
+        );
+        let reasons = config.tidy_fields();
+        assert_eq!(
+            reasons,
+            [
+                "There is already a field named `Title`.",
+                "`a/b` is not a field name: use letters, digits, dashes and single spaces.",
+                "`label` cannot name a field: older files keep their labels under it.",
+                "The field `component` must be in the list of fields.",
+                "The field `labels` must be in the list of fields.",
+                "`description` has a [field] table, but is not in the list of fields.",
+                "`gone` has a [field] table, but is not in the list of fields.",
+                "The field `type` is fixed, so it has no [field] table.",
+                "Only select fields have options, and `title` is not one.",
+                "The columns name `nope`, which is not a field.",
+                "The columns name `title` more than once.",
+            ]
+        );
+        assert_eq!(
+            config.requirements.fields,
+            names(&["type", "title", "requirement", "component", "labels"])
+        );
+        assert_eq!(config.field.0.keys().collect::<Vec<_>>(), ["title"]);
+        assert!(config.tidy_fields().is_empty());
+        // A listed field with no table is given one.
+        config.requirements.fields.push("notes".into());
+        assert_eq!(
+            config.tidy_fields(),
+            ["The field `notes` has no [field] table."]
+        );
+        assert_eq!(config.field_config("notes"), Some(&FieldConfig::default()));
+    }
+
+    #[test]
+    fn a_default_is_one_of_the_options_and_listed_first() {
+        let mut config = Config::default();
+        config.requirements.fields.push("priority".into());
+        let select = |options: &[&str], default: &str| FieldConfig {
+            format: Format::Select,
+            options: names(options),
+            default: Some(default.into()),
+            ..FieldConfig::default()
+        };
+        config
+            .field
+            .0
+            .insert("priority".into(), select(&["high", "low"], "low"));
+        assert!(config.tidy_fields().is_empty());
+        assert_eq!(config.field.0["priority"].options, ["low", "high"]);
+        config
+            .field
+            .0
+            .insert("priority".into(), select(&["high"], "mid"));
+        assert_eq!(
+            config.tidy_fields(),
+            ["The default of `priority`, `mid`, is not one of its options."]
+        );
+        assert_eq!(config.field.0["priority"].default, None);
+    }
+
+    #[test]
+    fn a_requirement_is_checked_with_the_fields() {
+        let mut config = Config::default();
+        config.requirements.fields.push("priority".into());
+        config.field.0.insert(
+            "priority".into(),
+            FieldConfig {
+                format: Format::Select,
+                options: names(&["high", "low"]),
+                required: true,
+                default: None,
+            },
+        );
+        let mut before = Requirement::default();
+        let mut after = before.clone();
+        // Created without the required field: refused.
+        assert_eq!(
+            config.requirement_problem(None, &after).unwrap(),
+            "The field `priority` is required."
+        );
+        // Already without it: other changes go on.
+        assert_eq!(config.requirement_problem(Some(&before), &after), None);
+        after.set_field("priority", "mid".into());
+        assert_eq!(
+            config.requirement_problem(Some(&before), &after).unwrap(),
+            "`mid` is not one of the options of `priority`."
+        );
+        after.set_field("priority", "high".into());
+        assert_eq!(config.requirement_problem(None, &after), None);
+        // Emptying it is refused.
+        before = after.clone();
+        after.set_field("priority", String::new());
+        assert!(config.requirement_problem(Some(&before), &after).is_some());
+        after.set_field("other", "x".into());
+        assert_eq!(
+            config.requirement_problem(Some(&before), &after).unwrap(),
+            "There is no field named `other`."
+        );
+    }
+
+    #[test]
+    fn values_must_fit_the_fields_of_a_changed_config() {
+        let mut requirement = Requirement {
+            kind: "service".into(),
+            ..Requirement::default()
+        };
+        requirement.set_field("description", "d".into());
+        let requirements: Requirements = [(RIndex::new(1).unwrap(), requirement)].into();
+        let mut config = Config::default();
+        assert_eq!(config.problem(&requirements), None);
+        config.field.0.get_mut("description").unwrap().format = Format::Select;
+        assert_eq!(
+            config.problem(&requirements).unwrap(),
+            "1 requirement has a value in `description` that would not be one of its options."
+        );
+        config
+            .requirements
+            .fields
+            .retain(|name| name != "description");
+        config.field.0.remove("description");
+        assert_eq!(
+            config.problem(&requirements).unwrap(),
+            "1 requirement has a value in `description`, which would not be a field."
+        );
     }
 }

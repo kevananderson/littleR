@@ -19,20 +19,24 @@ fn types() -> Vec<String> {
         .to_vec()
 }
 
+/// The fields of the default config.
+fn fields() -> Vec<String> {
+    data_files::Config::default().requirements.fields
+}
+
 fn r(n: u32) -> RIndex {
     RIndex::new(n).unwrap()
 }
 
 fn requirement(kind: &str, title: &str) -> Requirement {
-    Requirement {
+    let mut requirement = Requirement {
         kind: kind.into(),
-        title: title.into(),
         requirement: "The system shall work.".into(),
-        description: String::new(),
-        assumptions: String::new(),
-        component: String::new(),
-        label: BTreeSet::from(["gui".to_string()]),
-    }
+        labels: BTreeSet::from(["gui".to_string()]),
+        ..Requirement::default()
+    };
+    requirement.set_field("title", title.into());
+    requirement
 }
 
 #[test]
@@ -44,7 +48,7 @@ fn write_then_read_round_trips() {
         (r(12), requirement("service", "Twelve")),
     ]);
 
-    write_file(&path, &reqs).unwrap();
+    write_file(&path, &reqs, &fields()).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.starts_with("r00000001:\n"));
     assert!(text.contains("\n\nr00000012:\n"));
@@ -87,12 +91,12 @@ fn difficult_text_round_trips() {
     .map(|(i, text)| {
         let mut req = requirement("service", text);
         req.requirement = text.to_string();
-        req.label = BTreeSet::from([text.to_string()]);
+        req.labels = BTreeSet::from([text.to_string()]);
         (r(i as u32), req)
     })
     .collect();
 
-    write_file(&path, &reqs).unwrap();
+    write_file(&path, &reqs, &fields()).unwrap();
     let mut problems = Vec::new();
     let read = read_file(&path, "service", &types(), &mut problems);
     for (r, req) in &reqs {
@@ -108,11 +112,11 @@ fn writing_an_empty_requirement_fails_and_keeps_the_file() {
     let dir = temp_dir("write-empty");
     let path = file_path(&dir, "service");
     let good = Requirements::from([(r(1), requirement("service", "One"))]);
-    write_file(&path, &good).unwrap();
+    write_file(&path, &good, &fields()).unwrap();
 
     let mut empty = requirement("service", "Two");
     empty.requirement.clear();
-    let result = write_file(&path, &Requirements::from([(r(2), empty)]));
+    let result = write_file(&path, &Requirements::from([(r(2), empty)]), &fields());
 
     assert!(matches!(result, Err(Error::Yaml { .. })));
     assert_eq!(read_file(&path, "service", &types(), &mut Vec::new()), good);
@@ -228,6 +232,7 @@ fn load_all_reads_every_type_and_skips_duplicates() {
     write_file(
         &file_path(&dir, "service"),
         &Requirements::from([(r(1), requirement("service", "Service one"))]),
+        &fields(),
     )
     .unwrap();
     // r00000001 again, in another file: skipped. r00000002 is new: kept.
@@ -237,12 +242,13 @@ fn load_all_reads_every_type_and_skips_duplicates() {
             (r(1), requirement("software", "Duplicate")),
             (r(2), requirement("software", "Software two")),
         ]),
+        &fields(),
     )
     .unwrap();
 
     let all = load_all(&dir, &types(), &mut Vec::new());
     assert_eq!(all.len(), 2);
-    assert_eq!(all[&r(1)].title, "Service one");
+    assert_eq!(all[&r(1)].title(), "Service one");
     assert_eq!(all[&r(2)].kind, "software");
     let _ = std::fs::remove_dir_all(&dir);
 }

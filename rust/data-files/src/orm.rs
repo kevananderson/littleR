@@ -98,10 +98,9 @@ impl Orm {
     fn load(root: &Path, options: Options) -> Result<Self> {
         let mut problems = Vec::new();
         let config = Config::load(&config_path(root), &mut problems);
-        let requirements = requirement::load_all_with_rules(
+        let requirements = requirement::load_all_with_config(
             &root.join(REQUIREMENT_FILES_DIR),
-            &config.requirements.types,
-            &config.labels,
+            &config,
             &mut problems,
         );
         let projects =
@@ -592,9 +591,12 @@ impl OrmActor {
         let refused = |reason: String| Error::InvalidRequirement { r, reason };
         change(&mut changed).map_err(refused)?;
         changed.expand_indexes();
-        changed.label = self.config.labels.clean_all(&changed.label);
+        changed.labels = self.config.labels.clean_all(&changed.labels);
         if let Some(reason) = changed.problem() {
             return Err(refused(reason.into()));
+        }
+        if let Some(reason) = self.config.requirement_problem(Some(current), &changed) {
+            return Err(refused(reason));
         }
         let types = &self.config.requirements.types;
         if changed.kind != current.kind && !types.contains(&changed.kind) {
@@ -650,7 +652,7 @@ impl OrmActor {
         change(&mut config, &mut requirements).map_err(refused)?;
         config.index = self.config.index.clone();
         for requirement in requirements.values_mut() {
-            requirement.label = config.labels.clean_all(&requirement.label);
+            requirement.labels = config.labels.clean_all(&requirement.labels);
         }
         if let Some(reason) = config.problem(&requirements) {
             return Err(refused(reason));
@@ -682,6 +684,12 @@ impl OrmActor {
             .symmetric_difference(&new_types)
             .cloned()
             .collect();
+        // The fields are written in their order, so a change to them is a
+        // change to every file.
+        if old.requirements.fields != self.config.requirements.fields {
+            kinds.extend(new_types);
+            kinds.extend(self.requirements.values().map(|req| req.kind.clone()));
+        }
         for (r, requirement) in requirements {
             kinds.insert(requirement.kind.clone());
             if let Some(before) = self.requirements.insert(r, requirement) {
@@ -701,9 +709,12 @@ impl OrmActor {
         };
         let refused = |reason: String| Error::InvalidRequirement { r, reason };
         requirement.expand_indexes();
-        requirement.label = self.config.labels.clean_all(&requirement.label);
+        requirement.labels = self.config.labels.clean_all(&requirement.labels);
         if let Some(reason) = requirement.problem() {
             return Err(refused(reason.into()));
+        }
+        if let Some(reason) = self.config.requirement_problem(None, &requirement) {
+            return Err(refused(reason));
         }
         if !self.config.requirements.types.contains(&requirement.kind) {
             return Err(refused(format!(
@@ -830,9 +841,9 @@ impl OrmActor {
         let rules = self.config.labels.clone();
         let mut kinds = Vec::new();
         for requirement in self.requirements.values_mut() {
-            let clean = rules.clean_all(&requirement.label);
-            if clean != requirement.label {
-                requirement.label = clean;
+            let clean = rules.clean_all(&requirement.labels);
+            if clean != requirement.labels {
+                requirement.labels = clean;
                 kinds.push(requirement.kind.clone());
             }
         }
@@ -902,7 +913,7 @@ impl OrmActor {
                 Err(source) => Err(Error::Io { path, source }),
             };
         }
-        requirement::write_file(&path, &of_type)?;
+        requirement::write_file(&path, &of_type, &self.config.requirements.fields)?;
         log::debug!("wrote {}", path.display());
         Ok(())
     }

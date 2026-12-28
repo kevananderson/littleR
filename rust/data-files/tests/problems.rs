@@ -27,7 +27,7 @@ r00000001:
   type: service
   title: One
   requirement: The first.
-  label:
+  labels:
   - a
   - b
 
@@ -165,7 +165,7 @@ r00000004:
   requirement: ''
   surprise: field
   title: 5
-  label: gui
+  labels: gui
 
 r00000005: text
 
@@ -187,7 +187,7 @@ r00000007:
   title: a
   title: b
   description: [a]
-  label:
+  labels:
   - true
 ",
     );
@@ -200,7 +200,7 @@ r00000007:
             (Error, 6, "the `requirement` field of r00000004 is empty"),
             (Error, 7, "r00000004 has an unknown field `surprise`"),
             (Error, 8, "the `title` field of r00000004 is not text"),
-            (Error, 9, "the `label` field of r00000004 is not a list"),
+            (Error, 9, "the `labels` field of r00000004 is not a list"),
             (Error, 11, "r00000005 has no fields"),
             (Warning, 13, "r00000001 is not in order"),
             (Error, 13, "r00000001 is already defined"),
@@ -239,14 +239,14 @@ r00000004:
   type: service
   requirement: x
   component: ''
-  label:
+  labels:
   - b
   - a
   - b
 r00000003:
   type: other
   requirement: x
-  label: []
+  labels: []
 ",
     );
     assert_eq!(
@@ -272,7 +272,7 @@ r00000003:
                 10,
                 "the type `other` of r00000003 does not match its file"
             ),
-            (Warning, 12, "the `label` field of r00000003 is empty"),
+            (Warning, 12, "the `labels` field of r00000003 is empty"),
         ]
     );
 }
@@ -371,9 +371,9 @@ r00000003:
   title: Second
   requirement: The first.
   requirement: The second.
-  label:
+  labels:
   - a
-  label:
+  labels:
   - b
 ",
     );
@@ -387,15 +387,15 @@ r00000003:
                 6,
                 "r00000003 has more than one `requirement` field"
             ),
-            (Warning, 9, "r00000003 has more than one `label` field"),
+            (Warning, 9, "r00000003 has more than one `labels` field"),
         ]
     );
     // The requirement still loads, with the first of each.
     let r = "r00000003".parse().unwrap();
     let requirement = orm.requirement(r).await.unwrap().unwrap();
-    assert_eq!(requirement.title, "First");
+    assert_eq!(requirement.title(), "First");
     assert_eq!(requirement.requirement, "The first.");
-    assert_eq!(requirement.label.into_iter().collect::<Vec<_>>(), ["a"]);
+    assert_eq!(requirement.labels.into_iter().collect::<Vec<_>>(), ["a"]);
 }
 
 #[tokio::test]
@@ -584,7 +584,7 @@ error: r00000003 has an unknown field `surprise`
 4 |   surprise: field
   |   ^^^^^^^^
   |
-  = note: the entry is skipped; a requirement can have the fields type, title, requirement, description, assumptions, component and label
+  = note: the entry is skipped; the configured fields are type, title, requirement, description, component, labels
 
 warning: the type `service` of r00000004 does not match its file
  --> {path}:7:9
@@ -778,7 +778,7 @@ r00000003:
   title: Like r00000001 and r00000009
   requirement: Not r00000002.
   description: Part of p000001.
-  label:
+  labels:
   - p000002
 ",
     );
@@ -804,7 +804,7 @@ r00000003:
             (
                 Warning,
                 7,
-                "the `label` field of r00000003 names the project p000002"
+                "the `labels` field of r00000003 names the project p000002"
             ),
         ]
     );
@@ -865,4 +865,144 @@ fn init_makes_a_sample_folder() {
         )
     );
     assert_eq!(std::fs::read_to_string(config).unwrap(), "changed");
+}
+
+/// Labels under the old key still load, with a warning.
+#[tokio::test]
+async fn labels_under_the_old_key_are_read() {
+    let project = TestProject::new("old-labels");
+    project.write(
+        SOFTWARE,
+        "r00000003:\n  type: software\n  requirement: x\n  label:\n  - a\n",
+    );
+    let orm = Orm::open_from(&project.0).unwrap();
+    assert_eq!(
+        brief(&orm.problems().await.unwrap()),
+        [(Warning, 4, "the labels of r00000003 are under `label`")]
+    );
+    let r = "r00000003".parse().unwrap();
+    let requirement = orm.requirement(r).await.unwrap().unwrap();
+    assert_eq!(requirement.labels.into_iter().collect::<Vec<_>>(), ["a"]);
+}
+
+/// The fields of the config are read, and required fields and options are
+/// checked.
+#[tokio::test]
+async fn configured_fields_are_read_and_checked() {
+    let project = TestProject::new("fields");
+    project.write(
+        CONFIG,
+        "\
+[requirements]
+types = [\"service\", \"software\"]
+fields = [\"type\", \"title\", \"requirement\", \"priority\", \"due date\", \"component\", \"labels\"]
+
+[field.title]
+format = \"text\"
+
+[field.priority]
+format = \"select\"
+options = [\"high\", \"low\"]
+required = true
+
+[field.\"due date\"]
+format = \"text\"
+",
+    );
+    project.write(
+        SOFTWARE,
+        "\
+r00000003:
+  type: software
+  requirement: x
+  priority: high
+  due date: May
+
+r00000004:
+  type: software
+  requirement: y
+  priority: someday
+
+r00000005:
+  type: software
+  requirement: z
+  description: Not a field here.
+",
+    );
+    let orm = Orm::open_from(&project.0).unwrap();
+    let problems = orm.problems().await.unwrap();
+    let mut found: Vec<_> = brief(&problems)
+        .into_iter()
+        .filter(|(_, _, title)| !title.contains("r00000001") && !title.contains("r00000002"))
+        .collect();
+    found.sort_by_key(|(_, line, _)| *line);
+    assert_eq!(
+        found,
+        [
+            (
+                Warning,
+                10,
+                "the `priority` field of r00000004 is `someday`, which is not one of its options"
+            ),
+            (Error, 15, "r00000005 has an unknown field `description`"),
+        ]
+    );
+    // r00000001 has no priority.
+    assert!(problems
+        .iter()
+        .any(|p| p.title == "r00000001 has no value in the required field `priority`"));
+    let r = "r00000003".parse().unwrap();
+    let requirement = orm.requirement(r).await.unwrap().unwrap();
+    assert_eq!(requirement.field("due date"), "May");
+    assert_eq!(requirement.field("priority"), "high");
+}
+
+/// A config whose fields are not right is put right, with an error.
+#[tokio::test]
+async fn fields_that_are_not_right_are_reported() {
+    let project = TestProject::new("bad-fields");
+    project.write(
+        CONFIG,
+        "[requirements]\ntypes = [\"service\", \"software\"]\nfields = [\"type\", \"title\", \"requirement\", \"labels\"]\n\n[field.labels]\nformat = \"text\"\n\n[field.title]\nformat = \"text\"\n",
+    );
+    let orm = Orm::open_from(&project.0).unwrap();
+    let problems = orm.problems().await.unwrap();
+    let titles: Vec<_> = (problems.iter())
+        .filter(|p| p.path.ends_with("config.toml"))
+        .map(|p| (p.severity, p.title.as_str()))
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            (Error, "The field `component` must be in the list of fields"),
+            (
+                Error,
+                "The field `labels` is fixed, so it has no [field] table"
+            ),
+        ]
+    );
+    let config = orm.config().await.unwrap();
+    assert_eq!(
+        config.requirements.fields,
+        ["type", "title", "requirement", "labels", "component"]
+    );
+}
+
+/// A config without [field] tables has the default ones for the fields it
+/// lists, and none for those it leaves out.
+#[tokio::test]
+async fn fields_without_tables_take_the_default_ones() {
+    let project = TestProject::new("default-tables");
+    project.write(
+        CONFIG,
+        "[requirements]\ntypes = [\"service\", \"software\"]\nfields = [\"type\", \"title\", \"requirement\", \"component\", \"labels\"]\n",
+    );
+    let orm = Orm::open_from(&project.0).unwrap();
+    let problems = orm.problems().await.unwrap();
+    assert!(
+        !problems.iter().any(|p| p.path.ends_with("config.toml")),
+        "{problems:?}"
+    );
+    let config = orm.config().await.unwrap();
+    assert_eq!(config.field.0.keys().collect::<Vec<_>>(), ["title"]);
 }

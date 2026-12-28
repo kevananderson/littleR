@@ -4,7 +4,7 @@ r00000007:
   requirement: The front panel shall have a button that starts a brew.
   description: The button lights while the coffee maker brews.
   component: panel
-  label:
+  labels:
   - brewing
   - panel
 
@@ -13,6 +13,6 @@ r00000008:
   title: Clock display.
   requirement: The front panel shall show the time of day and the time of the next scheduled brew.
   component: panel
-  label:
+  labels:
   - panel
   - schedule

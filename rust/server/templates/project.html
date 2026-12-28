@@ -13,16 +13,14 @@
   </ul>
 </nav>
 {% endblock %}
-{% macro header(lower) %}
+{% macro header(lower, columns) %}
 <div class="pgrid pheader fw-bold border-bottom">
   <div class="c-ctl"><span class="resize" data-column="ctl"></span></div>
   <div class="c-number">{% if !lower %}Number{% endif %}<span class="resize" data-column="number"></span></div>
   <div class="c-handle"><span class="resize" data-column="handle"></span></div>
   <div class="c-r">Index<span class="resize" data-column="r"></span></div>
-  <div class="c-title">Title<span class="resize" data-column="title"></span></div>
-  <div class="c-type">Type<span class="resize" data-column="type"></span></div>
-  <div class="c-component">Component<span class="resize" data-column="component"></span></div>
-  <div class="c-label">Labels<span class="resize" data-column="label"></span></div>
+  {% for column in columns %}<div class="c-{{ column.id }}">{{ column.label }}<span class="resize" data-column="{{ column.id }}"></span></div>
+  {% endfor %}
 </div>
 {% endmacro %}
 {% block content %}
@@ -52,7 +50,7 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
 
 <div id="lists" class="mode-{{ mode }}">
   <div id="in-area" class="list-area">
-    {% call header(false) %}{% endcall %}
+    {% call header(false, columns) %}{% endcall %}
     <div id="outline"{% if mode == "organize" %} class="organizing"{% endif %}{% if mode == "add-remove" %} class="removing"{% endif %} data-project="{{ p }}" data-add="/project/{{ p }}/add-remove" data-move="/project/{{ p }}/move" data-remove="/project/{{ p }}/remove">
 {% include "project_outline.html" %}
     </div>
@@ -61,35 +59,26 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
   <div id="splitter" title="Drag to share the room between the two lists" aria-hidden="true"></div>
   <div id="filter-bar" class="border-top border-bottom">
     <div class="pgrid filter-row">
-      <div class="c-ctl"></div><div class="c-number"></div><div class="c-handle"></div><div class="c-r"></div><div class="c-title"></div>
-      <div class="c-type"><div class="filter-box" id="filter-type">
-        {% for (kind, style) in filters.types %}<button type="button" class="badge border text-body type-badge filter-option" style="{{ style }}" data-column="type" data-value="{{ kind }}" data-order="{{ loop.index }}">{{ kind }}</button>{% endfor %}
-      </div></div>
-      <div class="c-component"><div class="filter-box" id="filter-component">
-        {% for component in filters.components %}<button type="button" class="badge component-badge filter-option" data-column="component" data-value="{{ component }}" data-order="{{ loop.index }}">{{ component }}</button>{% endfor %}
-        {% if filters.no_component %}<button type="button" class="badge none-badge filter-option" data-column="component" data-value="" data-order="{{ filters.components.len() + 1 }}">(none)</button>{% endif %}
-      </div></div>
-      <div class="c-label"><div class="filter-box" id="filter-label">
-        {% for label in filters.labels %}<button type="button" class="badge label-badge filter-option" data-column="label" data-value="{{ label }}" data-order="{{ loop.index }}">{{ label }}</button>{% endfor %}
-        {% if filters.no_label %}<button type="button" class="badge none-badge filter-option" data-column="label" data-value="" data-order="{{ filters.labels.len() + 1 }}">(none)</button>{% endif %}
-      </div></div>
+      <div class="c-ctl"></div><div class="c-number"></div><div class="c-handle"></div><div class="c-r"></div>
+      {% for filter in filters %}<div class="c-{{ filter.id }}">{% if filter.filter %}<div class="filter-box" id="filter-{{ filter.id }}">
+        {% for (value, style) in filter.options %}<button type="button" class="badge {{ filter.class }} filter-option"{% if !style.is_empty() %} style="{{ style }}"{% endif %} data-column="{{ filter.id }}" data-value="{{ value }}" data-order="{{ loop.index }}">{{ value }}</button>{% endfor %}
+        {% if filter.none %}<button type="button" class="badge none-badge filter-option" data-column="{{ filter.id }}" data-value="" data-order="{{ filter.options.len() + 1 }}">(none)</button>{% endif %}
+      </div>{% endif %}</div>
+      {% endfor %}
     </div>
     <div class="pgrid filter-row">
       <div class="c-clear"><button type="button" class="btn btn-sm clear-all d-none" id="clear-all">clear all</button></div>
-      <div class="c-title"></div>
-      <div class="c-type"><div class="filter-box" id="chosen-type"></div></div>
-      <div class="c-component"><div class="filter-box" id="chosen-component"></div></div>
-      <div class="c-label"><div class="filter-box" id="chosen-label"></div></div>
+      {% for filter in filters %}<div class="c-{{ filter.id }}">{% if filter.filter %}<div class="filter-box" id="chosen-{{ filter.id }}"></div>{% endif %}</div>
+      {% endfor %}
     </div>
     <div class="pgrid filter-row">
-      <div class="c-ctl"></div><div class="c-number"></div><div class="c-handle"></div><div class="c-r"></div><div class="c-title"></div>
-      <div class="c-type"><div class="filter-english" id="english-type"></div></div>
-      <div class="c-component"><div class="filter-english" id="english-component"></div></div>
-      <div class="c-label"><div class="filter-english" id="english-label"></div></div>
+      <div class="c-ctl"></div><div class="c-number"></div><div class="c-handle"></div><div class="c-r"></div>
+      {% for filter in filters %}<div class="c-{{ filter.id }}">{% if filter.filter %}<div class="filter-english" id="english-{{ filter.id }}"></div>{% endif %}</div>
+      {% endfor %}
     </div>
   </div>
   <div id="out-area" class="list-area">
-    {% call header(true) %}{% endcall %}
+    {% call header(true, columns) %}{% endcall %}
     <div id="available" data-add="/project/{{ p }}/add-remove">
 {% include "project_available.html" %}
     </div>
@@ -105,8 +94,9 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
 <style>
   /* The columns, shared by the lists and the filter bar so that they line up.
      Their widths can be changed by dragging the edges of the headers. */
-  :root { --c-ctl: 5.5rem; --c-number: 5rem; --c-handle: 2rem; --c-r: 7rem; --c-title: 26rem; --c-type: 8rem; --c-component: 9rem; --c-label: 20rem; }
-  .pgrid { display: grid; width: max-content; grid-template-columns: var(--c-ctl) var(--c-number) var(--c-handle) var(--c-r) var(--c-title) var(--c-type) var(--c-component) var(--c-label); }
+  :root { --c-ctl: 5.5rem; --c-number: 5rem; --c-handle: 2rem; --c-r: 7rem;{% for column in columns %} --c-{{ column.id }}: {{ column.width }}rem;{% endfor %} }
+  .pgrid { display: grid; width: max-content; grid-template-columns: var(--c-ctl) var(--c-number) var(--c-handle) var(--c-r){% for column in columns %} var(--c-{{ column.id }}){% endfor %}; }
+  .prow > .cell-long { white-space: pre-wrap; }
   .pgrid > * { position: relative; min-width: 0; padding: 0.25rem 0.5rem; overflow-wrap: anywhere; }
   .prow { border-bottom: 1px solid var(--bs-border-color); align-items: center; }
   /* A title too long for its column is cut, with "...", and shown whole on hover. */
@@ -116,7 +106,7 @@ Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it 
   .c-clear { grid-column: 1 / span 4; }
   /* Config has no labels column, and shows only the top level, which has
      nothing to collapse. */
-  #lists.mode-config .pgrid { grid-template-columns: var(--c-ctl) var(--c-number) var(--c-handle) var(--c-r) var(--c-title) var(--c-type) var(--c-component); }
+  #lists.mode-config .pgrid { grid-template-columns: var(--c-ctl) var(--c-number) var(--c-handle) var(--c-r){% for column in columns %}{% if column.id != "label" %} var(--c-{{ column.id }}){% endif %}{% endfor %}; }
   #lists.mode-config .c-label { display: none; }
   #lists.mode-config .outline-row:not([data-depth="0"]) { display: none; }
   #lists.mode-config .outline-toggle { display: none; }

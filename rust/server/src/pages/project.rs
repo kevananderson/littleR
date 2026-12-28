@@ -18,14 +18,14 @@ use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
-use data_files::config::ColorConfig;
 use data_files::project::{Node, Place};
-use data_files::{Item, Orm, PIndex, Project, RIndex, Requirements};
+use data_files::{Config, Item, Orm, PIndex, Project, RIndex, Requirements};
 use serde::{Deserialize, Serialize};
 
+use super::columns::{self, Cell, Column, FilterColumn};
 use super::edit::{self, one_line, EditError};
 use super::linked::Known;
-use super::{not_found, render, shown_title, shown_title_html, type_style, FilterBar, PageError};
+use super::{not_found, render, PageError};
 
 /// The views of the page.
 const ORGANIZE: &str = "organize";
@@ -45,13 +45,15 @@ struct ProjectPage {
     known_p: String,
     /// The view shown: [`ORGANIZE`], [`CONFIG`] or [`ADD_REMOVE`].
     mode: &'static str,
+    /// The columns after the index, as the config names them.
+    columns: Vec<Column>,
     outline: Vec<OutlineRow>,
     /// In the add/remove view, the requirements not in the project;
     /// otherwise empty.
     available: Vec<AvailableRow>,
     /// The values of every requirement, in or out of the project, for the
-    /// filter bar of the add/remove view.
-    filters: FilterBar,
+    /// filter bar of the add/remove view; otherwise empty.
+    filters: Vec<FilterColumn>,
 }
 
 /// The outline, as the page shows it.
@@ -76,40 +78,20 @@ struct OutlineRow {
     /// How deep it is; 0 at the top.
     depth: usize,
     r: RIndex,
-    /// Its title, or its requirement when it has none. Empty if the
-    /// requirement does not exist.
-    text: String,
-    /// Its type, and its component. Empty if the requirement does not exist.
-    kind: String,
-    /// The style of its type's color.
-    kind_style: String,
-    component: String,
-    /// Its labels, sorted. Empty if the requirement does not exist.
-    labels: Vec<String>,
-    /// Its own title and requirement, for the pop-up shown over its title.
-    title: String,
-    requirement: String,
     /// Whether there are requirements below it, which can be collapsed.
     has_children: bool,
+    /// The cells of the columns; empty but for the title, which says it is
+    /// missing, if the requirement does not exist.
+    cells: Vec<Cell>,
+    /// The values for the filter, by column.
+    data: Vec<(String, String)>,
 }
 
 /// One requirement not in the project.
 struct AvailableRow {
     r: RIndex,
-    kind: String,
-    /// The style of its type's color.
-    kind_style: String,
-    /// Its title, or its requirement when it has none, as HTML with its r
-    /// indexes boxed.
-    text: String,
-    /// Its component as written, for the filter bar, and as HTML.
-    component: String,
-    component_html: String,
-    labels: Vec<String>,
-    /// Its own title, as HTML, and requirement, for the pop-up shown over
-    /// its title.
-    title: String,
-    requirement: String,
+    cells: Vec<Cell>,
+    data: Vec<(String, String)>,
 }
 
 /// Shows the organize view at `/project/<p index>`.
@@ -139,16 +121,17 @@ async fn show(
         return not_found().await;
     };
     let requirements = orm.requirements().await?;
-    let colors = orm.config().await?.color;
+    let config = orm.config().await?;
     let known = Known::load(&orm).await?;
-    let outline = outline(&project, &requirements, &colors, &known);
+    let columns = columns::columns(&config);
+    let outline = outline(&project, &requirements, &config, &known);
     let (available, filters) = if mode == ADD_REMOVE {
         (
-            available(&project, &requirements, &colors, &known),
-            FilterBar::new(requirements.values(), &colors),
+            available(&project, &requirements, &config, &known),
+            columns::filters(&columns, requirements.values(), &config),
         )
     } else {
-        (Vec::new(), FilterBar::default())
+        (Vec::new(), Vec::new())
     };
     render(&ProjectPage {
         p,
@@ -157,67 +140,48 @@ async fn show(
         known_p: known.p_list(),
         project,
         mode,
+        columns,
         outline,
         available,
         filters,
     })
 }
 
+/// The text shown in the title of a requirement the project names that
+/// does not exist.
+const MISSING: &str = r#"<em class="text-body-secondary">(missing)</em>"#;
+
 /// The rows of a project's outline.
 fn outline(
     project: &Project,
     requirements: &Requirements,
-    colors: &ColorConfig,
+    config: &Config,
     known: &Known,
 ) -> Vec<OutlineRow> {
+    let columns = columns::columns(config);
     let mut rows = Vec::new();
-    add_rows(&project.organization, "", 0, requirements, &mut rows);
+    add_rows(&project.organization, "", 0, &mut rows);
     for row in &mut rows {
-        row.kind_style = type_style(colors, &row.kind);
-        // The texts shown, with their r indexes boxed.
-        if let Some(requirement) = requirements.get(&row.r) {
-            row.text = shown_title_html(requirement, known);
-            row.component = known.html(&requirement.component, false);
-            row.title = known.html(&requirement.title, false);
-        }
+        let requirement = requirements.get(&row.r);
+        (row.cells, row.data) = columns::cells(&columns, requirement, config, known, Some(MISSING));
     }
     rows
 }
 
 /// Add the rows for `nodes` and everything below them, numbered after
-/// `prefix`.
-fn add_rows(
-    nodes: &[Node],
-    prefix: &str,
-    depth: usize,
-    requirements: &Requirements,
-    rows: &mut Vec<OutlineRow>,
-) {
+/// `prefix`, without their cells.
+fn add_rows(nodes: &[Node], prefix: &str, depth: usize, rows: &mut Vec<OutlineRow>) {
     for (i, node) in nodes.iter().enumerate() {
         let number = format!("{prefix}{}", i + 1);
-        let requirement = requirements.get(&node.r);
         rows.push(OutlineRow {
             number: number.clone(),
             depth,
             r: node.r,
-            text: requirement.map(shown_title).unwrap_or_default(),
-            kind: requirement.map(|r| r.kind.clone()).unwrap_or_default(),
-            kind_style: String::new(),
-            component: requirement.map(|r| r.component.clone()).unwrap_or_default(),
-            labels: (requirement.iter())
-                .flat_map(|r| r.label.iter().cloned())
-                .collect(),
-            title: requirement.map(|r| r.title.clone()).unwrap_or_default(),
-            requirement: (requirement.map(|r| r.requirement.clone())).unwrap_or_default(),
             has_children: !node.children.is_empty(),
+            cells: Vec::new(),
+            data: Vec::new(),
         });
-        add_rows(
-            &node.children,
-            &format!("{number}."),
-            depth + 1,
-            requirements,
-            rows,
-        );
+        add_rows(&node.children, &format!("{number}."), depth + 1, rows);
     }
 }
 
@@ -225,22 +189,16 @@ fn add_rows(
 fn available(
     project: &Project,
     requirements: &Requirements,
-    colors: &ColorConfig,
+    config: &Config,
     known: &Known,
 ) -> Vec<AvailableRow> {
+    let columns = columns::columns(config);
     let in_project = project.indexes();
     let mut rows: Vec<_> = (requirements.iter())
         .filter(|(r, _)| !in_project.contains(r))
-        .map(|(r, requirement)| AvailableRow {
-            r: *r,
-            kind: requirement.kind.clone(),
-            kind_style: type_style(colors, &requirement.kind),
-            text: shown_title_html(requirement, known),
-            component: requirement.component.clone(),
-            component_html: known.html(&requirement.component, false),
-            labels: requirement.label.iter().cloned().collect(),
-            title: known.html(&requirement.title, false),
-            requirement: requirement.requirement.clone(),
+        .map(|(r, requirement)| {
+            let (cells, data) = columns::cells(&columns, Some(requirement), config, known, None);
+            AvailableRow { r: *r, cells, data }
         })
         .collect();
     rows.sort_by_key(|row| row.r);
@@ -409,16 +367,16 @@ fn parse_r(r: &str) -> Result<RIndex, EditError> {
 
 async fn parts(orm: &Orm, p: PIndex, project: &Project) -> Result<Parts, PageError> {
     let requirements = orm.requirements().await?;
-    let colors = orm.config().await?.color;
+    let config = orm.config().await?;
     let known = Known::load(orm).await?;
     Ok(Parts {
         outline: OutlinePart {
             p,
-            outline: outline(project, &requirements, &colors, &known),
+            outline: outline(project, &requirements, &config, &known),
         }
         .render()?,
         available: AvailablePart {
-            available: available(project, &requirements, &colors, &known),
+            available: available(project, &requirements, &config, &known),
         }
         .render()?,
     })
@@ -512,7 +470,7 @@ mod tests {
             node(5, vec![]),
         ];
         let mut rows = Vec::new();
-        add_rows(&tree, "", 0, &Requirements::new(), &mut rows);
+        add_rows(&tree, "", 0, &mut rows);
         let numbers: Vec<_> = rows
             .iter()
             .map(|row| (row.number.as_str(), row.depth))
@@ -537,7 +495,7 @@ mod tests {
         let rows: Vec<_> = available(
             &project,
             &requirements,
-            &ColorConfig::default(),
+            &Config::default(),
             &Known::default(),
         )
         .iter()

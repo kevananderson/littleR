@@ -7,15 +7,16 @@ use axum::routing::{get, post};
 use axum::Router;
 use data_files::config::ColorConfig;
 use data_files::{Orm, PIndex, RIndex, Requirement};
-use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::Notify;
 
 mod colors;
+mod columns;
 mod config;
 mod crumbs;
 mod edit;
+mod fields;
 mod linked;
 mod new_requirement;
 mod problems;
@@ -122,6 +123,27 @@ pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
         .route("/config/types/color", post(config::color_type))
         .route("/config/types/move", post(config::move_type))
         .route("/config/types/remove", post(config::remove_type))
+        .route("/config/fields/add", post(config::add_field))
+        .route("/config/fields/rename", post(config::rename_field))
+        .route("/config/fields/format", post(config::format_field))
+        .route("/config/fields/format/preview", get(config::format_preview))
+        .route("/config/fields/required", post(config::required_field))
+        .route(
+            "/config/fields/required/preview",
+            get(config::required_preview),
+        )
+        .route("/config/fields/move", post(config::move_field))
+        .route("/config/fields/remove", post(config::remove_field))
+        .route("/config/fields/options/add", post(config::add_option))
+        .route("/config/fields/options/rename", post(config::rename_option))
+        .route("/config/fields/options/move", post(config::move_option))
+        .route("/config/fields/options/remove", post(config::remove_option))
+        .route(
+            "/config/fields/options/default",
+            post(config::default_option),
+        )
+        .route("/config/columns", post(config::columns))
+        .route("/config/pop-up", post(config::pop_up))
         .route("/config/labels", post(config::labels))
         .route("/config/labels/preview", get(config::labels_preview))
         .route("/config/port", post(config::port))
@@ -184,8 +206,12 @@ async fn index(State(orm): State<Orm>) -> Result<Response, PageError> {
 #[derive(Template)]
 #[template(path = "requirements.html")]
 struct RequirementsPage {
-    /// The options shown in the filter bar.
-    filters: FilterBar,
+    /// The columns after the index, as the config names them.
+    columns: Vec<columns::Column>,
+    /// The width of the table, in rem.
+    width: f32,
+    /// The values of the filter bar, for each column.
+    filters: Vec<columns::FilterColumn>,
     /// Sorted by r index.
     requirements: Vec<ListRow>,
 }
@@ -193,79 +219,35 @@ struct RequirementsPage {
 /// One requirement of the Requirements list.
 struct ListRow {
     r: RIndex,
-    requirement: Requirement,
-    /// What is shown as its title, and its component, as HTML with their r
-    /// indexes boxed.
-    shown: String,
-    component: String,
-    /// The style of its type.
-    style: String,
-}
-
-/// The options of a filter bar: the values some requirement has in each
-/// column, sorted alphabetically.
-#[derive(Debug, Default, PartialEq)]
-struct FilterBar {
-    /// The types, each with its style.
-    pub(super) types: Vec<(String, String)>,
-    pub(super) components: Vec<String>,
-    pub(super) labels: Vec<String>,
-    /// Whether some requirement has no component.
-    pub(super) no_component: bool,
-    /// Whether some requirement has no labels.
-    pub(super) no_label: bool,
-}
-
-impl FilterBar {
-    pub(super) fn new<'a>(
-        requirements: impl Iterator<Item = &'a Requirement>,
-        colors: &ColorConfig,
-    ) -> Self {
-        let mut types = BTreeSet::new();
-        let mut components = BTreeSet::new();
-        let mut labels = BTreeSet::new();
-        let mut bar = FilterBar::default();
-        for requirement in requirements {
-            types.insert(requirement.kind.clone());
-            if requirement.component.is_empty() {
-                bar.no_component = true;
-            } else {
-                components.insert(requirement.component.clone());
-            }
-            bar.no_label |= requirement.label.is_empty();
-            labels.extend(requirement.label.iter().cloned());
-        }
-        bar.types = (types.into_iter())
-            .map(|kind| {
-                let style = type_style(colors, &kind);
-                (kind, style)
-            })
-            .collect();
-        bar.components = components.into_iter().collect();
-        bar.labels = labels.into_iter().collect();
-        bar
-    }
+    /// The cells of the columns.
+    cells: Vec<columns::Cell>,
+    /// The values for the filter and the sort, by column.
+    data: Vec<(String, String)>,
 }
 
 async fn requirements(State(orm): State<Orm>) -> Result<Response, PageError> {
-    let colors = orm.config().await?.color;
+    let config = orm.config().await?;
     let known = linked::Known::load(&orm).await?;
-    let mut requirements: Vec<_> = (orm.requirements().await?.into_iter())
-        .map(|(r, requirement)| ListRow {
-            r,
-            shown: shown_title_html(&requirement, &known),
-            component: known.html(&requirement.component, false),
-            style: type_style(&colors, &requirement.kind),
-            requirement,
+    let all = orm.requirements().await?;
+    let columns = columns::columns(&config);
+    let mut requirements: Vec<_> = (all.iter())
+        .map(|(r, requirement)| {
+            let (cells, data) = columns::cells(&columns, Some(requirement), &config, &known, None);
+            ListRow { r: *r, cells, data }
         })
         .collect();
     requirements.sort_by_key(|row| row.r);
-    let filters = FilterBar::new(requirements.iter().map(|row| &row.requirement), &colors);
+    let filters = columns::filters(&columns, all.values(), &config);
     render(&RequirementsPage {
+        width: INDEX_WIDTH + columns::total_width(&columns),
+        columns,
         filters,
         requirements,
     })
 }
+
+/// The starting width of the index column, in rem.
+const INDEX_WIDTH: f32 = 8.0;
 
 /// The style that gives a requirement type its color from the config, as a
 /// background. Empty if the type has no color.
@@ -283,7 +265,7 @@ const SHOWN_TITLE_LENGTH: usize = 80;
 /// requirement, so it is left as it is.
 fn shown_title_html(requirement: &Requirement, known: &linked::Known) -> String {
     let shown = shown_title(requirement);
-    if requirement.title.is_empty() {
+    if requirement.title().is_empty() {
         linked::escape(&shown)
     } else {
         known.html(&shown, false)
@@ -293,8 +275,8 @@ fn shown_title_html(requirement: &Requirement, known: &linked::Known) -> String 
 /// The text shown as a requirement's title: its title, or, if it has none,
 /// the requirement itself on one line, shortened if it is long.
 fn shown_title(requirement: &Requirement) -> String {
-    if !requirement.title.is_empty() {
-        return requirement.title.clone();
+    if !requirement.title().is_empty() {
+        return requirement.title().to_string();
     }
     let text = requirement
         .requirement
@@ -324,16 +306,71 @@ async fn projects(State(orm): State<Orm>) -> Result<Response, PageError> {
     render(&ProjectsPage { projects })
 }
 
-/// What the pop-up over a boxed r index shows of its requirement.
+/// What the pop-up of a requirement shows: the fields the config's pop-up
+/// names, in its order.
 #[derive(serde::Serialize)]
 struct RequirementSummary {
-    #[serde(rename = "type")]
-    kind: String,
     /// The style of its type's color.
     style: String,
-    /// Its title as HTML, with its r indexes boxed.
-    title: String,
-    requirement: String,
+    fields: Vec<SummaryField>,
+}
+
+/// One field of a requirement's pop-up.
+#[derive(serde::Serialize)]
+struct SummaryField {
+    /// `type`, `title`, `requirement`, `labels`, `select` or `text`.
+    kind: &'static str,
+    /// The field's name as shown.
+    label: String,
+    /// Its value as text.
+    text: String,
+    /// Its value as HTML, with its r indexes boxed.
+    html: String,
+}
+
+/// The fields of a requirement's pop-up. A title that is empty shows the
+/// start of the requirement, unless the pop-up shows the requirement too.
+fn summary_fields(
+    config: &data_files::Config,
+    requirement: &Requirement,
+    known: &linked::Known,
+) -> Vec<SummaryField> {
+    let names = &config.requirements.pop_up;
+    let shows_requirement = names.iter().any(|name| name == "requirement");
+    (names.iter())
+        .map(|name| {
+            let text = requirement.field(name).to_string();
+            let (kind, html) = match name.as_str() {
+                "type" => ("type", linked::escape(&text)),
+                "title" if text.is_empty() && !shows_requirement => {
+                    ("title", shown_title_html(requirement, known))
+                }
+                "title" => ("title", known.html(&text, false)),
+                "requirement" => ("requirement", linked::escape(&text)),
+                "labels" => (
+                    "labels",
+                    (requirement.labels.iter())
+                        .map(|label| {
+                            let label = linked::escape(label);
+                            format!(r#"<span class="badge label-badge me-1">{label}</span>"#)
+                        })
+                        .collect(),
+                ),
+                _ if (config.field_config(name))
+                    .is_some_and(|table| table.format == data_files::config::Format::Select) =>
+                {
+                    ("select", linked::escape(&text))
+                }
+                _ => ("text", known.html(&text, false)),
+            };
+            SummaryField {
+                kind,
+                label: fields::shown_name(name),
+                text,
+                html,
+            }
+        })
+        .collect()
 }
 
 /// Answers what the pop-up shows of a requirement, at
@@ -349,13 +386,11 @@ async fn requirement_summary(
     let Some(requirement) = requirement else {
         return Ok((StatusCode::NOT_FOUND, "No such requirement.").into_response());
     };
-    let colors = orm.config().await?.color;
+    let config = orm.config().await?;
     let known = linked::Known::load(&orm).await?;
     Ok(axum::Json(RequirementSummary {
-        style: type_style(&colors, &requirement.kind),
-        title: known.html(&requirement.title, false),
-        kind: requirement.kind,
-        requirement: requirement.requirement,
+        style: type_style(&config.color, &requirement.kind),
+        fields: summary_fields(&config, &requirement, &known),
     })
     .into_response())
 }
@@ -536,36 +571,12 @@ mod tests {
     use super::*;
 
     fn requirement(title: &str, text: &str) -> Requirement {
-        Requirement {
-            title: title.into(),
+        let mut requirement = Requirement {
             requirement: text.into(),
             ..Requirement::default()
-        }
-    }
-
-    #[test]
-    fn the_filter_bar_has_the_values_in_use_sorted() {
-        let mut first = requirement("", "");
-        first.kind = "software".into();
-        first.component = "server".into();
-        first.label = ["web".into(), "gui".into()].into();
-        let mut second = requirement("", "");
-        second.kind = "interface".into();
-        let mut third = requirement("", "");
-        third.kind = "software".into();
-        third.component = "cli".into();
-        third.label = ["gui".into()].into();
-        let colors = ColorConfig::default();
-        let bar = FilterBar::new([&first, &second, &third].into_iter(), &colors);
-        let kinds: Vec<_> = bar.types.iter().map(|(kind, _)| kind.as_str()).collect();
-        assert_eq!(kinds, ["interface", "software"]);
-        assert_eq!(bar.types[1].1, "background-color: azure");
-        assert_eq!(bar.components, ["cli", "server"]);
-        assert_eq!(bar.labels, ["gui", "web"]);
-        assert!(bar.no_component && bar.no_label);
-
-        let bar = FilterBar::new([&first, &third].into_iter(), &colors);
-        assert!(!bar.no_component && !bar.no_label);
+        };
+        requirement.set_field("title", title.into());
+        requirement
     }
 
     #[test]

@@ -1,7 +1,9 @@
 // The page for creating a requirement.
 //
-// Create stays grayed out until the requirement text, the one required field,
-// is typed. Labels are added and removed as on the requirement page, but kept
+// Create stays grayed out until every required field (`data-required`),
+// such as the requirement text, is filled in. The boxes are laid out in the
+// order of the config, outside the form but belonging to it (their `form`
+// attribute), so the labels can come between them. Labels are added and removed as on the requirement page, but kept
 // in the page until Create sends them with the rest of the form. Create
 // sends the form, and the page then goes to the new requirement's page. If
 // the server refuses it, the problem is shown and the form stays as it is.
@@ -20,7 +22,7 @@ const form = document.getElementById("new-requirement");
 const create = document.getElementById("create");
 const problem = document.getElementById("problem");
 const typeSelect = form.elements.type;
-const requirementText = form.elements.requirement;
+const required = [...form.elements].filter((box) => box.hasAttribute("data-required"));
 const labelsBox = document.getElementById("labels");
 const addLabel = document.getElementById("add-label");
 const newLabel = document.getElementById("new-label");
@@ -28,10 +30,15 @@ const newLabel = document.getElementById("new-label");
 // --- Create ---
 
 function checkCreate() {
-  create.disabled = !requirementText.value.trim();
+  create.disabled = required.some((box) => !box.value.trim());
 }
 
-requirementText.addEventListener("input", checkCreate);
+document.addEventListener("input", (event) => {
+  if (event.target.form === form) checkCreate();
+});
+document.addEventListener("change", (event) => {
+  if (event.target.form === form) checkCreate();
+});
 // The browser may have filled the form in again, going back to the page.
 checkCreate();
 
@@ -48,7 +55,9 @@ form.addEventListener("submit", async (event) => {
   if (event.submitter !== create || create.disabled || sending) return;
   sending = true;
   // Short indexes are written in full before the form is sent.
-  for (const box of form.querySelectorAll("[data-indexes]")) window.littlerExpandNow?.(box);
+  for (const box of form.elements) {
+    if (box.hasAttribute("data-indexes")) window.littlerExpandNow?.(box);
+  }
   const body = new URLSearchParams(new FormData(form));
   // Labels are on one line each, so a line break separates them.
   body.set("labels", labels.join("\n"));
@@ -179,8 +188,11 @@ function restoreDraft() {
   window.littlerShowLinks?.();
 }
 
-form.addEventListener("input", saveDraft);
-form.addEventListener("change", saveDraft);
+for (const type of ["input", "change"]) {
+  document.addEventListener(type, (event) => {
+    if (event.target.form === form) saveDraft();
+  });
+}
 newLabel.addEventListener("input", saveDraft);
 // A draft from another tab of this run shows when the page is opened.
 restoreDraft();

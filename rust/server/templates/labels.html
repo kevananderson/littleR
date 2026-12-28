@@ -1,4 +1,4 @@
-{% for label in requirement.label %}
+{% for label in requirement.labels %}
 <form data-part="remove-label" data-replace="labels" action="/requirement/{{ r }}/labels/remove" method="post" class="d-inline">
   <input type="hidden" name="label" value="{{ label }}">
   <span class="badge label-badge me-1">{{ label }}

@@ -4,7 +4,7 @@
 //
 // The breadcrumbs bar carries a mark of the config the page was drawn with.
 // The page asks for the mark now when its tab is shown again, and every 30
-// seconds while it is shown.
+// seconds while it is shown. A new mark is kept on the bar.
 "use strict";
 
 (() => {
@@ -40,12 +40,15 @@
   }
 
   async function check() {
-    if (document.visibilityState !== "visible" || note) return;
+    if (document.visibilityState !== "visible") return;
     try {
       const response = await fetch("/config/stamp");
       if (!response.ok) return;
       const stamp = (await response.text()).trim();
-      if (stamp && stamp !== bar.dataset.config) showNote();
+      if (stamp && stamp !== bar.dataset.config) {
+        bar.dataset.config = stamp;
+        showNote();
+      }
     } catch (error) {
       // The server may have stopped; nothing to tell about the config.
     }

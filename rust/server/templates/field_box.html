@@ -1,0 +1,22 @@
+{# One field's box, in the form with the id `form`. #}
+{% macro field_box(field, form) %}
+<div class="mb-3">
+  <label for="{{ field.id }}" class="form-label">{{ field.label }}{% if field.required %} <span class="text-danger" title="Required">*</span>{% endif %}</label>
+  {% if field.kind == "select" %}
+  <select id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-select"{% if !field.style.is_empty() %} style="{{ field.style }}"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}>
+    {% for (option, style) in field.options %}
+    <option value="{{ option }}"{% if !style.is_empty() %} style="{{ style }}"{% endif %}{% if *option == field.value %} selected{% endif %}>{{ option }}</option>
+    {% endfor %}
+  </select>
+  {% else %}
+  {% if field.indexes %}<div class="d-flex gap-3">{% endif %}
+    {% if field.kind == "long text" %}
+    <textarea id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-control" rows="3"{% if field.indexes %} data-indexes="r"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}>{{ field.value }}</textarea>
+    {% else %}
+    <input id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-control" value="{{ field.value }}"{% if field.indexes %} data-indexes="r"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}>
+    {% endif %}
+    {% if field.indexes %}<div class="index-links" data-for="{{ field.id }}"></div>
+  </div>{% endif %}
+  {% endif %}
+</div>
+{% endmacro %}

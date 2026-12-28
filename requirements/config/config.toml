@@ -3,6 +3,9 @@ code-path = "rust"
 
 [requirements]
 types = ["service", "interface", "software", "environment"]
+fields = ["type", "title", "requirement", "description", "assumptions", "component", "labels"]
+columns = ["type", "title", "component", "labels"]
+pop-up = ["type", "title", "requirement"]
 
 [server]
 port = 3000
@@ -17,6 +20,15 @@ interface = "lavender"
 service = "lightgoldenrodyellow"
 software = "azure"
 
+[field.title]
+format = "text"
+
+[field.description]
+format = "long text"
+
+[field.assumptions]
+format = "long text"
+
 [index]
-last-r = "r00000299"
+last-r = "r00000320"
 last-p = "p000001"

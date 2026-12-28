@@ -7,32 +7,30 @@
 //!
 //! Every change is kept under the address of the page, so Ctrl+Z on a page
 //! undoes only the changes made on it.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Form, Json};
+use data_files::config::Format;
 use data_files::project::Node;
-use data_files::{Item, Orm, PIndex, Project, RIndex, Requirement};
+use data_files::{Config, Item, Orm, PIndex, Project, RIndex, Requirement};
 use serde::{Deserialize, Serialize};
 
 use super::edit::{self, one_line, text, EditError};
+use super::fields::{self, FieldBox};
 use super::linked::Known;
-use super::{not_found, render, type_style, PageError};
+use super::{not_found, render, PageError};
 
 #[derive(Template)]
 #[template(path = "requirement.html")]
 struct RequirementPage {
     r: RIndex,
     requirement: Requirement,
-    /// The types to choose from, each with the style of its color: the
-    /// configured ones, and the requirement's
-    /// own type if it is not one of them.
-    types: Vec<(String, String)>,
-    /// The style of the requirement's own type.
-    type_style: String,
+    /// The boxes of its fields, in the order of the config.
+    fields: Vec<FieldBox>,
     /// The projects that hold the requirement, as "p000001 littleR", in
     /// index order and separated by commas; empty if there are none.
     projects: String,
@@ -132,72 +130,65 @@ async fn show(orm: &Orm, r: RIndex, place: Option<Place>) -> Result<Response, Pa
         .map(|(p, project)| format!("{p} {}", project.config.name))
         .collect::<Vec<_>>()
         .join(", ");
-    let mut types = config.requirements.types;
-    if !types.contains(&requirement.kind) {
-        types.push(requirement.kind.clone());
-    }
     let known = Known::load(orm).await?;
     render(&RequirementPage {
         r,
         place,
         known_r: known.r_list(),
         known_p: known.p_list(),
-        type_style: type_style(&config.color, &requirement.kind),
+        fields: fields::boxes(&config, Some(&requirement)),
         projects,
         requirement,
-        types: (types.into_iter())
-            .map(|kind| {
-                let style = type_style(&config.color, &kind);
-                (kind, style)
-            })
-            .collect(),
     })
 }
 
-/// Text fields of a requirement, as the page sends them: only those that
-/// changed.
-#[derive(Deserialize)]
-pub(super) struct TextForm {
-    #[serde(rename = "type")]
-    kind: Option<String>,
-    title: Option<String>,
-    requirement: Option<String>,
-    description: Option<String>,
-    assumptions: Option<String>,
-    component: Option<String>,
-}
-
-/// Changes the text fields that were sent. The others, and the labels, stay
-/// as they are. Answers with no text when the change is made.
+/// Changes the text fields that were sent, each named as in the config: only
+/// those that changed. The others, and the labels, stay as they are.
+/// Answers with no text when the change is made.
 pub(super) async fn edit_text(
     State(orm): State<Orm>,
     Path(r): Path<String>,
     headers: HeaderMap,
-    Form(form): Form<TextForm>,
+    Form(form): Form<Vec<(String, String)>>,
 ) -> Result<Response, EditError> {
     let r = start_edit(&r, &headers)?;
+    let config = orm.config().await?;
+    let sent = tidy_fields(&config, form)?;
     orm.change_requirement(r, page_of(r), move |requirement| {
-        let fields = [
-            (form.kind, &mut requirement.kind, true),
-            (form.title, &mut requirement.title, true),
-            (form.requirement, &mut requirement.requirement, false),
-            (form.description, &mut requirement.description, false),
-            (form.assumptions, &mut requirement.assumptions, false),
-            (form.component, &mut requirement.component, true),
-        ];
-        for (sent, field, is_one_line) in fields {
-            if let Some(value) = sent {
-                *field = if is_one_line {
-                    one_line(&value)
-                } else {
-                    text(&value)
-                };
-            }
+        for (name, value) in sent {
+            requirement.set_field(&name, value);
         }
         Ok(())
     })
     .await?;
     Ok(StatusCode::OK.into_response())
+}
+
+/// The text fields sent, each tidied as its format asks: long text keeps its
+/// lines, the others are one line. A name that is not a text field of the
+/// config is refused.
+pub(super) fn tidy_fields(
+    config: &Config,
+    sent: Vec<(String, String)>,
+) -> Result<Vec<(String, String)>, EditError> {
+    (sent.into_iter())
+        .map(|(name, value)| {
+            let long = match name.as_str() {
+                "requirement" => true,
+                "type" | "component" => false,
+                _ => match config.field_config(&name) {
+                    Some(field) => field.format == Format::LongText,
+                    None => {
+                        return Err(EditError::Invalid(format!(
+                            "There is no field named `{name}`."
+                        )))
+                    }
+                },
+            };
+            let value = if long { text(&value) } else { one_line(&value) };
+            Ok((name, value))
+        })
+        .collect()
 }
 
 /// One label, as the page sends it.
@@ -253,7 +244,7 @@ where
     F: FnOnce(&mut BTreeSet<String>) -> Result<(), String> + Send + 'static,
 {
     let requirement =
-        (orm.change_requirement(r, page_of(r), move |req| change(&mut req.label))).await?;
+        (orm.change_requirement(r, page_of(r), move |req| change(&mut req.labels))).await?;
     let part = LabelsPart { r, requirement }
         .render()
         .map_err(PageError::from)?;
@@ -270,22 +261,10 @@ fn page_of(r: RIndex) -> String {
 struct StepAnswer {
     /// A short note for the user.
     note: &'static str,
-    /// The text fields as they are now, if something changed.
-    fields: Option<TextFields>,
+    /// The text fields as they are now, by name, if something changed.
+    fields: Option<BTreeMap<String, String>>,
     /// The labels part as it is now, if something changed.
     labels: Option<String>,
-}
-
-/// The text fields of a requirement, named as in the page's form.
-#[derive(Serialize)]
-struct TextFields {
-    #[serde(rename = "type")]
-    kind: String,
-    title: String,
-    requirement: String,
-    description: String,
-    assumptions: String,
-    component: String,
 }
 
 /// Deletes the requirement, and takes it out of every project. It cannot be
@@ -308,7 +287,12 @@ pub(super) async fn undo(
 ) -> Result<Response, EditError> {
     let r = start_edit(&r, &headers)?;
     let now = orm.undo(page_of(r)).await?;
-    step_answer(now, "Undone.", "Nothing to undo on this page.")
+    step_answer(
+        &orm.config().await?,
+        now,
+        "Undone.",
+        "Nothing to undo on this page.",
+    )
 }
 
 /// Redoes the change undone last on the requirement's page.
@@ -319,11 +303,17 @@ pub(super) async fn redo(
 ) -> Result<Response, EditError> {
     let r = start_edit(&r, &headers)?;
     let now = orm.redo(page_of(r)).await?;
-    step_answer(now, "Redone.", "Nothing to redo on this page.")
+    step_answer(
+        &orm.config().await?,
+        now,
+        "Redone.",
+        "Nothing to redo on this page.",
+    )
 }
 
 /// The requirement after an undo or a redo, for the page to show.
 fn step_answer(
+    config: &Config,
     now: Option<Item>,
     done: &'static str,
     nothing: &'static str,
@@ -337,14 +327,17 @@ fn step_answer(
         };
         return Ok(Json(answer).into_response());
     };
-    let fields = TextFields {
-        kind: requirement.kind.clone(),
-        title: requirement.title.clone(),
-        requirement: requirement.requirement.clone(),
-        description: requirement.description.clone(),
-        assumptions: requirement.assumptions.clone(),
-        component: requirement.component.clone(),
-    };
+    // Every text field the page may show; it skips those it has no box for.
+    let names = ["type", "requirement", "component"]
+        .into_iter()
+        .map(String::from);
+    let fields = (names.chain(requirement.fields.keys().cloned()))
+        .chain(config.named_fields().cloned())
+        .map(|name| {
+            let value = requirement.field(&name).to_string();
+            (name, value)
+        })
+        .collect();
     let labels = LabelsPart { r, requirement }
         .render()
         .map_err(PageError::from)?;

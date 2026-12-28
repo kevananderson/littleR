@@ -3,6 +3,9 @@ code-path = "rust"
 
 [requirements]
 types = ["service", "software", "interface", "environment"]
+fields = ["type", "title", "requirement", "description", "assumptions", "component", "labels"]
+columns = ["type", "title", "component", "labels"]
+pop-up = ["type", "title", "requirement"]
 
 [server]
 port = 3000
@@ -16,3 +19,12 @@ environment = "honeydew"
 interface = "lavender"
 service = "lightgoldenrodyellow"
 software = "azure"
+
+[field.title]
+format = "text"
+
+[field.description]
+format = "long text"
+
+[field.assumptions]
+format = "long text"

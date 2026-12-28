@@ -1,7 +1,9 @@
 // The filter bar, on the Requirements page and on the add/remove view of a
 // project.
 //
-// The top row holds the values of the Type, Component and Labels columns.
+// The top row holds the values of each column with a filter: the type, the
+// component, the labels and the select fields, as the config's columns name
+// them.
 // Clicking one moves it to the second row, in green: only the requirements
 // with one of the green values of a column are shown. Clicking a green value
 // turns it red: the requirements with a red value are hidden. Clicking a red
@@ -25,7 +27,8 @@
 //
 // The page has the elements with the ids filter-<column>, chosen-<column> and
 // english-<column> for each column, clear-all and none-shown. Each filtered
-// row has data-type and data-component, and its labels as .label-badge.
+// row has its value of each column in data-<column>, and its labels as
+// .label-badge.
 "use strict";
 
 // Sets up the filter bar of the page, and filters the rows.
@@ -36,7 +39,9 @@
 //
 // Answers with `apply`, to filter again when the rows change.
 function setupFilterBar({ key, getRows, afterApply = () => {} }) {
-  const COLUMNS = ["type", "component", "label"];
+  const COLUMNS = [...document.querySelectorAll('.filter-box[id^="filter-"]')].map((box) =>
+    box.id.slice("filter-".length),
+  );
   const noneShown = document.getElementById("none-shown");
   const options = [...document.querySelectorAll(".filter-option")];
   const clearAll = document.getElementById("clear-all");
@@ -47,7 +52,7 @@ function setupFilterBar({ key, getRows, afterApply = () => {} }) {
       const labels = [...row.querySelectorAll(".label-badge")].map((badge) => badge.textContent);
       return labels.length ? labels : [""];
     }
-    return [row.dataset[column]];
+    return [row.getAttribute(`data-${column}`) ?? ""];
   }
 
   const isChosen = (option) => option.classList.contains("include") || option.classList.contains("exclude");

@@ -4,7 +4,7 @@ r00000001:
   requirement: The requirements shall be captured in the human readable format YML.
   description: Considered JSON, YML, and XML. YML was chosen for its ease of reading.
   assumptions: There is an established serde library for parsing YAML.
-  label:
+  labels:
   - data storage
 
 r00000008:
@@ -19,7 +19,7 @@ r00000017:
   title: Configuration file location.
   requirement: The configuration shall be read from requirements/config/config.toml.
   description: The file is TOML and is read with serde.
-  label:
+  labels:
   - configuration
 
 r00000018:
@@ -27,7 +27,7 @@ r00000018:
   title: Code path setting.
   requirement: The configuration file shall have a [directories] section with a code-path value, the path to the source code the requirements describe.
   description: The code path can be set on the Config page (r00000293).
-  label:
+  labels:
   - configuration
 
 r00000019:
@@ -35,7 +35,7 @@ r00000019:
   title: Requirement types setting.
   requirement: The configuration file shall list the allowed requirement types in the types value of the [requirements] section.
   description: The current types are service, software, interface and environment. A requirement whose type is not listed is still loaded, and a warning is logged. The types can be edited on the Config page (r00000286).
-  label:
+  labels:
   - configuration
   - requirement type
 
@@ -44,14 +44,14 @@ r00000022:
   title: Unknown configuration values rejected.
   requirement: A configuration file containing an unknown section or value shall be treated as invalid.
   description: This catches spelling mistakes instead of silently ignoring them. The default configuration is used and an error is logged.
-  label:
+  labels:
   - configuration
 
 r00000024:
   type: interface
   title: Requirement file location and file ending.
   requirement: Requirements shall be stored in YAML files in requirements/requirements, using the .yml file ending.
-  label:
+  labels:
   - data storage
 
 r00000025:
@@ -60,7 +60,7 @@ r00000025:
   requirement: Each requirement shall be identified by an r index, the letter r followed by exactly 8 digits, and shall always be written in that form.
   description: The r index is the key each requirement is stored under in its file. For example, r00000001.
   component: r-index
-  label:
+  labels:
   - index
 
 r00000026:
@@ -68,22 +68,22 @@ r00000026:
   title: No placeholder indexes.
   requirement: Requirement files shall contain only valid r indexes; placeholder indexes are not supported.
   description: Users are discouraged from creating new requirements.
-  label:
+  labels:
   - index
 
 r00000029:
   type: interface
   title: Requirement fields.
-  requirement: A requirement shall have the fields type, title, requirement, description, assumptions, component, and label. Type and requirement are required.
-  description: Required fields must not be empty. Any other field makes the entry invalid.
-  label:
+  requirement: A requirement shall have the fields the configuration lists, under their names as YML keys, and no others.
+  description: The fields are configured as in r00000300. Type and requirement are always required, and a field the configuration makes required must not be empty either (r00000307). A field that is not configured makes the entry invalid.
+  labels:
   - data storage
 
 r00000030:
   type: interface
   title: No links between requirements.
   requirement: Requirements shall not link to other requirements; there are no parent, child or related indexes.
-  label:
+  labels:
   - data storage
   - index
 
@@ -92,14 +92,14 @@ r00000033:
   title: Requirement file layout.
   requirement: Requirement files shall be written sorted by r index, with a blank line between entries, and with empty optional fields left out.
   description: Labels are written sorted, without duplicates.
-  label:
+  labels:
   - data storage
 
 r00000044:
   type: interface
   title: Project file location and name.
   requirement: Each project shall be stored in its own YAML file in requirements/projects, named after its p index with the .yml file ending.
-  label:
+  labels:
   - data storage
   - project
 
@@ -108,7 +108,7 @@ r00000045:
   title: P index format.
   requirement: Each project shall be identified by a p index, the letter p followed by exactly 6 digits, and shall always be written in that form.
   component: p-index
-  label:
+  labels:
   - index
   - project
 
@@ -117,7 +117,7 @@ r00000046:
   title: Project file sections.
   requirement: A project file shall have two sections, config and organization.
   description: A project without an organization section has no requirements. Any other section makes the file invalid.
-  label:
+  labels:
   - data storage
   - project
 
@@ -126,7 +126,7 @@ r00000047:
   title: Project config section.
   requirement: The config section of a project file shall hold the parameters specific to the project. The name is required.
   description: The name is the only parameter so far and must not be empty. Any other parameter is ignored and logged as a warning.
-  label:
+  labels:
   - configuration
   - project
 
@@ -135,7 +135,7 @@ r00000048:
   title: Project organization section.
   requirement: The organization section of a project file shall be a nested list of r indexes, in which the requirements listed below another requirement are its children.
   description: Requirements at the same level are siblings. Requirements listed directly under organization are top level requirements. The order of the list is kept.
-  label:
+  labels:
   - data storage
   - project
 
@@ -144,7 +144,7 @@ r00000053:
   title: Menu on every page.
   requirement: Every page of the user interface shall have the same menu at the top, showing the program name littleR.
   description: The name links to the index page. The menu items are Requirements, Projects, Config (r00000283) and rNew (r00000239), in that order. The item of the page shown is marked (r00000249), and the menu stays at the top of the window (r00000250). Below the menus, the breadcrumbs bar runs down the left side (r00000266).
-  label:
+  labels:
   - gui
 
 r00000054:
@@ -152,7 +152,7 @@ r00000054:
   title: Index page.
   requirement: The index page shall show the program name and the number of requirements and projects.
   component: index page
-  label:
+  labels:
   - gui
 
 r00000055:
@@ -161,22 +161,22 @@ r00000055:
   requirement: The Requirements menu item shall open a page with a table listing all the requirements.
   description: The r index of each requirement links to its page, where it can be edited. The filter bar above the column headers is described in r00000200.
   component: requirements list
-  label:
+  labels:
   - gui
 
 r00000056:
   type: interface
   title: Requirements table columns.
-  requirement: The requirements table shall show the index, type, title, component and labels of each requirement, sorted by r index.
-  description: Another sorting order for the table can be chosen with the column headers. See r00000206.
-  label:
+  requirement: The requirements table shall show the index of each requirement, then the fields the configuration names as its columns, in that order, sorted by r index.
+  description: The columns are configured as in r00000305; the default columns are type, title, component and labels. A long text field keeps its lines. Another sorting order for the table can be chosen with the column headers. See r00000206.
+  labels:
   - gui
 
 r00000057:
   type: interface
   title: Index page address.
   requirement: The index page shall be served at /.
-  label:
+  labels:
   - gui
   - server
 
@@ -185,7 +185,7 @@ r00000058:
   title: Server port setting.
   requirement: The configuration file shall set the port of the user interface server in the port value of the [server] section.
   description: The default is 3000. A value of 0 uses any free port. The port can be set on the Config page (r00000292).
-  label:
+  labels:
   - configuration
   - server
 
@@ -194,7 +194,7 @@ r00000061:
   title: Local connections only.
   requirement: The server shall only accept connections from the computer it runs on.
   description: It listens on 127.0.0.1, which other computers cannot reach.
-  label:
+  labels:
   - security
   - server
 
@@ -203,7 +203,7 @@ r00000066:
   title: CLI open gui command
   requirement: Running `littleR edit` shall shall open a gui for the requirements of the project in the working directory, or in the folder provided `littleR edit<folder>`, for editing.
   description: This is accomplished by creating an ORM, passing it to a new server, and running the server. While the program is being developed, this functionality is performed by the `server-only` binary in the server crate.
-  label:
+  labels:
   - server
   - testing
 
@@ -211,7 +211,7 @@ r00000068:
   type: interface
   title: Requirements page address.
   requirement: The requirements page shall be served at /requirements.
-  label:
+  labels:
   - gui
   - server
 
@@ -220,7 +220,7 @@ r00000069:
   title: CLI check command.
   requirement: Running `littleR check` shall check the requirements of the project in the working directory, or in the folder provided `littleR check <folder>`, and indicate pass/fail.
   description: 'It only gives the result: littler check passed: no problems found, or littler check failed with the reason, and every message starts with littler check. The lint-only program shows the problems. While the program is being developed, this functionality is performed by the `check-only` binary in the data-files crate.'
-  label:
+  labels:
   - cli
   - verification
 
@@ -229,7 +229,7 @@ r00000070:
   title: CLI lint command
   requirement: Running `littleR lint` shall print every problem found in the requirements of the project in the working directory, or in the folder provided `littleR lint <folder>`, and indicate pass/fail.
   description: This helps the user find and correct the problems. Every message starts with littler lint, and the summary is r00000073. In the future, this requirement will refer to the program "littler lint".  While the program is being developed, this functionality is performed by the `lint-only` binary in the data-files crate.
-  label:
+  labels:
   - cli
   - verification
 
@@ -238,7 +238,7 @@ r00000071:
   title: Problem format.
   requirement: Each printed problem shall show its severity, what is wrong, a link to its place, the line of the file with the place underlined, and an explanation.
   description: The format is modeled on the output of the Rust compiler. The explanation also says what happens because of the problem, such as an entry being skipped. A problem with a whole file or folder has no line.
-  label:
+  labels:
   - lint
   - verification
 
@@ -247,7 +247,7 @@ r00000072:
   title: Links to problems.
   requirement: The place of a problem shall be written as path:line:column, using the full path of the file.
   description: Editors such as VS Code turn this into a link, whatever folder the program runs in. Lines and columns start at 1.
-  label:
+  labels:
   - lint
   - verification
 
@@ -256,7 +256,7 @@ r00000073:
   title: Lint summary.
   requirement: After the problems, linting shall print a summary with the number of errors and warnings.
   description: 'If there are none, it prints: littler lint passed: no problems found. Otherwise, for example: littler lint failed: 1 error and 2 warnings found.'
-  label:
+  labels:
   - lint
   - verification
 
@@ -265,7 +265,7 @@ r00000074:
   title: Exit codes.
   requirement: The check-only and lint-only programs shall exit with 0 if no problems were found, and with 1 otherwise.
   description: A requirements folder that cannot be found, or a given folder that does not exist, also exits with 1. Wrong arguments exit with 2, as is usual for command-line programs. This lets scripts use the result.
-  label:
+  labels:
   - cli
   - verification
 
@@ -275,7 +275,7 @@ r00000086:
   requirement: The Projects menu item shall open a page with a table listing all the projects.
   description: The table is read only. Each project's p index opens the page of that project.
   component: projects list
-  label:
+  labels:
   - gui
   - project
 
@@ -284,7 +284,7 @@ r00000087:
   title: Projects table columns.
   requirement: The projects table shall show the index and name of each project, sorted by p index.
   description: The index tells apart projects that have the same name.
-  label:
+  labels:
   - gui
   - project
 
@@ -292,7 +292,7 @@ r00000088:
   type: interface
   title: No projects message.
   requirement: When there are no projects, the projects page shall show a message saying so instead of the table.
-  label:
+  labels:
   - gui
   - project
 
@@ -300,17 +300,17 @@ r00000089:
   type: interface
   title: Projects page address.
   requirement: The projects page shall be served at /projects.
-  label:
+  labels:
   - gui
   - server
 
 r00000091:
   type: interface
   title: Requirement page.
-  requirement: Each requirement shall have a page that shows its r index and lets the user edit its type, title, requirement, description, assumptions, component and labels.
-  description: The r index cannot be changed. The page is part of the Requirements menu item.
+  requirement: Each requirement shall have a page that shows its r index and lets the user edit every configured field, in the order of the fields.
+  description: The r index cannot be changed. The page is part of the Requirements menu item. The fields are those of r00000300. A select field is a list of its options with a blank first; a text field is a one-line box; a long text field is a text area; labels are shown as on r00000092. A required field has a red * after its name.
   component: requirement detail
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -319,7 +319,7 @@ r00000092:
   title: Requirement page address.
   requirement: The page of a requirement shall be served at /requirement/ followed by its r index.
   description: For example, /requirement/r00000001. An invalid r index, or one with no requirement, shows the page not found error page. Shown as part of a project, the page has the address of r00000278.
-  label:
+  labels:
   - gui
   - server
 
@@ -328,7 +328,7 @@ r00000093:
   title: Indexes link to their pages.
   requirement: In every table of requirements or projects, the index of each row, its r index or p index, shall link to the page of that requirement or project, and its title or name shall not be a link.
   description: The index is always there, while a title may be missing. This applies to the Requirements and Projects pages.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -337,7 +337,7 @@ r00000094:
   title: Type chosen from a list.
   requirement: The type of a requirement shall be chosen from a list of the configured types.
   description: If the requirement's type is not configured, it is added to the list.
-  label:
+  labels:
   - gui
   - requirement editing
   - requirement type
@@ -347,7 +347,7 @@ r00000095:
   title: Parts edited separately.
   requirement: Changes to the text fields, adding a label and removing a label shall each be sent to the server separately, without reloading the page.
   description: The page uses a small script, built into the program, to send them. There is no button for the text fields; their changes are sent as they are made.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -356,7 +356,7 @@ r00000096:
   title: Edit results shown.
   requirement: The requirement page shall show when a change was not made, and why.
   description: A change that was made shows no message. An added or removed label shows in the list of labels straight away.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -365,7 +365,7 @@ r00000102:
   title: CLI project setup command.
   requirement: Running `littleR init` in a project that has no requirements folder shall create one, with the structure littleR uses.
   description: This is the first step for a new project. See also the new project template, r00000007. While the program is being developed, this functionality is performed by the `init-only` binary in the data-files crate.
-  label:
+  labels:
   - cli
   - setup
 
@@ -374,7 +374,7 @@ r00000105:
   title: Editor saves without asking.
   requirement: The user interface shall write each change to the files without asking the user to confirm overwriting them.
   description: The files are under source control, which keeps every earlier version. Edits made elsewhere can be checked with check and lint, and the problems landing page shows what would be overwritten.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -383,7 +383,7 @@ r00000106:
   title: Problems acknowledged before editing.
   requirement: If problems were found when the files were opened, the user shall acknowledge that saving will overwrite them before using the rest of the user interface.
   description: Saving rewrites a file from what was read, so skipped entries, comments and layout are lost.
-  label:
+  labels:
   - gui
   - verification
 
@@ -392,7 +392,7 @@ r00000108:
   title: Requirements folder structure.
   requirement: The requirements folder shall hold a config folder with config.toml, a requirements folder with the requirement files, and a projects folder with the project files.
   description: This is the structure littler creates when it sets up a project.
-  label:
+  labels:
   - data storage
   - setup
 
@@ -401,7 +401,7 @@ r00000109:
   title: littler check and littler lint.
   requirement: Running littler check or littler lint anywhere inside a project shall check or lint its requirements.
   description: They do what the check-only and lint-only programs do.
-  label:
+  labels:
   - cli
   - verification
 
@@ -409,7 +409,7 @@ r00000110:
   type: interface
   title: littler edit.
   requirement: Running littler edit anywhere inside a project shall start the user interface for its requirements and open it in the default browser.
-  label:
+  labels:
   - cli
   - gui
 
@@ -418,7 +418,7 @@ r00000111:
   title: Problems landing page.
   requirement: If problems were found when the files were opened, the user interface shall open on a page that lists every problem as lint shows it.
   description: Every other page and every edit leads to this page until the problems are acknowledged. The menu is hidden there until then. The stylesheet and script still load.
-  label:
+  labels:
   - gui
   - verification
 
@@ -427,7 +427,7 @@ r00000112:
   title: Problems page address.
   requirement: The problems page shall be served at /problems, and can still be opened after the problems are acknowledged.
   description: With no problems it says that no problems were found when opening and that any changed made while the editor is opened are overwritten.
-  label:
+  labels:
   - gui
   - server
 
@@ -436,7 +436,7 @@ r00000113:
   title: Acknowledge button.
   requirement: The problems page shall have a button that acknowledges that the problems will be overwritten, and then opens the index page.
   description: 'The page explains that entries skipped because of errors, comments and the layout of a file are overwritten when it is saved. The button reads: I understand these problems may be overwritten.'
-  label:
+  labels:
   - gui
   - verification
 
@@ -445,7 +445,7 @@ r00000114:
   title: Links that open files in an editor.
   requirement: Each place on the problems page shall be a link that opens the file at that line and column in VS Code.
   description: The links use the vscode://file address form.
-  label:
+  labels:
   - gui
   - verification
 
@@ -454,7 +454,7 @@ r00000117:
   title: Exit button on the menu.
   requirement: The menu shall have an Exit button at its right end that sends the changes the page has not sent yet, stops the server once it has written every change to the files, and closes the tab.
   description: The button is orange with black text, as clear all is, and does not ask to confirm. Browsers only let a page close a tab that a script opened, so when the tab stays open the page says that littleR has stopped and the tab can be closed. Closing this way exits the program cleanly, as Ctrl+C does.
-  label:
+  labels:
   - gui
 
 r00000118:
@@ -462,7 +462,7 @@ r00000118:
   title: Text sent as it changes.
   requirement: When a text field of a requirement changes, a one-second timer shall start, and when it runs out the current text of the changed fields shall be sent.
   description: Further typing does not restart the timer, so while the user types, changes are sent once a second. With no change, nothing is sent.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -471,7 +471,7 @@ r00000119:
   title: Text sent when leaving a field.
   requirement: When the cursor leaves a text field, or the user leaves the page, any change not yet sent shall be sent straight away.
   description: Clicking outside the field or pressing Tab moves the cursor out of it. The page opened next still shows changes sent on leaving (r00000276).
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -480,7 +480,7 @@ r00000120:
   title: Invalid changes shown.
   requirement: When a change to a requirement is refused as invalid, its r index at the top of the page shall turn red, and a message floating at the bottom of the page shall explain the problem.
   description: An example is deleting all the text of the requirement. Both clear when a change is accepted. Other failures, such as the server not running, are shown in the same message box.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -489,7 +489,7 @@ r00000124:
   title: No Title.
   requirement: Whe no title is included, all places where the title would be displayed show the requirement itself.
   description: If the requirement is too long for the display, it is displayed truncated.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -498,7 +498,7 @@ r00000125:
   title: Folder argument.
   requirement: CLI programs shall take an optional folder argument, and use that folder as the requirements folder instead of searching for one from the working directory.
   description: A relative folder is relative to the working directory. This lets a scratch folder be opened as if it were the requirements folder.
-  label:
+  labels:
   - cli
 
 r00000127:
@@ -506,14 +506,14 @@ r00000127:
   title: CLI folder not found.
   requirement: When a folder path given to a CLI program does not exist, the program shall print that the folder was not found and exit with 1.
   description: Nothing is created.
-  label:
+  labels:
   - cli
 
 r00000128:
   type: interface
   title: Program usage help.
   requirement: CLI programs shall print their usage when run with --help.
-  label:
+  labels:
   - cli
   - help
 
@@ -522,7 +522,7 @@ r00000139:
   title: Init output.
   requirement: The init-only program shall print each folder and file it creates, or that there is nothing to create.
   description: 'Every line starts with littler init, for example "littler init: created requirements/config/config.toml" or "littler init: nothing to create; every default file exists". With the sample option on a folder that exists, it prints that the folder exists and nothing was done (r00000281).'
-  label:
+  labels:
   - cli
   - setup
 
@@ -531,7 +531,7 @@ r00000140:
   title: Defaults written on acknowledgment.
   requirement: When the user acknowledges the problems, the server shall write the missing default files as `littler init` does.
   description: For example, a missing config file is written with the default configuration. The problems page says so.
-  label:
+  labels:
   - gui
   - setup
 
@@ -540,7 +540,7 @@ r00000144:
   title: Undo and redo.
   requirement: The user shall be able to undo and redo the changes made in the user interface.
   component: undo
-  label:
+  labels:
   - gui
   - requirement editing
   - undo
@@ -550,7 +550,7 @@ r00000145:
   title: Undo and redo keys.
   requirement: On the requirement page and on the project page, Ctrl+Z (Cmd+Z on a Mac) shall undo the latest change made on that page, and Ctrl+Shift+Z (Cmd+Shift+Z on a Mac) shall redo the change undone last.
   description: The keys work everywhere on the page, also inside a text box, instead of the browser's own undo. Typing not sent yet is sent first, so it can be undone too. The page explains the keys.
-  label:
+  labels:
   - gui
   - requirement editing
   - undo
@@ -560,7 +560,7 @@ r00000153:
   title: Undo shown.
   requirement: After an undo or a redo, the requirement page shall show the text fields and labels as they are now, and a short note saying what was done.
   description: The note floats at the bottom of the page and goes away by itself after three seconds. It says "Undone.", "Redone.", or that there is nothing to undo or redo on this page.
-  label:
+  labels:
   - gui
   - undo
 
@@ -569,7 +569,7 @@ r00000157:
   title: Undo changes colored.
   requirement: After an undo or a redo, the text and labels it added or changed shall be purple, and the text and labels it removed deep red, for as long as its note is shown. The removed text and labels shall then disappear.
   description: A changed type is shown purple. Removed text is also struck through. The colors end with the note, when the note is closed, and at the next undo or redo.
-  label:
+  labels:
   - gui
   - undo
 
@@ -578,7 +578,7 @@ r00000158:
   title: Text changes colored word by word.
   requirement: The colors of an undo or a redo shall show which words of a text field were added, changed or removed.
   description: A text box can only show its text in one color, so a colored copy of the text covers the box while the colors show. For very long texts, all of the old text is shown removed and all of the new text added.
-  label:
+  labels:
   - gui
   - undo
 
@@ -587,7 +587,7 @@ r00000159:
   title: Typing ends the colors following an undo or redo operation.
   requirement: Typing or clicking on the requirement page shall end the colors of an undo or a redo straight away.
   description: The colored copy covers the text box, so it must never hide what the user types.
-  label:
+  labels:
   - gui
   - undo
 
@@ -597,7 +597,7 @@ r00000160:
   requirement: Each project shall have a page at /project/<p index> that shows its name, its p index and its requirements.
   description: The page has three views, organize, config and add/remove, chosen in its submenu. See r00000166.
   component: project detail
-  label:
+  labels:
   - gui
   - project
 
@@ -606,7 +606,7 @@ r00000161:
   title: Project outline.
   requirement: The project page shall show the project's requirements as a numbered outline that follows its organization, with each row showing its number, its r index, its title, its type and its component.
   description: Numbers are like 1, 1.1 and 1.1.1. Only the number is indented, one step further for each level; the r index, title, type and component stay in their columns (r00000224). The r index links to the requirement's page.
-  label:
+  labels:
   - gui
   - project
 
@@ -615,7 +615,7 @@ r00000162:
   title: Projects link to their pages.
   requirement: On the Projects page, the p index of each project shall link to its project page.
   description: See r00000093.
-  label:
+  labels:
   - gui
   - project
 
@@ -623,7 +623,7 @@ r00000163:
   type: interface
   title: Unknown project not found.
   requirement: The address of a project that does not exist, or of a p index that is not valid, shall show the page not found message.
-  label:
+  labels:
   - gui
   - project
 
@@ -631,7 +631,7 @@ r00000164:
   type: interface
   title: Empty project message.
   requirement: When a project has no requirements, its page shall say so instead of showing the outline.
-  label:
+  labels:
   - gui
   - project
 
@@ -640,7 +640,7 @@ r00000166:
   title: Project submenu.
   requirement: When a project page is shown, a submenu below the main menu shall start with Project and its p index, then offer three views of the project, Organize, Add/Remove and Config, in that order, and mark the one shown.
   description: Project and its p index are bold, are not a link, and are set apart from the views by a thin divider (r00000252). The Projects item of the main menu stays marked. Choosing a view makes no change.
-  label:
+  labels:
   - gui
   - project
 
@@ -649,7 +649,7 @@ r00000167:
   title: Project view addresses.
   requirement: The organize, config and add/remove views of a project shall be at /project/<p index>, /project/<p index>/config and /project/<p index>/add-remove.
   description: Organize is the view shown when a project is opened. Any other view name, including the former edit and add, shows the page not found message.
-  label:
+  labels:
   - gui
   - project
 
@@ -658,7 +658,7 @@ r00000168:
   title: Organize view.
   requirement: The organize view shall show the project's outline without its configuration.
   description: The outline is described in r00000161. In this view its requirements can be moved and collapsed; see r00000178. Requirements are removed in the add/remove view (r00000186).
-  label:
+  labels:
   - gui
   - project
 
@@ -667,7 +667,7 @@ r00000169:
   title: Config view.
   requirement: The config view shall show the project's configuration, where it can be edited, above the top level of the outline only.
   description: The rows below the top level are not shown, so there are no chevrons and no labels column. Today the configuration is the project's name. Changes are made as you type, and saved to the files within a second, as on the requirement page. The heading shows the new name once the server accepts it.
-  label:
+  labels:
   - gui
   - project
 
@@ -676,7 +676,7 @@ r00000170:
   title: Add/remove view.
   requirement: The add/remove view shall show, from the top, the project's outline, a filter bar, and the requirements not in the project that pass the filter bar.
   description: The page fills the window. Each list scrolls on its own, with its own column headers, and the filter bar stays between them. The filter bar works as on the Requirements page (r00000202 to r00000222), holds the values of every requirement, in the project or not, and filters only the lower list. The lower list is sorted by r index and shows each requirement's r index, title, type, component and labels; the outline shows labels too (r00000253). A requirement anywhere in the outline, at any depth, is not in the lower list. When every requirement is in the project, the list says so.
-  label:
+  labels:
   - gui
   - project
 
@@ -685,7 +685,7 @@ r00000171:
   title: Add a requirement to a project.
   requirement: A green plus at the left of each requirement in the add/remove view's lower list shall add that requirement at the end of the top level of the project's outline.
   description: The page shows the requirement in the outline and removes it from the list without reloading.
-  label:
+  labels:
   - gui
   - project
 
@@ -694,7 +694,7 @@ r00000174:
   title: Undo on the project page.
   requirement: The changes made on any view of a project shall be undone and redone together, as changes of one page.
   description: After an undo or a redo, the page shows the name, the outline and the list as they are now, and a short note, as the requirement page does.
-  label:
+  labels:
   - gui
   - project
   - undo
@@ -704,7 +704,7 @@ r00000178:
   title: Organize row layout.
   requirement: In the organize view, each row of the outline shall show, from left to right, a chevron, its number, a handle, its r index, its title, its type, its component and its labels.
   description: The handle is three horizontal lines, in its own column, so it is not indented with the number. In the add/remove view the rows are the same, with a minus before the chevron, set 1rem apart so that one is not clicked for the other. The r index links to the requirement's page, as in r00000161. Every value is in its column (r00000224), whatever the row's depth; only the number is indented. An empty component leaves its column blank.
-  label:
+  labels:
   - gui
   - project
 
@@ -713,7 +713,7 @@ r00000179:
   title: Handle always shown.
   requirement: On the organize and add/remove views, the handle of each row shall always be visible.
   description: The cursor turns into a hand over the handle. The config view has no handles.
-  label:
+  labels:
   - gui
   - project
 
@@ -722,7 +722,7 @@ r00000180:
   title: Collapse chevron.
   requirement: On the organize and add/remove views, a row of the outline with requirements below it shall have a chevron that collapses them, hiding them, and expands them again.
   description: The chevron is always visible. It points right when the row is collapsed and down when it is expanded, turning with a short animation. A row with nothing below it has no chevron. The config view shows only the top level and has no chevrons (r00000169).
-  label:
+  labels:
   - gui
   - project
 
@@ -731,7 +731,7 @@ r00000181:
   title: Collapsed rows remembered.
   requirement: Which rows of a project are collapsed shall be remembered in the browser, and not written to the files.
   description: 'Collapsing is not a change: it is not undone, and every browser keeps its own. The organize and add/remove views share them: a row collapsed on one is collapsed on the other.'
-  label:
+  labels:
   - gui
   - project
 
@@ -740,7 +740,7 @@ r00000182:
   title: Drag to move.
   requirement: On the organize and add/remove views, grabbing the handle of a row and dropping it elsewhere in the outline shall move that requirement, with everything below it.
   description: Each move is one change, undone with Ctrl+Z (r00000174). Escape stops a drag without moving anything.
-  label:
+  labels:
   - gui
   - project
   - undo
@@ -750,7 +750,7 @@ r00000183:
   title: Drop line.
   requirement: While dragging, a line between two rows shall show that the requirement will go just before the lower row, at its level.
   description: The line spans the whole width of the row, as the highlight of a row does (r00000184). A line above the first row puts the requirement first at the top level, number 1. A line below the last row puts it last at the top level.
-  label:
+  labels:
   - gui
   - project
 
@@ -759,7 +759,7 @@ r00000184:
   title: Drop under a requirement.
   requirement: While dragging over the middle of a row, that row shall be highlighted, to show that the requirement will go last among the requirements below it.
   description: To make it the first one below a row, drop it on the line just under that row instead.
-  label:
+  labels:
   - gui
   - project
 
@@ -768,7 +768,7 @@ r00000185:
   title: No drop into its own branch.
   requirement: A requirement shall not be dropped on itself or on anything below it.
   description: No line or highlight is shown there, and the ORM refuses such a move.
-  label:
+  labels:
   - gui
   - project
 
@@ -777,7 +777,7 @@ r00000186:
   title: Remove from a project.
   requirement: In the add/remove view, a red minus at the left of each requirement of the project's outline shall take that requirement out of the project, and the requirements directly below it shall take its place.
   description: The requirement stays in the requirement files; only the project changes, and the requirement then shows in the lower list. Each remove is one change, undone with Ctrl+Z. The organize view has no remove button.
-  label:
+  labels:
   - gui
   - project
   - undo
@@ -787,7 +787,7 @@ r00000188:
   title: Label rules in the config.
   requirement: The config file shall have a [labels] section with the parameters lower-case and dash-only, each true or false.
   description: Both are false by default, so labels are kept as they are typed. The rules can be set on the Config page (r00000291).
-  label:
+  labels:
   - configuration
 
 r00000193:
@@ -795,7 +795,7 @@ r00000193:
   title: Type colors in the config.
   requirement: The config file shall have a [color.type] table that gives requirement types a color, each as an HTML color name or a color hash.
   description: For example, interface = "lavender" or service = "#ffee88". A type that is not in the table has no color. The colors can be set on the Config page, where a type always has one (r00000289).
-  label:
+  labels:
   - configuration
   - gui
   - requirement type
@@ -804,7 +804,7 @@ r00000194:
   type: interface
   title: Default type colors.
   requirement: The default configuration shall give service the color lightgoldenrodyellow, environment honeydew, interface lavender and software azure.
-  label:
+  labels:
   - configuration
   - requirement type
 
@@ -813,7 +813,7 @@ r00000196:
   title: Type colors in the type box.
   requirement: On the requirement page, each type in the type box, and the box itself, shall have that type's color as its background.
   description: The box changes color when another type is chosen, and after an undo or a redo.
-  label:
+  labels:
   - gui
   - requirement editing
   - requirement type
@@ -823,7 +823,7 @@ r00000197:
   title: Type shown in a colored box.
   requirement: On the Requirements page, in the project outline and in the add/remove view's lower list, each requirement's type shall be shown in a box, like the labels, with the type's color as its background.
   description: A type with no color is shown in a box with no background.
-  label:
+  labels:
   - gui
   - requirement type
 
@@ -832,7 +832,7 @@ r00000198:
   title: Pages fresh after going back.
   requirement: Going back to a page with the browser's Back button shall show the page as it is now, with the changes made since it was last shown.
   description: Every page is sent with Cache-Control no-store, and a page the browser still restores from its back-forward cache is loaded again.
-  label:
+  labels:
   - gui
   - server
 
@@ -841,16 +841,16 @@ r00000200:
   title: Requirements page layout.
   requirement: The Requirements page shall show, from the top, the main menu, the title Requirements, the filter bar, the column headers, and the list of matching requirements.
   description: The page has no submenu. The filter bar is described in r00000202.
-  label:
+  labels:
   - filter
   - gui
 
 r00000202:
   type: interface
   title: Filter bar.
-  requirement: The filter bar shall have three rows, with a cell above each column., and the cells of its top row above the Type, Component and Labels columns shall each hold every value of that column, wrapped so that the row holds all of them.
-  description: The values are the ones some requirement has, sorted alphabetically, with no outline around them. They fill the width of their column and wrap onto more lines to fit; they do not make the column wider. The second row holds the chosen values (r00000210) and the third the filter in words (r00000212). The cells above Index and Title are empty.
-  label:
+  requirement: The filter bar shall have three rows, with a cell above each column, and the cells of its top row above the type, component, labels and select field columns shall each hold every value of that column, wrapped so that the row holds all of them.
+  description: The values are the ones some requirement has, sorted alphabetically, with no outline around them. They fill the width of their column and wrap onto more lines to fit; they do not make the column wider. The second row holds the chosen values (r00000210) and the third the filter in words (r00000212). The cells above Index and the other columns are empty.
+  labels:
   - filter
   - gui
 
@@ -858,16 +858,16 @@ r00000203:
   type: interface
   title: Filter bar handles none value.
   requirement: When some rows below the filter bar have  no option for a column, an additional component box that ends with a (none) values shall be shown in gray italic text.
-  label:
+  labels:
   - filter
   - gui
 
 r00000206:
   type: interface
   title: Sorting by column.
-  requirement: On the Requirements page, clicking the Index, Type or Component column header shall sort the requirements alphabetically by that column, and clicking the same header again shall reverse the order.
-  description: An arrow next to the header shows the column sorted by and the direction. When the page is first opened in a browser, the requirements are sorted by index, A to Z. The Title and Labels headers do not sort.
-  label:
+  requirement: On the Requirements page, clicking the Index, Type, Component or a select field column header shall sort the requirements alphabetically by that column, and clicking the same header again shall reverse the order.
+  description: An arrow next to the header shows the column sorted by and the direction. When the page is first opened in a browser, the requirements are sorted by index, A to Z. The headers of the other columns do not sort.
+  labels:
   - gui
   - sort
 
@@ -876,7 +876,7 @@ r00000209:
   title: Labels shown in dodgerblue.
   requirement: Wherever labels are shown, each label shall be in a box with dodgerblue as its background and white text.
   description: This is the Requirements page and the requirement page. The CSS color dodgerblue is
-  label:
+  labels:
   - gui
   - label
 
@@ -885,7 +885,7 @@ r00000210:
   title: Choosing filter values.
   requirement: Clicking a value in the options row of the filter bar shall move it to the selections row with a green background and white text, clicking a green value shall make it red, and clicking a red value shall return it to the top row.
   description: A value is chosen in the cell of its own column. In the second row the green values come first and the red ones after them, each in the order they were clicked, so a value just turned red goes after the other red ones. A value returned to the top row goes back to its alphabetical place, with its own look again, for example blue for a label.
-  label:
+  labels:
   - filter
   - gui
 
@@ -894,7 +894,7 @@ r00000212:
   title: Filter text construction.
   requirement: 'The filter text row of the filter bar shall say the filter of each column in words: the green values joined by "or", then "and not" with the red values joined by "or", with each value shown as a bold word, without a box, so that values stand apart from the words. A space separates each parenthesis from the value or parenthesis next to it.'
   description: For green actor and cli and red rust and sort the words are "(actor or cli) and not (rust or sort)". With green actor, cli and workspace they are "(actor, cli, or workspace) and not (rust or sort)". A single value has no parentheses, as in "actor and not rust", and with only red values the words start with "not". A column with no chosen values has no words. A group of values joined with Ctrl (r00000220) reads as its values joined by "and", as in "(actor and concurrency) and not undo".
-  label:
+  labels:
   - filter
   - gui
 
@@ -902,8 +902,8 @@ r00000214:
   type: interface
   title: Set column widths.
   requirement: The columns of the requirements list shall start at set widths that do not change when filter values are chosen or the list is filtered or sorted, and the list shall be only as wide as its columns, not always the whole page.
-  description: The starting widths are Index 8rem, Type 9rem, Title 28rem, Component 10rem and Labels 22rem. Text too long for its column wraps. The filter bar uses the same columns.
-  label:
+  description: The starting widths are Index 8rem, Type 9rem, Title 28rem, Component 10rem, Labels 22rem, Requirement 30rem, a select field 9rem, a text field 16rem and a long text field 24rem. Text too long for its column wraps. The filter bar uses the same columns.
+  labels:
   - gui
 
 r00000215:
@@ -911,14 +911,14 @@ r00000215:
   title: Resizable columns.
   requirement: Dragging the right edge of a column header of the requirements list shall change the width of that column, and double-clicking the edge shall set the column back to its starting width.
   description: The edge is marked when the pointer is over it. Clicking the edge does not sort the column.
-  label:
+  labels:
   - gui
 
 r00000217:
   type: interface
   title: Box text size and weight.
   requirement: On every page, the text in the boxes of types, components and labels, including the values of the filter bar, shall be the same size as the text around it and not bold, with little padding, so that a row with boxes is about as tall as one without.
-  label:
+  labels:
   - gui
 
 r00000218:
@@ -926,7 +926,7 @@ r00000218:
   title: Unavailable filter values grayed out.
   requirement: A value in the top row of the filter bar that none of the listed requirements has shall stay in the top row and be grayed out.
   description: It shows that the value is filtered out at the moment. It can still be chosen; choosing it green adds it to the values of its column joined by "or", which lists more requirements.
-  label:
+  labels:
   - filter
   - gui
 
@@ -935,7 +935,7 @@ r00000219:
   title: Clear all filters.
   requirement: When any value is chosen in the second row of the filter bar, an orange "clear all" button with black text shall show in that row above the Index column, and clicking it shall return every chosen value, in every column, to the top row.
   description: The button is hidden when no value is chosen. In a project's add/remove view, its cell spans the columns of the buttons, number, handle and r index, so the button has room.
-  label:
+  labels:
   - filter
   - gui
 
@@ -944,7 +944,7 @@ r00000220:
   title: Joining filter values with Ctrl.
   requirement: While Ctrl (Cmd on a Mac) is held, clicking green or red values in the second row of the filter bar shall join them in a group, shown as a black box around them with the values next to each other.
   description: 'One Ctrl hold makes one group, in one column; releasing Ctrl ends it. A group holds values of one color only: Ctrl-clicking a value of the other color, or in another column, starts a new group. Ctrl-clicking a value already in a group takes it out of the group. A group left with one value is no longer a group. The group takes the place of the first value clicked. For example, with "(actor or concurrency) and not undo", holding Ctrl and clicking actor and concurrency makes it "(actor and concurrency) and not undo".'
-  label:
+  labels:
   - filter
   - gui
 
@@ -953,7 +953,7 @@ r00000221:
   title: Clicking a filter group.
   requirement: Clicking a green group without Ctrl shall turn all of its values red, and clicking a red group without Ctrl shall return all of its values to the top row.
   description: A click on any value of the group, or on its box, acts on the whole group. A group turned red goes after the other red values.
-  label:
+  labels:
   - filter
   - gui
 
@@ -962,15 +962,15 @@ r00000223:
   title: Requirements list scrolls alone.
   requirement: On the Requirements page, the main menu, the title, the filter bar and the column headers shall stay at the top of the window, and only the list of requirements shall scroll.
   description: The page is as tall as the window, and the list fills the space below the column headers. A tall filter bar leaves less room for the list. Other pages scroll as a whole, under the menus (r00000250).
-  label:
+  labels:
   - gui
 
 r00000224:
   type: interface
   title: Project columns.
   requirement: On every view of a project page, the requirements shall be shown in columns with set starting widths, the same columns in the outline, the filter bar and the list of requirements not in the project, so that they line up.
-  description: 'The columns are: the chevron in the organize view or the minus or plus and the chevron in the add/remove view, number, handle, r index, title, type, component, and labels (r00000253). The headers of the list of requirements not in the project do not say Number, since it has no numbers. The lists are only as wide as their columns, not always the whole page. A title too long for its column stays on one line and is cut, ending with "...", and shown whole in the pop-up over it (r00000254); other text too long for its column wraps.'
-  label:
+  description: 'The columns are: the chevron in the organize view or the minus or plus and the chevron in the add/remove view, number, handle, r index, then the configured columns of the lists (r00000305), with the widths of r00000214. The config view leaves out labels (r00000253). The headers of the list of requirements not in the project do not say Number, since it has no numbers. The lists are only as wide as their columns, not always the whole page. A title too long for its column stays on one line and is cut, ending with "...", and shown whole in the pop-up over it (r00000254); other text too long for its column wraps.'
+  labels:
   - gui
   - project
 
@@ -978,7 +978,7 @@ r00000225:
   type: interface
   title: Resizable project columns.
   requirement: Dragging the right edge of a column header on a project page shall change the width of that column in every list of the page, and double-clicking the edge shall set it back to its starting width.
-  label:
+  labels:
   - gui
   - project
 
@@ -987,7 +987,7 @@ r00000227:
   title: Sharing the room between the lists.
   requirement: In the add/remove view, dragging the line above the filter bar shall give more room to one list and less to the other.
   description: The two lists start with equal room. Each keeps room for a few rows.
-  label:
+  labels:
   - gui
   - project
 
@@ -996,7 +996,7 @@ r00000229:
   title: Add by dragging.
   requirement: In the add/remove view, dragging a requirement not in the project by its handle and dropping it on the outline shall add it to the project where it is dropped.
   description: The line and the highlight show where it will go, as when moving (r00000183, r00000184). Dropped anywhere other than the outline, nothing changes. Adding it there is one change, undone with Ctrl+Z.
-  label:
+  labels:
   - gui
   - project
   - undo
@@ -1006,7 +1006,7 @@ r00000230:
   title: Remove by dragging.
   requirement: In the add/remove view, dragging a requirement of the outline by its handle and dropping it on the list of requirements not in the project shall remove it from the project, as its minus does.
   description: The list is outlined in red while the requirement is over it. Only the requirement dropped is removed; the requirements below it take its place (r00000186).
-  label:
+  labels:
   - gui
   - project
   - undo
@@ -1016,7 +1016,7 @@ r00000231:
   title: Requirement indexes in gray boxes.
   requirement: Wherever an r index is shown as a link to its requirement, in the Requirements list and in both lists of a project, it shall be shown in a lightgray box with a black outline, rounded corners and black text, like the other boxes.
   description: The index stays a link, with the pointing-finger pointer on hover, but its look does not change when it is visited, focused or hovered, and it is not underlined. The r index in a requirement page's second menu is not a link and has no box (r00000251). The text is the size and weight of the text around it, as in r00000217.
-  label:
+  labels:
   - gui
   - requirements
 
@@ -1025,7 +1025,7 @@ r00000232:
   title: Project indexes in gray boxes.
   requirement: Wherever a p index is shown as a link to its project, on the Projects page, it shall be boxed as r indexes are, but in gainsboro, a lighter gray than the lightgray of r indexes.
   description: r indexes are boxed as in r00000231. Like an r index, it stays a link with the pointing-finger pointer on hover, keeps its look when visited, focused or hovered, and is not underlined.
-  label:
+  labels:
   - gui
   - project
 
@@ -1034,7 +1034,7 @@ r00000233:
   title: Project page heading.
   requirement: The heading of a project page shall show only the project name.
   description: The p index is shown in the project submenu (r00000166). The heading changes when the name is edited in the config view.
-  label:
+  labels:
   - gui
   - project
 
@@ -1043,7 +1043,7 @@ r00000234:
   title: Delete button.
   requirement: A requirement page shall have a faint red Delete button below the labels, at the right end of the page, that, after the browser asks to confirm, deletes the requirement and goes to the page on top of the breadcrumbs, or to the Requirements page if there is none.
   description: The button is small, with a mistyrose outline and lightcoral text, so that it is passed over until it is looked for, and turns solid red under the cursor. The confirmation names the r index and title, lists the projects that hold the requirement by p index and name, and says that the delete cannot be undone. Changes typed on the page but not sent yet are dropped; those already sent are made first. If the delete is refused, the problem is shown on the page and the page stays. The deleted requirement is taken off the breadcrumbs first (r00000268).
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -1052,7 +1052,7 @@ r00000236:
   title: Index config section.
   requirement: The config file shall have an [index] section with last-r, the highest r index ever used, and last-p, the highest p index ever used, written as indexes in the form used in the files.
   description: For example, last-r = "r00000233". Both are optional. When the files are opened, each is raised to the highest index in the files if that is higher, so a file without the section still works. The section is written each time a requirement is deleted, before anything is deleted, and only it is changed; the rest of the file stays as it is. If the file cannot be read or is not TOML, the delete is refused.
-  label:
+  labels:
   - configuration
   - index
 
@@ -1061,7 +1061,7 @@ r00000239:
   title: rNew menu item.
   requirement: The top menu of every page shall have an rNew item, after Config, that opens the page for creating a requirement.
   description: It is a menu item like Requirements and Projects, and is shown as the active item on the page it opens. Like the rest of the menu, it is hidden while the problems must be acknowledged.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -1069,9 +1069,9 @@ r00000240:
   type: interface
   title: New requirement page.
   requirement: The page at /requirement/new, titled New Requirement, shall hold an empty form with the fields of a requirement, the labels as on the requirement page, and a Create button.
-  description: The fields are those of the requirement page, with the first configured type chosen and colored as on the requirement page, and a red * after Requirement, the one required field. Labels are added with the New label box and removed with their x, as on the requirement page, but are kept in the page until Create. Create gives the requirement the next r index (r00000028), and the page goes to the new requirement page, where editing goes on. If the server refuses it, the problem is shown and the form stays as it is. Leaving the page drops the form.
+  description: The fields are those of the requirement page, in the configured order, with the first configured type chosen and colored as on the requirement page, and a red * after Requirement and each field the configuration makes required. Create is grayed out until every required field has a value. A select field starts at its default option, if it has one (r00000317). Labels are added with the New label box and removed with their x, as on the requirement page, but are kept in the page until Create. Create gives the requirement the next r index (r00000028), and the page goes to the new requirement page, where editing goes on. If the server refuses it, the problem is shown and the form stays as it is. Leaving the page drops the form.
   component: add requirement
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -1080,14 +1080,14 @@ r00000244:
   title: Consistent behavior across pages.
   requirement: Interface shall have consistent behavior across all pages.
   description: This focuses on the behavior, not the look.
-  label:
+  labels:
   - gui
 
 r00000245:
   type: interface
   title: Boxed text for options, labels, and links.
   requirement: Options, Labels and Links shall have a consistent look of boxed text with a colored background.
-  label:
+  labels:
   - index
   - label
   - option
@@ -1096,21 +1096,21 @@ r00000246:
   type: interface
   title: Options row of the filter bar
   requirement: The top row of the filter bar shall be labeled "options" and contain all the boxed values in the rows below the filter bar
-  label:
+  labels:
   - filter
 
 r00000247:
   type: interface
   title: Selection row of the filter bar
   requirement: The second row of the filter bar shall be labeled "Selections" and contain the values selected from the options row.
-  label:
+  labels:
   - filter
 
 r00000248:
   type: interface
   title: Filter Text row of the filter bar
   requirement: The third row of the filter bar shall be labeled "Filter Text" and display the English statement that describes the filter options selected.
-  label:
+  labels:
   - filter
 
 r00000249:
@@ -1118,7 +1118,7 @@ r00000249:
   title: Current menu item marked.
   requirement: In the main menu, the item of the page shown shall have a slightly darker background than the menu, filling the bar from its top to its bottom.
   description: Requirements is marked on the Requirements page and requirement pages, Projects on the Projects page and project pages, and rNew on the New Requirement page.
-  label:
+  labels:
   - gui
 
 r00000250:
@@ -1126,7 +1126,7 @@ r00000250:
   title: Menus stay at the top.
   requirement: The main menu and, where a page has one, its second menu shall stay at the top of the window while the page scrolls under them.
   description: The column headers of a project's outline stick just below the menus. Pages whose lists scroll by themselves, such as the Requirements page and the add/remove view, already keep their tops in place (r00000223).
-  label:
+  labels:
   - gui
 
 r00000251:
@@ -1134,7 +1134,7 @@ r00000251:
   title: Requirement page second menu.
   requirement: A requirement page shall have a second menu below the main menu that starts with Requirement and its r index, and shall have no heading.
   description: The r index is the one that turns red when a change is refused (r00000120). The second menu follows r00000252. Shown as part of a project, it starts with the project and adds where the requirement is in it (r00000279).
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -1143,7 +1143,7 @@ r00000252:
   title: Second menus name what is shown.
   requirement: A second menu shall start with the kind and index of what the page shows, such as Requirement and its r index, or Project and its p index, in bold, which is not a link.
   description: For example, Requirement r00000012. When links follow it, a thin vertical divider sets it apart from them.
-  label:
+  labels:
   - gui
 
 r00000253:
@@ -1151,7 +1151,7 @@ r00000253:
   title: Labels in the project outline.
   requirement: On the organize and add/remove views, each row of a project's outline shall show the requirement's labels in a Labels column.
   description: The labels are boxed as in the Requirements list. The column is resizable like the others (r00000225). The config view has no labels column.
-  label:
+  labels:
   - gui
   - label
   - project
@@ -1159,9 +1159,9 @@ r00000253:
 r00000254:
   type: interface
   title: Requirement pop-up.
-  requirement: Resting the cursor on a requirement's title in the Requirements list or in either list of a project, or on any boxed link to a requirement on any page, shall show a pop-up with its type, title and requirement; resting it on a boxed link to a project shall show the project's name and how many requirements it holds.
-  description: This covers the boxed links beside the boxes of the editing pages (r00000260), those in shown text (r00000261) and the crumbs of the breadcrumbs bar (r00000267). A pop-up for a boxed link is asked of the server (r00000265) the first time. A box of an index that does not exist has no pop-up; it says No such requirement or No such project under the cursor. The pop-up shows after half a second, below and to the right of the cursor, inside the window, at most 30rem wide, with the whole requirement text. It goes away when the cursor leaves, when the page scrolls, on a click or a key, and while a requirement is dragged. It replaces the browser's own tooltip.
-  label:
+  requirement: Resting the cursor on a requirement's title in the Requirements list or in either list of a project, or on any boxed link to a requirement on any page, shall show a pop-up with the fields the configuration names for the pop-up; resting it on a boxed link to a project shall show the project's name and how many requirements it holds.
+  description: This covers the boxed links beside the boxes of the editing pages (r00000260), those in shown text (r00000261) and the crumbs of the breadcrumbs bar (r00000267). What a pop-up shows is asked of the server (r00000265) each time it is shown (r00000315). A box of an index that does not exist has no pop-up; it says No such requirement or No such project under the cursor. The fields are configured as in r00000305; the default ones are type, title and requirement, the type as a colored badge and the title in bold, with (no title) for an empty one; the type and select fields are shown as boxes with no names (r00000320); other fields start a little below the text above them, after their names in bold italics. The pop-up shows after half a second, below and to the right of the cursor, inside the window, at most 30rem wide, with the whole requirement text. It goes away when the cursor leaves, when the page scrolls, on a click or a key, and while a requirement is dragged. It replaces the browser's own tooltip.
+  labels:
   - gui
 
 r00000255:
@@ -1169,7 +1169,7 @@ r00000255:
   title: Lists scroll sideways together.
   requirement: In the add/remove view, scrolling either list sideways shall scroll the other list and the filter bar to the same place, so that their columns stay lined up.
   description: Each list keeps its own sideways scroll bar, and moving either one moves both. The filter bar has no sideways scroll bar of its own; it follows the lists.
-  label:
+  labels:
   - gui
   - project
 
@@ -1178,7 +1178,7 @@ r00000256:
   title: New requirement draft kept.
   requirement: Everything typed on the New Requirement page shall be kept in the browser while the server runs, so the page can be left and come back to, and shall be deleted once the server has created the requirement.
   description: The draft holds the type, every field, the labels added and the text in the New label box. It is shared by every tab of the browser. It belongs to one run of the server, marked with an id the server picks when it starts, and a draft from an earlier run is dropped. There is no button to clear it.
-  label:
+  labels:
   - gui
   - requirement editing
 
@@ -1187,7 +1187,7 @@ r00000259:
   title: Short indexes written in full.
   requirement: On the editing pages, an r index typed with fewer than 8 digits shall be written in full, in every field of a requirement but the requirement field, and in its labels; in a project's fields, a p index typed with fewer than 6 digits shall also be written in full.
   description: For example, r12 becomes r00000012. Only a whole word in lower case counts, r and 1 to 7 digits or p and 1 to 5 digits, and not 0. A short index is written in full as soon as the word ends, when a space, punctuation or a new line is typed after it, and when the field is sent; the word still being typed is left alone. The server writes them in full too, whatever the page sends. An index is written in full even if it does not exist yet.
-  label:
+  labels:
   - gui
   - index
   - requirement editing
@@ -1196,8 +1196,8 @@ r00000260:
   type: interface
   title: Indexes listed beside the boxes.
   requirement: On the editing pages, the indexes written in each box that may hold them shall be listed in a column to its right, as boxed links to their pages, while the text in the box stays as it is typed.
-  description: The column is 14rem wide, with the indexes one under another, once each, in the order written, and is updated as the text changes. The boxes are title, description, assumptions and component on the requirement page and the New Requirement page, and the name on a project's config view. The requirement field has no column. An index that does not exist is shown as in r00000261.
-  label:
+  description: The column is 14rem wide, with the indexes one under another, once each, in the order written, and is updated as the text changes. The boxes are component and every text and long text field on the requirement page and the New Requirement page, and the name on a project's config view. The requirement field has no column. An index that does not exist is shown as in r00000261.
+  labels:
   - gui
   - index
   - requirement editing
@@ -1207,7 +1207,7 @@ r00000261:
   title: Indexes in shown text are boxed links.
   requirement: Wherever the text of a requirement or a project is shown rather than edited, each r index written in it, and each p index written in a project's text, shall be shown as a boxed link to its page, and an index that does not exist as a pale red box with a line through it that is not a link.
   description: This covers every field but the requirement field, which cannot name a requirement. Today the text is shown in the Requirements list and both lists of a project (titles and components), the pop-up, the Projects list and the project heading; pages added later do the same. The boxes are those of r00000231 and r00000232. The missing box is mistyrose with a lightcoral outline, keeps that look under the cursor, which does not turn into a pointing finger, and says No such requirement or No such project there.
-  label:
+  labels:
   - gui
   - index
 
@@ -1216,7 +1216,7 @@ r00000263:
   title: Exit address.
   requirement: The Exit button shall send its request to /exit, which stops the server only when the request carries the header the littleR pages send with their edits.
   description: The server answers before it stops. The address is served even before the problems found when the files were opened are acknowledged.
-  label:
+  labels:
   - gui
   - server
 
@@ -1224,8 +1224,8 @@ r00000264:
   type: interface
   title: Refused text has a red border.
   requirement: On the requirement page and the New Requirement page, a box whose text would be refused shall have a red border, while the text is typed and when the page opens.
-  description: The requirement box is red when it names an r index or a p index, or is blank; on the New Requirement page it is not red while blank until something has been typed in it, as Create is grayed out then. Title, description, assumptions and component are red when they name a p index. This covers text that came from the files with the problem. The rules are those of r00000257 and r00000258.
-  label:
+  description: The requirement box is red when it names an r index or a p index, or is blank; on the New Requirement page it is not red while blank until something has been typed in it, as Create is grayed out then. Component and the text and long text fields are red when they name a p index, and a required field is red when emptied. This covers text that came from the files with the problem. The rules are those of r00000257 and r00000258.
+  labels:
   - gui
   - index
   - requirement editing
@@ -1235,7 +1235,7 @@ r00000265:
   title: Pop-up addresses.
   requirement: What the pop-up shows of a requirement shall be served as JSON at /requirement/ followed by its r index and /summary, and of a project at /project/ followed by its p index and /summary.
   description: A requirement's answer holds its type, the style of its type's color, its title as HTML with its r indexes boxed, and its requirement. A project's holds its name as HTML with its indexes boxed and how many requirements it holds. An index that does not exist, or is not valid, gets not found.
-  label:
+  labels:
   - gui
   - server
 
@@ -1244,7 +1244,7 @@ r00000266:
   title: Breadcrumbs bar.
   requirement: Every page with the menu shall have a breadcrumbs bar down the left side, from below the menus to the bottom of the window, listing the requirements and projects visited, newest at the top.
   description: The page is beside the bar. The problems page has no bar while its problems must be acknowledged, as it has no menu then (r00000106). The crumbs are r00000267, what puts them on the bar r00000268 and r00000271, and how the bar is kept r00000273.
-  label:
+  labels:
   - breadcrumbs
   - gui
 
@@ -1253,7 +1253,7 @@ r00000267:
   title: Crumbs.
   requirement: Each crumb of the breadcrumbs bar shall be the boxed index link of its requirement or project, one to a line, and the bar shall show only the crumbs that fit, without a scroll bar.
   description: A requirement is a lightgray r box (r00000231) and a project a gainsboro p box (r00000232), as everywhere else. Projects show above requirements (r00000274). Crumbs that do not fit stay on the stack, and show again as newer ones are dropped. Resting the cursor on a crumb shows its pop-up (r00000254).
-  label:
+  labels:
   - breadcrumbs
   - gui
 
@@ -1262,7 +1262,7 @@ r00000269:
   title: Crumb click or drag.
   requirement: A crumb released before the mouse moves 5 pixels shall open its page, and one moved 5 pixels or more shall be dragged instead.
   description: The crumb follows the cursor while dragged. Escape ends the drag without dropping it. A drag never opens the page.
-  label:
+  labels:
   - breadcrumbs
   - gui
 
@@ -1271,7 +1271,7 @@ r00000270:
   title: Crumb dropped in a project.
   requirement: A requirement's crumb dropped in the outline of a project, on its organize or add/remove view, shall add the requirement there, or move it there with its branch if the project holds it already, and a project's crumb shall be refused.
   description: The same line and highlight as when a row is moved (r00000178) show where it will go, and the change can be undone. A refusal is shown in the red box at the bottom of the page; a project's crumb says that a project cannot be part of a project. A requirement that no longer exists is refused, and a requirement cannot go inside its own branch, as for a row moved.
-  label:
+  labels:
   - breadcrumbs
   - gui
   - project
@@ -1281,7 +1281,7 @@ r00000271:
   title: Links dragged onto the bar.
   requirement: Any boxed link to a requirement or project, on any page, dragged onto the breadcrumbs bar or onto its folded strip, shall put it on top of the bar.
   description: A link is dragged once moved 5 pixels, as a crumb is (r00000269). The bar is outlined while a link is over it, and flashes when it takes one. The index box of a row of a project's outline drags to the bar, while the row's handle still moves the row. Links go to the bar only; only crumbs drop into an outline (r00000270).
-  label:
+  labels:
   - breadcrumbs
   - gui
 
@@ -1290,7 +1290,7 @@ r00000272:
   title: Bar width and folding.
   requirement: The breadcrumbs bar shall start 9rem wide, shall be made wider or narrower by dragging its right edge, shall go back to its starting width when the edge is double-clicked, and shall fold to a thin strip and unfold with the arrow at its top.
   description: The width and whether the bar is folded are kept (r00000273), so every page shows the bar as the user left it.
-  label:
+  labels:
   - breadcrumbs
   - gui
 
@@ -1299,7 +1299,7 @@ r00000274:
   title: Projects apart from requirements.
   requirement: The breadcrumbs bar shall show the projects on its stack above the requirements, each group under a small heading, and at most 10 projects.
   description: Each group is newest first. A group with nothing in it is not shown, heading included. Projects beyond the tenth, like crumbs that do not fit (r00000267), stay on the stack in their order, so that a delete still goes to the right page (r00000268).
-  label:
+  labels:
   - breadcrumbs
   - gui
 
@@ -1308,7 +1308,7 @@ r00000275:
   title: Crumbs stay in place.
   requirement: The crumbs of the breadcrumbs bar shall be at the same height on every page, whether or not the page has a second menu.
   description: The second menu is always the same height, and on a page without one the bar keeps that room empty at its top. The page beside the bar is not moved.
-  label:
+  labels:
   - breadcrumbs
   - gui
 
@@ -1318,7 +1318,7 @@ r00000277:
   requirement: The index box of a row of a project's outline, on its organize, add/remove and config views, shall open the requirement's page as part of that project.
   description: The page is the requirement page, with what it adds being about the project. Its address is r00000278, and its second menu, with Previous and Next, r00000279. It counts as a visit to the requirement on the breadcrumbs (r00000268), and Delete goes to the top of the breadcrumbs as on the plain page (r00000234). Requirements not in the project keep their plain link.
   component: requirement detail
-  label:
+  labels:
   - gui
   - project
   - requirement editing
@@ -1328,7 +1328,7 @@ r00000278:
   title: Requirement in a project address.
   requirement: The page of a requirement as part of a project shall be served at /requirement/ followed by its r index, a slash and the p index of the project.
   description: For example, /requirement/r00000001/ followed by the p index of the project. If the project does not exist or does not hold the requirement, or the p index is not valid, the browser is sent to the requirement's own page (r00000092).
-  label:
+  labels:
   - gui
   - project
 
@@ -1337,7 +1337,7 @@ r00000279:
   title: Second menu in a project.
   requirement: The second menu of a requirement page shown as part of a project shall read Project and its p index as a link to the project, Requirement and its r index, its number in the project's outline, its line out of the number of lines of the outline, and Previous and Next buttons, separated by dividers.
   description: For example, Project and the p index | Requirement r00000025 | 1.2.3 | 15/120 | Previous Next. The names are bold, as in other second menus (r00000252). Previous and Next follow r00000280; in a project they follow every row of the outline from top to bottom, including the rows inside collapsed branches, and the line counts in the same order.
-  label:
+  labels:
   - gui
   - project
 
@@ -1346,16 +1346,16 @@ r00000280:
   title: Previous and next in a list.
   requirement: Wherever a page shows one item of an ordered list, it shall have Previous and Next buttons, and the keys F9 and F10, that open the item before or after it in the list, after sending any change not yet sent.
   description: Previous is grayed out on the first item and Next on the last, and the keys then do nothing. The keys work everywhere on the page, also inside a text box. The first such list is a project's outline, stepped through from the requirement page shown as part of the project (r00000279).
-  label:
+  labels:
   - gui
 
 r00000282:
   type: interface
   title: Config page.
-  requirement: There shall be a Config page at /config that edits the configuration, with the sections Types, Labels, Server, Directories and Indexes, in that order, on one page.
-  description: The menu item is r00000283 and the second menu is r00000284. Changes are saved as they are made (r00000285). Other open pages learn of a change (r00000295).
+  requirement: There shall be a Config page at /config that edits the configuration, with the sections Requirements, Labels, Server, Directories and Indexes, in that order, on one page; the Requirements section shall hold the subsections Fields, Type, one for the options of each select field, Lists and Pop-up, in that order.
+  description: The subsections are not in the second menu; its Requirements link leads to them. The option subsections are r00000316. Section headings are larger than subsection headings, so the sections stand apart. The menu item is r00000283 and the second menu is r00000284. Changes are saved as they are made (r00000285). Other open pages learn of a change (r00000295).
   component: config page
-  label:
+  labels:
   - configuration
   - gui
 
@@ -1364,7 +1364,7 @@ r00000283:
   title: Config menu item.
   requirement: The top menu of every page shall have a Config item, after Projects and before rNew, that opens the Config page.
   description: It is marked on the Config page, like the other items (r00000249).
-  label:
+  labels:
   - configuration
   - gui
 
@@ -1373,7 +1373,7 @@ r00000284:
   title: Config page second menu.
   requirement: The Config page shall have a second menu that starts with Config, followed by a link to each section; a link shall scroll its section to the top of the page where the page is long enough, and the menu shall underline the section at the top while the page scrolls.
   description: Config is bold and is not a link (r00000252). Near the end of the page, where the last sections cannot reach the top, the link clicked last stays underlined until the page is scrolled some other way.
-  label:
+  labels:
   - configuration
   - gui
 
@@ -1382,17 +1382,17 @@ r00000285:
   title: Config changes saved as they are made.
   requirement: A change on the Config page shall be saved as it is made, and a change the server refuses shall give its box a red border and show the reason in the problem box at the bottom of the page.
   description: A text box is sent a second after typing stops, when it is left and on Enter. A switch, a color or a drag is sent at once. Ctrl+Z and Ctrl+Shift+Z undo and redo the changes made on the page (r00000149), as on the editing pages.
-  label:
+  labels:
   - configuration
   - gui
   - undo
 
 r00000286:
   type: interface
-  title: Types section.
-  requirement: The Types section shall list the requirement types in their order, each in a row with a handle, its name in a box, its color, how many requirements are of the type and a Remove button, followed by an Add type button.
+  title: Type subsection.
+  requirement: The Type subsection shall list the requirement types in their order, each in a row with a handle, its name in a box, its color, how many requirements are of the type and a Remove button, followed by an Add type button.
   description: A type is dragged by its handle to a new place in the list. Add type adds a type at the end, named new type, or new type 2 and so on when that is taken, with its name box ready for typing. The Remove button is faint red, and is grayed out when only one type is left.
-  label:
+  labels:
   - configuration
   - gui
   - requirement type
@@ -1402,7 +1402,7 @@ r00000287:
   title: Type names.
   requirement: A type name shall use letters, digits, dashes and spaces, and no two types shall have the same name ignoring case; renaming a type shall rename it in its requirements, its file and its color.
   description: Spaces are removed from both ends and repeated spaces become one. A name left empty, or one already used, is refused (r00000285).
-  label:
+  labels:
   - configuration
   - requirement type
 
@@ -1411,7 +1411,7 @@ r00000288:
   title: Removing a type.
   requirement: Removing a type that requirements use shall first ask, in a small dialog, which type to move them to; the last type shall not be removed.
   description: The dialog says how many requirements are moved, and Cancel leaves everything as it was. A type no requirement uses is removed at once, and its empty file is deleted (r00000298).
-  label:
+  labels:
   - configuration
   - requirement type
 
@@ -1420,7 +1420,7 @@ r00000289:
   title: Type colors from named colors.
   requirement: Each type shall have a color, chosen from a list of the named CSS colors ordered lightest first and then by hue.
   description: Each color in the list is shown in itself, with dark text on the light colors and light text on the dark ones, and a swatch beside the list shows the color chosen. The grey spellings are left out, as each has a gray twin. A color from the file that is not in the list is shown first.
-  label:
+  labels:
   - configuration
   - gui
   - requirement type
@@ -1430,7 +1430,7 @@ r00000290:
   title: Colors of new types.
   requirement: A new type shall take the first of the colors lightyellow, honeydew, azure, aliceblue, lavender and lavenderblush that no type has, and when every one is taken, they shall be used again in turn.
   description: The default configuration keeps its own colors (r00000194).
-  label:
+  labels:
   - configuration
   - requirement type
 
@@ -1439,7 +1439,7 @@ r00000291:
   title: Label rules section.
   requirement: The Labels section shall have a switch for each label rule, lower case and dash only; turning a rule on shall list every label it would change, and those merged with another, for the user to confirm, and then rewrite the labels of every requirement.
   description: For example, Data Storage → data storage (merged). If no label changes, it is turned on without asking. Turning a rule off changes no label. The rewrite can be undone (r00000285).
-  label:
+  labels:
   - configuration
   - label
 
@@ -1448,7 +1448,7 @@ r00000292:
   title: Port on the Config page.
   requirement: The Server section shall set the port, a number from 1024 to 65535, which is used the next time littleR starts.
   description: A note below it says so. The ports below 1024 are for the system.
-  label:
+  labels:
   - configuration
   - server
 
@@ -1457,7 +1457,7 @@ r00000293:
   title: Code path on the Config page.
   requirement: The Directories section shall set the code path, relative to the folder that holds the requirements folder, and warn when that folder does not exist.
   description: A path to a folder that does not exist is still saved.
-  label:
+  labels:
   - configuration
 
 r00000294:
@@ -1465,6 +1465,167 @@ r00000294:
   title: Indexes on the Config page.
   requirement: The Indexes section shall show the last r index and the last p index given, which cannot be changed.
   description: A note says that indexes are never used again.
-  label:
+  labels:
   - configuration
   - index
+
+r00000300:
+  type: interface
+  title: Requirement fields are configured.
+  requirement: The fields list of the [requirements] section of the configuration shall name the fields of a requirement, in the order of the requirement pages and of each requirement in the requirement files.
+  description: 'The default fields are type, title, requirement, description, component and labels. A fixed field (r00000301) left out of the list is added at the end, with a problem reported. Example: fields = ["type", "title", "requirement", "description", "component", "labels"].'
+  component: config
+  labels:
+  - configuration
+  - requirement field
+
+r00000301:
+  type: interface
+  title: Fixed fields.
+  requirement: The fields type, requirement, component and labels shall always be fields; they can be moved in the list but not renamed or removed, and shall have no [field] table.
+  description: Type is a select field whose options are the types, and is always required. Requirement is long text and always required. Component is one line of text and labels a list of labels; neither can be required. A [field] table for a fixed field is a problem.
+  component: config
+  labels:
+  - configuration
+  - requirement field
+
+r00000302:
+  type: interface
+  title: Field tables.
+  requirement: Every listed field other than a fixed one shall have a [field.<name>] table in the configuration, with its format, select, text or long text, its options if it is a select field, and whether it is required.
+  description: 'Text is one line, long text keeps its lines. options, required and default (r00000317) can be left out; required is then false. A listed field without a table is a problem, and takes a text table; a table for a field not in the list is a problem. Example: [field.priority] with format = "select" and options = ["high", "low"].'
+  component: config
+  labels:
+  - configuration
+  - requirement field
+
+r00000303:
+  type: interface
+  title: Field names.
+  requirement: A field name shall use letters, digits, dashes and single spaces, no two fields shall have the same name ignoring case, and the name shall be the field's key in the requirement files.
+  description: The name label is refused, since it was the old key of the labels (r00000306). Pages show the name with a capital first letter.
+  component: config
+  labels:
+  - configuration
+  - requirement field
+
+r00000304:
+  type: interface
+  title: Select field options.
+  requirement: The value of a select field shall be empty or one of its options, which are listed in the order they are offered.
+  description: Options are not empty, and not listed twice. A value that is not an option is a warning when the requirements are loaded, and is refused when a requirement is edited to have it.
+  component: config
+  labels:
+  - configuration
+  - requirement field
+
+r00000305:
+  type: interface
+  title: Columns and pop-up fields.
+  requirement: The columns and pop-up lists of the [requirements] section shall name, in order, the fields shown as columns of the Requirements list and the project lists, and the fields shown in the pop-up.
+  description: The default columns are type, title, component and labels, and the default pop-up fields are type, title and requirement. Naming a field that is not listed, or one twice, is a problem.
+  component: config
+  labels:
+  - configuration
+  - requirement field
+
+r00000306:
+  type: interface
+  title: Labels key.
+  requirement: The labels of a requirement shall be written in the requirement files under the key labels.
+  description: A file that has them under the old key label is still read, with a warning, and is written back with labels.
+  component: config
+  labels:
+  - configuration
+  - data storage
+  - label
+
+r00000310:
+  type: interface
+  title: Fields section.
+  requirement: The Fields subsection of the Config page shall list the fields in order, each with a handle to drag it, its name, its format, a required switch, how many requirements have a value in it and Remove, and a + Add field button.
+  description: A fixed field's row is shaded gray, set apart from the fields that can be changed, and shows its name and what it holds as plain text, with no Remove; type and requirement say always in place of the switch, and component and labels have neither. The switch has no text beside it. + Add field adds a text field named new field (or new field 2 and so on) and puts the cursor in its name. The options of a select field are in a subsection of their own (r00000316).
+  component: config page
+  labels:
+  - configuration
+  - gui
+  - requirement field
+
+r00000311:
+  type: interface
+  title: Field changes that lose values ask first.
+  requirement: On the Fields section, removing a field that requirements have values in, or making a long text field one line where some values have several lines, shall first say how many requirements it changes, for the user to confirm.
+  description: Turning required on lists the requirements with no value in the field, up to 20, for the user to confirm; they are not changed. Each of these changes can be undone.
+  component: config page
+  labels:
+  - configuration
+  - gui
+  - requirement field
+
+r00000312:
+  type: interface
+  title: Lists and Pop-up subsections.
+  requirement: The Lists and Pop-up subsections of the Config page shall each list every field with a check box and a handle, the checked fields first in the order shown, so that checking, unchecking and dragging sets the columns of the lists and the fields of the pop-up.
+  description: The unchecked fields follow in the order of the fields.
+  component: config page
+  labels:
+  - configuration
+  - gui
+  - requirement field
+
+r00000313:
+  type: interface
+  title: Requirement named by its text when it has no title.
+  requirement: Where a requirement's title is shown, in the lists, the project outline and the pop-up, a requirement with no title, or no title field, shall be shown by its requirement text instead.
+  description: In the pop-up the requirement text is shown in place of the title only when the pop-up does not show the requirement field already.
+  labels:
+  - gui
+  - requirement field
+
+r00000314:
+  type: interface
+  title: Column headers on the Type and Fields lists.
+  requirement: The Type and Fields lists of the Config page shall each have a row of bold column headers above them, lined up with the columns of their rows.
+  description: The Type headers are Name and Color; the Fields headers are Name, Format and Required. The handles, the counts of requirements and the Remove buttons have no header.
+  component: config page
+  labels:
+  - configuration
+  - gui
+
+r00000316:
+  type: interface
+  title: Option subsections.
+  requirement: The Requirements section of the Config page shall have a subsection for each select field, after Type and in the order of the fields, named after the field and listing its options, each with a handle, its name, a default choice, how many requirements have it and Remove, followed by + Add option and, when the field has a default, No default.
+  description: The columns have bold headers Option and Default. Options are edited like the types (r00000286). Renaming an option renames it in every requirement. Removing an option some requirements have first asks, in a small dialog, which option to give them, or none. Choosing a default lists the requirements with no value, by count, for the user to confirm before they are given it; the default cannot be dragged from the top, and no option can be dragged above it. No default leaves the field without one and changes no requirement.
+  component: config page
+  labels:
+  - configuration
+  - gui
+  - requirement field
+
+r00000317:
+  type: interface
+  title: Default option.
+  requirement: A select field may name one of its options as its default, which shall always be its first option.
+  description: 'The first option is not a default unless named as one. A default that is not one of the options is a problem, and is dropped. Example: default = "medium" in [field.priority].'
+  component: config
+  labels:
+  - configuration
+  - requirement field
+
+r00000319:
+  type: interface
+  title: Create looks disabled.
+  requirement: While the New Requirement page cannot create the requirement, its Create button shall be plainly gray and faded, with a not-allowed cursor, and green once it can.
+  component: add requirement
+  labels:
+  - gui
+  - requirement editing
+
+r00000320:
+  type: interface
+  title: Boxed values in pop-ups.
+  requirement: A requirement's pop-up shall show the value of its type and of each select field as a box with no field name, and boxes of fields next to each other in the pop-up's order shall share one line.
+  description: A select value's box looks like its box in the list filters; the type's has its color (r00000254). A select field with no value is left out. The line wraps when the boxes do not fit.
+  labels:
+  - gui

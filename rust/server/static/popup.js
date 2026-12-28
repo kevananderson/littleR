@@ -1,16 +1,16 @@
 // The pop-up over a requirement's title or r index: resting the mouse on one
-// for half a second shows the requirement's type, title and requirement near
-// the mouse. It goes away when the mouse leaves, when the page scrolls, on a
+// for half a second shows, near the mouse, the fields of the requirement the
+// config's pop-up names, in its order. It goes away when the mouse leaves, when the page scrolls, on a
 // click or key, and while a requirement is dragged.
 //
 // The parts that show it are of two kinds:
-// - a part with the class `has-pop`, inside a row whose data gives the
-//   title, as HTML with its r indexes boxed, and the requirement
-//   (`data-title`, `data-requirement`), and which shows the type in a
-//   `.type-badge`;
-// - any other boxed link to a requirement or a project (`a.index-badge`),
-//   whose pop-up the server gives at its address followed by `/summary`. A
-//   project's pop-up shows its name and how many requirements it holds.
+// - a part with the class `has-pop`, inside a row with the requirement's r
+//   index (`data-r`);
+// - any other boxed link to a requirement or a project (`a.index-badge`).
+// The server gives what the pop-up shows at the requirement's or project's
+// address followed by `/summary`, asked each time the pop-up is shown, so it
+// is always current. A project's pop-up shows its name and how many
+// requirements it holds.
 //
 // It is on every page.
 "use strict";
@@ -39,48 +39,67 @@
     popup.classList.add("d-none");
   }
 
-  // What each summary address answered, kept for the life of the page.
-  const summaries = new Map();
-
-  // The address that answers what the pop-up shows of a boxed link, or null.
+  // The address that answers what the pop-up shows, or null.
   function summaryAddress(target) {
+    if (target.classList.contains("has-pop")) {
+      const r = target.closest("[data-r]")?.dataset.r;
+      return r ? `/requirement/${r}/summary` : null;
+    }
     const href = target.getAttribute("href") ?? "";
     // A requirement shown as part of a project has the summary of the requirement.
     const found = href.match(/^\/(requirement\/r\d{8}|project\/p\d{6})(\/p\d{6})?$/);
     return found ? `/${found[1]}/summary` : null;
   }
 
-  // Fill the pop-up with a requirement: its type box, its title (HTML made by
-  // the server, with its r indexes boxed) and its requirement.
-  function fillRequirement(badge, title, text) {
+  // Fill the pop-up with a requirement's fields, each as the server made
+  // its HTML: the type and select fields as boxes with no names, those next
+  // to each other on one line, the title in bold, the requirement as it is,
+  // the labels as theirs, and any other field after its name.
+  function fillRequirement(summary) {
     popup.replaceChildren();
-    if (badge) {
-      badge.classList.add("mb-1");
-      popup.append(badge);
+    let boxes = null; // the line the last boxes went on, while boxes follow each other
+    for (const field of summary.fields) {
+      if (field.kind === "type" || field.kind === "select") {
+        if (!field.text) continue;
+        if (!boxes) {
+          boxes = document.createElement("div");
+          boxes.className = "d-flex flex-wrap gap-1 mb-1";
+          if (popup.childElementCount) boxes.classList.add("mt-1");
+          popup.append(boxes);
+        }
+        const badge = document.createElement("span");
+        if (field.kind === "type") {
+          badge.className = "badge border text-body type-badge";
+          badge.style.cssText = summary.style;
+        } else {
+          badge.className = "badge component-badge";
+        }
+        badge.innerHTML = field.html;
+        boxes.append(badge);
+        continue;
+      }
+      const part = document.createElement("div");
+      if (field.kind === "title") {
+        part.className = "fw-bold";
+        part.innerHTML = field.html || '<em class="fw-normal text-body-secondary">(no title)</em>';
+      } else if (field.kind === "labels") {
+        part.innerHTML = field.html;
+      } else {
+        if (!field.html) continue;
+        part.style.whiteSpace = "pre-wrap";
+        if (field.kind !== "requirement") {
+          // A small space sets a named field apart from the text above it.
+          part.className = "mt-1";
+          const name = document.createElement("span");
+          name.className = "fw-bold fst-italic";
+          name.textContent = `${field.label}: `;
+          part.append(name);
+        }
+        part.insertAdjacentHTML("beforeend", field.html);
+      }
+      boxes = null;
+      popup.append(part);
     }
-    const heading = document.createElement("div");
-    heading.className = "fw-bold";
-    if (title) heading.innerHTML = title;
-    else heading.innerHTML = '<em class="fw-normal text-body-secondary">(no title)</em>';
-    popup.append(heading);
-    if (text) {
-      const body = document.createElement("div");
-      body.style.whiteSpace = "pre-wrap";
-      body.textContent = text;
-      popup.append(body);
-    }
-  }
-
-  // Fill the pop-up from the row of `target`; false if there is nothing to show.
-  function fillFromRow(target) {
-    const row = target.closest("[data-r]");
-    if (!row) return false;
-    const badge = row.querySelector(".type-badge");
-    const title = row.dataset.title ?? "";
-    const text = row.dataset.requirement ?? "";
-    if (!badge && !title && !text) return false;
-    fillRequirement(badge?.cloneNode(true), title, text);
-    return true;
   }
 
   // Fill the pop-up from what a summary address answered.
@@ -95,24 +114,18 @@
       popup.append(heading, count);
       return;
     }
-    const badge = document.createElement("span");
-    badge.className = "badge border text-body type-badge";
-    badge.style.cssText = summary.style;
-    badge.textContent = summary.type;
-    fillRequirement(badge, summary.title, summary.requirement);
+    fillRequirement(summary);
   }
 
-  // The summary of a boxed link, asked of the server the first time.
+  // What the pop-up shows, asked of the server every time, never kept, so
+  // that a change made anywhere shows at once. Null if it cannot be had.
   async function summaryOf(address) {
-    if (!summaries.has(address)) {
-      summaries.set(
-        address,
-        fetch(address)
-          .then((response) => (response.ok ? response.json() : null))
-          .catch(() => null),
-      );
+    try {
+      const response = await fetch(address, { cache: "no-store" });
+      return response.ok ? await response.json() : null;
+    } catch (error) {
+      return null;
     }
-    return summaries.get(address);
   }
 
   // Put the pop-up below and right of the mouse, inside the window.
@@ -132,14 +145,12 @@
     popupTimer = null;
     const target = popupTarget;
     if (!target || document.body.classList.contains("dragging")) return;
-    if (target.classList.contains("has-pop")) {
-      if (!fillFromRow(target)) return;
-    } else {
-      const summary = await summaryOf(summaryAddress(target));
-      // The mouse may have left while the server answered.
-      if (!summary || popupTarget !== target) return;
-      fillFromSummary(summary);
-    }
+    const address = summaryAddress(target);
+    if (!address) return;
+    const summary = await summaryOf(address);
+    // The mouse may have left while the server answered.
+    if (!summary || popupTarget !== target) return;
+    fillFromSummary(summary);
     popup.classList.remove("d-none");
     placePopup();
   }

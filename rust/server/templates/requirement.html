@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "field_box.html" as boxes %}
 {% block title %}{{ r }} - littleR{% endblock %}
 {% block requirements_active %} active{% endblock %}
 {% block submenu %}
@@ -25,58 +26,26 @@
 <p class="text-body-secondary">Changes are made as you type, and saved to the files within a second.
 Ctrl+Z undoes a change made on this page, and Ctrl+Shift+Z redoes it (⌘Z and ⌘⇧Z on a Mac).</p>
 
-<form data-part="text" action="/requirement/{{ r }}/text" data-undo="/requirement/{{ r }}/undo" data-redo="/requirement/{{ r }}/redo" method="post" class="mb-4">
-  <div class="mb-3">
-    <label for="type" class="form-label">Type</label>
-    <select id="type" name="type" class="form-select" style="{{ type_style }}">
-      {% for (kind, style) in types %}
-      <option value="{{ kind }}" style="{{ style }}"{% if *kind == requirement.kind %} selected{% endif %}>{{ kind }}</option>
-      {% endfor %}
-    </select>
+<form id="text-form" data-part="text" action="/requirement/{{ r }}/text" data-undo="/requirement/{{ r }}/undo" data-redo="/requirement/{{ r }}/redo" method="post"></form>
+<div class="mb-4">
+{% for field in fields %}
+{% if field.kind == "labels" %}
+<div class="mb-3">
+  <div class="form-label">{{ field.label }}</div>
+  <div id="labels" class="mb-2">
+  {% include "labels.html" %}
   </div>
-  <div class="mb-3">
-    <label for="title" class="form-label">Title</label>
-    <div class="d-flex gap-3">
-      <input id="title" name="title" class="form-control" value="{{ requirement.title }}" data-indexes="r" data-refuse="p">
-      <div class="index-links" data-for="title"></div>
-    </div>
-  </div>
-  <div class="mb-3">
-    <label for="requirement" class="form-label">Requirement</label>
-    <textarea id="requirement" name="requirement" class="form-control" rows="3" data-refuse="r p empty">{{ requirement.requirement }}</textarea>
-  </div>
-  <div class="mb-3">
-    <label for="description" class="form-label">Description</label>
-    <div class="d-flex gap-3">
-      <textarea id="description" name="description" class="form-control" rows="3" data-indexes="r" data-refuse="p">{{ requirement.description }}</textarea>
-      <div class="index-links" data-for="description"></div>
-    </div>
-  </div>
-  <div class="mb-3">
-    <label for="assumptions" class="form-label">Assumptions</label>
-    <div class="d-flex gap-3">
-      <textarea id="assumptions" name="assumptions" class="form-control" rows="2" data-indexes="r" data-refuse="p">{{ requirement.assumptions }}</textarea>
-      <div class="index-links" data-for="assumptions"></div>
-    </div>
-  </div>
-  <div class="mb-3">
-    <label for="component" class="form-label">Component</label>
-    <div class="d-flex gap-3">
-      <input id="component" name="component" class="form-control" value="{{ requirement.component }}" data-indexes="r" data-refuse="p">
-      <div class="index-links" data-for="component"></div>
-    </div>
-  </div>
-</form>
-
-<h2 class="h5">Labels</h2>
-<div id="labels" class="mb-3">
-{% include "labels.html" %}
+  <form data-part="add-label" data-replace="labels" action="/requirement/{{ r }}/labels/add" method="post" class="d-flex gap-2" style="max-width: 30rem">
+    <label for="new-label" class="visually-hidden">New label</label>
+    <input id="new-label" name="label" class="form-control" placeholder="New label" data-indexes="r">
+    <button type="submit" class="btn btn-secondary">Add</button>
+  </form>
 </div>
-<form data-part="add-label" data-replace="labels" action="/requirement/{{ r }}/labels/add" method="post" class="d-flex gap-2" style="max-width: 30rem">
-  <label for="new-label" class="visually-hidden">New label</label>
-  <input id="new-label" name="label" class="form-control" placeholder="New label" data-indexes="r">
-  <button type="submit" class="btn btn-secondary">Add</button>
-</form>
+{% else %}
+{% call boxes::field_box(field, "text-form") %}{% endcall %}
+{% endif %}
+{% endfor %}
+</div>
 
 <div class="mt-5 mb-3 d-flex justify-content-end">
   <button type="button" id="delete" class="btn btn-sm delete-button" data-delete="/requirement/{{ r }}/delete" data-projects="{{ projects }}">Delete</button>

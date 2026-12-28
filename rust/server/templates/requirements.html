@@ -5,60 +5,43 @@
 {% block content %}
 <h1>Requirements</h1>
 <div id="requirements-scroll">
-<table class="table table-striped table-hover" id="requirements">
+<table class="table table-striped table-hover" id="requirements" style="width: {{ width }}rem">
   <colgroup>
     <col data-column="r" style="width: 8rem">
-    <col data-column="type" style="width: 9rem">
-    <col data-column="title" style="width: 28rem">
-    <col data-column="component" style="width: 10rem">
-    <col data-column="label" style="width: 22rem">
+    {% for column in columns %}<col data-column="{{ column.id }}" style="width: {{ column.width }}rem">
+    {% endfor %}
   </colgroup>
   <thead>
     <tr class="filter-bar">
       <td></td>
-      <td><div class="filter-box" id="filter-type">
-        {% for (kind, style) in filters.types %}<button type="button" class="badge border text-body type-badge filter-option" style="{{ style }}" data-column="type" data-value="{{ kind }}" data-order="{{ loop.index }}">{{ kind }}</button>{% endfor %}
-      </div></td>
-      <td></td>
-      <td><div class="filter-box" id="filter-component">
-        {% for component in filters.components %}<button type="button" class="badge component-badge filter-option" data-column="component" data-value="{{ component }}" data-order="{{ loop.index }}">{{ component }}</button>{% endfor %}
-        {% if filters.no_component %}<button type="button" class="badge none-badge filter-option" data-column="component" data-value="" data-order="{{ filters.components.len() + 1 }}">(none)</button>{% endif %}
-      </div></td>
-      <td><div class="filter-box" id="filter-label">
-        {% for label in filters.labels %}<button type="button" class="badge label-badge filter-option" data-column="label" data-value="{{ label }}" data-order="{{ loop.index }}">{{ label }}</button>{% endfor %}
-        {% if filters.no_label %}<button type="button" class="badge none-badge filter-option" data-column="label" data-value="" data-order="{{ filters.labels.len() + 1 }}">(none)</button>{% endif %}
-      </div></td>
+      {% for filter in filters %}<td>{% if filter.filter %}<div class="filter-box" id="filter-{{ filter.id }}">
+        {% for (value, style) in filter.options %}<button type="button" class="badge {{ filter.class }} filter-option"{% if !style.is_empty() %} style="{{ style }}"{% endif %} data-column="{{ filter.id }}" data-value="{{ value }}" data-order="{{ loop.index }}">{{ value }}</button>{% endfor %}
+        {% if filter.none %}<button type="button" class="badge none-badge filter-option" data-column="{{ filter.id }}" data-value="" data-order="{{ filter.options.len() + 1 }}">(none)</button>{% endif %}
+      </div>{% endif %}</td>
+      {% endfor %}
     </tr>
     <tr class="filter-bar">
       <td><button type="button" class="btn btn-sm clear-all d-none" id="clear-all">clear all</button></td>
-      <td><div class="filter-box" id="chosen-type"></div></td>
-      <td></td>
-      <td><div class="filter-box" id="chosen-component"></div></td>
-      <td><div class="filter-box" id="chosen-label"></div></td>
+      {% for filter in filters %}<td>{% if filter.filter %}<div class="filter-box" id="chosen-{{ filter.id }}"></div>{% endif %}</td>
+      {% endfor %}
     </tr>
     <tr class="filter-bar">
       <td></td>
-      <td><div class="filter-english" id="english-type"></div></td>
-      <td></td>
-      <td><div class="filter-english" id="english-component"></div></td>
-      <td><div class="filter-english" id="english-label"></div></td>
+      {% for filter in filters %}<td>{% if filter.filter %}<div class="filter-english" id="english-{{ filter.id }}"></div>{% endif %}</td>
+      {% endfor %}
     </tr>
     <tr>
       <th scope="col" aria-sort="ascending"><button type="button" class="btn btn-link p-0 fw-bold text-body text-decoration-none sort" data-sort="r">Index <span class="sort-arrow">&#9650;</span></button><span class="resize" title="Drag to change the width; double-click to reset it"></span></th>
-      <th scope="col"><button type="button" class="btn btn-link p-0 fw-bold text-body text-decoration-none sort" data-sort="type">Type <span class="sort-arrow"></span></button><span class="resize" title="Drag to change the width; double-click to reset it"></span></th>
-      <th scope="col">Title<span class="resize" title="Drag to change the width; double-click to reset it"></span></th>
-      <th scope="col"><button type="button" class="btn btn-link p-0 fw-bold text-body text-decoration-none sort" data-sort="component">Component <span class="sort-arrow"></span></button><span class="resize" title="Drag to change the width; double-click to reset it"></span></th>
-      <th scope="col">Labels<span class="resize" title="Drag to change the width; double-click to reset it"></span></th>
+      {% for column in columns %}<th scope="col">{% if column.sort %}<button type="button" class="btn btn-link p-0 fw-bold text-body text-decoration-none sort" data-sort="{{ column.id }}">{{ column.label }} <span class="sort-arrow"></span></button>{% else %}{{ column.label }}{% endif %}<span class="resize" title="Drag to change the width; double-click to reset it"></span></th>
+      {% endfor %}
     </tr>
   </thead>
   <tbody>
     {% for row in requirements %}
-    <tr data-r="{{ row.r }}" data-type="{{ row.requirement.kind }}" data-component="{{ row.requirement.component }}" data-title="{% if !row.requirement.title.is_empty() %}{{ row.shown }}{% endif %}" data-requirement="{{ row.requirement.requirement }}">
+    <tr data-r="{{ row.r }}"{% for (column, value) in row.data %} data-{{ column }}="{{ value }}"{% endfor %}>
       <td><a href="/requirement/{{ row.r }}" class="badge index-badge has-pop">{{ row.r }}</a></td>
-      <td><span class="badge border text-body type-badge" style="{{ row.style }}">{{ row.requirement.kind }}</span></td>
-      <td class="has-pop">{{ row.shown|safe }}</td>
-      <td>{{ row.component|safe }}</td>
-      <td>{% for label in row.requirement.label %}<span class="badge label-badge me-1">{{ label }}</span>{% endfor %}</td>
+      {% for cell in row.cells %}<td class="c-{{ cell.id }}{% if cell.pop %} has-pop{% endif %}{% if cell.long %} cell-long{% endif %}">{{ cell.html|safe }}</td>
+      {% endfor %}
     </tr>
     {% endfor %}
   </tbody>
@@ -71,7 +54,8 @@
   #requirements thead, #requirements thead > tr > * { background-color: var(--bs-body-bg); }
   /* The columns keep their widths whatever is shown; the table is as wide as
      its columns, not the page. */
-  #requirements { table-layout: fixed; width: 77rem; border-collapse: separate; border-spacing: 0; }
+  #requirements { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+  #requirements .cell-long { white-space: pre-wrap; }
   #requirements td, #requirements th { overflow-wrap: anywhere; }
   #requirements th { position: relative; }
   .filter-bar td { vertical-align: top; }

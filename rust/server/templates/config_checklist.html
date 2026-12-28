@@ -1,0 +1,6 @@
+{% for (name, id, label, checked) in rows %}
+<div class="type-row check-row" data-field="{{ name }}">
+  <span class="type-handle" title="Drag to change the order" aria-hidden="true">&#9776;</span>
+  <span class="form-check mb-0"><input class="form-check-input check-field" type="checkbox" id="{{ prefix }}-{{ id }}"{% if *checked %} checked{% endif %}><label class="form-check-label" for="{{ prefix }}-{{ id }}">{{ label }}</label></span>
+</div>
+{% endfor %}

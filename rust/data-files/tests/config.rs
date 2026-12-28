@@ -55,6 +55,9 @@ code-path = \"rust\"
 
 [requirements]
 types = [\"service\", \"software\", \"interface\", \"environment\"]
+fields = [\"type\", \"title\", \"requirement\", \"description\", \"component\", \"labels\"]
+columns = [\"type\", \"title\", \"component\", \"labels\"]
+pop-up = [\"type\", \"title\", \"requirement\"]
 
 [server]
 port = 3000
@@ -68,6 +71,12 @@ environment = \"honeydew\"
 interface = \"lavender\"
 service = \"lightgoldenrodyellow\"
 software = \"azure\"
+
+[field.title]
+format = \"text\"
+
+[field.description]
+format = \"long text\"
 "
     );
     assert_eq!((read, problems), (Config::default(), Vec::new()));

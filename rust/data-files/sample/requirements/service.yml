@@ -4,7 +4,7 @@ r00000001:
   requirement: The coffee maker shall brew a pot of coffee on request.
   description: This is the top of the sample project. Its parts are r00000002 and r00000003.
   component: brewer
-  label:
+  labels:
   - brewing
 
 r00000002:
@@ -13,7 +13,7 @@ r00000002:
   requirement: The coffee maker shall keep brewed coffee warm until it is turned off.
   assumptions: The pot stays on the warming plate.
   component: warmer
-  label:
+  labels:
   - brewing
   - safety
 
@@ -22,5 +22,5 @@ r00000003:
   title: Schedule a brew.
   requirement: The user shall be able to set a time for the next brew.
   component: clock
-  label:
+  labels:
   - schedule

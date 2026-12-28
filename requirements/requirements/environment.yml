@@ -3,7 +3,7 @@ r00000011:
   title: Rust implementation.
   requirement: littleR shall be implemented in Rust, as a Cargo workspace in the rust folder.
   description: The Python version is re-implemented in Rust. Each part of the tool is a crate in the workspace.
-  label:
+  labels:
   - rust
   - workspace
 
@@ -12,7 +12,7 @@ r00000013:
   title: Shared dependency versions.
   requirement: Dependency versions shall be defined once in the workspace Cargo.toml, and every crate shall use the workspace definitions.
   description: Crates opt in with name.workspace = true and may add extra features locally. This keeps all crates on the same versions.
-  label:
+  labels:
   - dependencies
   - rust
   - workspace
@@ -21,14 +21,14 @@ r00000037:
   type: environment
   title: Test layout.
   requirement: Integration tests shall be placed in each crate's tests folder, and unit tests shall stay in their modules.
-  label:
+  labels:
   - testing
 
 r00000038:
   type: environment
   title: Just `just` shows available just commands.
   requirement: Running `just` with no arguments shall list the available commands.
-  label:
+  labels:
   - just
   - tooling
 
@@ -37,7 +37,7 @@ r00000039:
   title: Shortcut to run all tests.
   requirement: Running `just test` shall run all the tests in the project.
   description: 'This currently runs:  The Rust tests with `cargo test` in the rust folder. The lint of the requirements with `littleR lint` (for now `lint-only`). '
-  label:
+  labels:
   - just
   - testing
 
@@ -47,7 +47,7 @@ r00000040:
   requirement: The project shall use the just task runner to run common project tasks.
   description: The tasks are defined in a justfile in the repository root.
   component: task-runner
-  label:
+  labels:
   - just
   - tooling
 
@@ -56,7 +56,7 @@ r00000043:
   title: The littleR project.
   requirement: The requirements of littleR itself shall be organized in a littleR project, stored as the first project of its requirements folder.
   description: littleR is using itself to organize its requirements.
-  label:
+  labels:
   - project
 
 r00000067:
@@ -64,7 +64,7 @@ r00000067:
   title: Shortcut to build and run `littler gui`
   requirement: Running `just gui`  shall build and start the gui program, `littler gui`.
   description: Currently we are running `server-only` until littler is created.
-  label:
+  labels:
   - just
   - server
 
@@ -73,7 +73,7 @@ r00000081:
   title: Shortcut to build and run `littler check`
   requirement: Running `just check` shall build and run the check program `littler check`
   description: Currently we are running `check-only` until littler is created.
-  label:
+  labels:
   - just
   - verification
 
@@ -82,7 +82,7 @@ r00000082:
   title: Shortcut to build and run `littler lint`
   requirement: Running `just lint-req`  shall build and start the linting program, `littler lint`.
   description: Currently we are running `lint-only` until littler is created.
-  label:
+  labels:
   - just
   - lint
   - verification
@@ -92,7 +92,7 @@ r00000083:
   title: No test problems in the project requirements.
   requirement: Tests shall not introduce problems in the requirements folder of the repository; a test that needs problems shall create its own files.
   description: The folder holds the real requirements of littleR. A test checks that they have no problems.
-  label:
+  labels:
   - testing
   - verification
 
@@ -101,7 +101,7 @@ r00000129:
   title: Shortcuts duplicated for the `sandbox` folder
   requirement: For every just command that runs a CLI program on the requirements of littleR, named `littler <cmd>`, there shall be a just command that runs `littler <cmd> <sandbox path> that runs the respective command with the sandbox folder as the requirements folder.
   description: 'For example, `just lint-sandbox` builds and runs the `littler lint ../sandbox` program. This targets the sandbox path. Currently the commands are: gui-sandbox, check-sandbox, lint-sandbox and init-sandbox. `init-sandbox` creates the sandbox folder holding the sample of r00000281, and changes nothing if it exists.'
-  label:
+  labels:
   - cli
   - just
 
@@ -110,7 +110,7 @@ r00000143:
   title: Shortcut to build and run `littler init`
   requirement: Running `just init` shall build and run the initialization program `littler init`
   description: This creates the requirements folder, its subfolders, and the default files.
-  label:
+  labels:
   - just
   - setup
 
@@ -118,7 +118,7 @@ r00000176:
   type: environment
   title: Shortcut to lint the whole project.
   requirement: Running `just lint` shall run `clippy` on the Rust code, failing on any warning, and then run `littler lint` on the requirements of littleR.
-  label:
+  labels:
   - just
   - lint
   - testing
@@ -128,7 +128,7 @@ r00000177:
   title: Shortcut to format the whole project.
   requirement: Running just fmt shall format the Rust code with cargo fmt, and every Markdown file in the repository except those in python/ with prettier.
   description: Prettier on the PATH is used if there is one, otherwise the copy in VS Code's Prettier extension, run by VS Code, so Node is not needed. When neither is found, just fmt says so and formats only the Rust code. The files prettier skips are listed in .prettierignore.
-  label:
+  labels:
   - just
   - setup
 
@@ -137,6 +137,6 @@ r00000238:
   title: A Sandbox folder used for developer testing.
   requirement: Developers shall use "sandbox" on the root of this project to build and test the program.
   description: Empty folders are not saved in git, so the sandbox folder only appears in .gitignore. This integration is supported by just task-runner shortcuts to run key features on the sandbox folder. `just init-sandbox` fills a new sandbox with sample requirements to try things on (r00000281).
-  label:
+  labels:
   - git
   - testing

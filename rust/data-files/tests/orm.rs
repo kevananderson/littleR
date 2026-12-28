@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use data_files::project::Node;
-use data_files::requirement::load_all;
+use data_files::requirement::load_all_with_config;
 use data_files::{project, Config, Error, Item, Orm, PIndex, RIndex, Requirements};
 
 /// The crate lives in `rust/data-files`; the `requirements` folder is two
@@ -51,7 +51,7 @@ async fn reports_missing_requirements_dir() {
 fn project_requirements() -> Requirements {
     let dir = crate_dir().join("../../requirements/requirements");
     let config = Config::load(&project_config_file(), &mut Vec::new());
-    load_all(&dir, &config.requirements.types, &mut Vec::new())
+    load_all_with_config(&dir, &config, &mut Vec::new())
 }
 
 #[tokio::test]
@@ -143,7 +143,7 @@ fn r(n: u32) -> RIndex {
 async fn retitle(orm: &Orm, n: u32, title: &str) {
     let title = title.to_string();
     orm.change_requirement(r(n), "test", move |req| {
-        req.title = title;
+        req.set_field("title", title);
         Ok(())
     })
     .await
@@ -156,10 +156,10 @@ async fn actor_changes_a_requirement() {
     let orm = folder.orm();
     let r = r(1);
     let mut changed = orm.requirement(r).await.unwrap().unwrap();
-    changed.title = "Changed by a test".into();
+    changed.set_field("title", "Changed by a test".into());
     let answer = orm
         .change_requirement(r, "test", |req| {
-            req.title = "Changed by a test".into();
+            req.set_field("title", "Changed by a test".into());
             Ok(())
         })
         .await
@@ -170,7 +170,7 @@ async fn actor_changes_a_requirement() {
     // An invalid or refused change, or a missing requirement, changes nothing.
     let err = orm
         .change_requirement(r, "test", |req| {
-            req.title = "Not kept".into();
+            req.set_field("title", "Not kept".into());
             req.requirement.clear();
             Ok(())
         })
@@ -179,7 +179,7 @@ async fn actor_changes_a_requirement() {
     assert!(matches!(err, Error::InvalidRequirement { .. }), "{err}");
     let err = orm
         .change_requirement(r, "test", |req| {
-            req.title = "Not kept".into();
+            req.set_field("title", "Not kept".into());
             Err("no".into())
         })
         .await
@@ -287,15 +287,22 @@ async fn changes_are_written_when_every_handle_is_dropped() {
 async fn changes_are_undone_and_redone_in_their_scope() {
     let folder = TempFolder::new("undo");
     let orm = folder.orm();
-    let title = |orm: Orm, n| async move { orm.requirement(r(n)).await.unwrap().unwrap().title };
+    let title = |orm: Orm, n| async move {
+        orm.requirement(r(n))
+            .await
+            .unwrap()
+            .unwrap()
+            .title()
+            .to_string()
+    };
     orm.change_requirement(r(1), "page 1", |req| {
-        req.title = "A".into();
+        req.set_field("title", "A".into());
         Ok(())
     })
     .await
     .unwrap();
     orm.change_requirement(r(2), "page 2", |req| {
-        req.title = "B".into();
+        req.set_field("title", "B".into());
         Ok(())
     })
     .await
@@ -316,7 +323,7 @@ async fn changes_are_undone_and_redone_in_their_scope() {
         panic!("a requirement should be undone");
     };
     assert_eq!(
-        (undone, now.kind.as_str(), now.title.as_str()),
+        (undone, now.kind.as_str(), now.title()),
         (r(1), "service", "A")
     );
     orm.undo("page 1").await.unwrap().unwrap();
@@ -329,7 +336,7 @@ async fn changes_are_undone_and_redone_in_their_scope() {
     assert_eq!(title(orm.clone(), 1).await, "A");
     // A new change on the page ends its redo.
     orm.change_requirement(r(1), "page 1", |req| {
-        req.title = "C".into();
+        req.set_field("title", "C".into());
         Ok(())
     })
     .await
@@ -346,7 +353,7 @@ async fn a_change_made_elsewhere_is_not_undone() {
     let orm = folder.orm();
     for (scope, title) in [("page", "A"), ("elsewhere", "B")] {
         orm.change_requirement(r(1), scope, move |req| {
-            req.title = title.into();
+            req.set_field("title", title.into());
             Ok(())
         })
         .await
@@ -354,7 +361,7 @@ async fn a_change_made_elsewhere_is_not_undone() {
     }
     let err = orm.undo("page").await.unwrap_err();
     assert!(matches!(err, Error::InvalidRequirement { .. }), "{err}");
-    assert_eq!(orm.requirement(r(1)).await.unwrap().unwrap().title, "B");
+    assert_eq!(orm.requirement(r(1)).await.unwrap().unwrap().title(), "B");
 }
 
 fn p1() -> PIndex {
@@ -412,7 +419,7 @@ async fn a_new_requirement_gets_the_next_index() {
     let new = |kind: &str, text: &str| data_files::Requirement {
         kind: kind.into(),
         requirement: text.into(),
-        label: ["b".to_string(), "a".to_string()].into(),
+        labels: ["b".to_string(), "a".to_string()].into(),
         ..Default::default()
     };
     // Refused: no requirement text, or a type that is not configured.
@@ -438,7 +445,7 @@ async fn a_new_requirement_gets_the_next_index() {
     orm.write_changes().await.unwrap();
     assert_eq!(
         folder.read("software"),
-        "r00000003:\n  type: software\n  requirement: Three.\n  label:\n  - a\n  - b\n"
+        "r00000003:\n  type: software\n  requirement: Three.\n  labels:\n  - a\n  - b\n"
     );
     // A deleted index is not used again.
     orm.delete_requirement(r(3)).await.unwrap();
@@ -562,7 +569,7 @@ async fn labels_follow_the_label_rules() {
     .unwrap();
     std::fs::write(
         folder.0.join("requirements/service.yml"),
-        "r00000001:\n  type: service\n  requirement: One.\n  label:\n  - Menu/GUI\n  - ok\n\nr00000002:\n  type: service\n  requirement: Two.\n",
+        "r00000001:\n  type: service\n  requirement: One.\n  labels:\n  - Menu/GUI\n  - ok\n\nr00000002:\n  type: service\n  requirement: Two.\n",
     )
     .unwrap();
     let orm = folder.orm();
@@ -572,12 +579,12 @@ async fn labels_follow_the_label_rules() {
         problems.iter().any(|p| p.title == "the label `Menu/GUI` of r00000001 does not follow the label rules"),
         "{problems:?}"
     );
-    let labels = |orm: Orm, n| async move { orm.requirement(r(n)).await.unwrap().unwrap().label };
+    let labels = |orm: Orm, n| async move { orm.requirement(r(n)).await.unwrap().unwrap().labels };
     assert!(labels(orm.clone(), 1).await.contains("Menu/GUI"));
 
     // A new label follows the rules.
     orm.change_requirement(r(2), "test", |req| {
-        req.label.insert("Big Deal!".into());
+        req.labels.insert("Big Deal!".into());
         Ok(())
     })
     .await
@@ -593,7 +600,7 @@ async fn labels_follow_the_label_rules() {
     orm.write_changes().await.unwrap();
     let written = folder.read("service");
     assert!(
-        written.contains("  label:\n  - menu-gui\n  - ok\n"),
+        written.contains("  labels:\n  - menu-gui\n  - ok\n"),
         "{written}"
     );
     // Cleaning is not a change of a page, so it is not undone.
@@ -608,16 +615,16 @@ async fn indexes_are_expanded_and_checked() {
     let folder = TempFolder::new("indexes");
     let orm = folder.orm();
     let changed = (orm.change_requirement(r(2), "test", |req| {
-        req.title = "Like r1".into();
-        req.description = "See r12 and r0.".into();
-        req.label.insert("r3".into());
+        req.set_field("title", "Like r1".into());
+        req.set_field("description", "See r12 and r0.".into());
+        req.labels.insert("r3".into());
         Ok(())
     }))
     .await
     .unwrap();
-    assert_eq!(changed.title, "Like r00000001");
-    assert_eq!(changed.description, "See r00000012 and r0.");
-    assert!(changed.label.contains("r00000003"));
+    assert_eq!(changed.title(), "Like r00000001");
+    assert_eq!(changed.field("description"), "See r00000012 and r0.");
+    assert!(changed.labels.contains("r00000003"));
     for (field, text) in [
         ("requirement", "Not r00000001."),
         ("description", "In p000001."),
@@ -626,7 +633,7 @@ async fn indexes_are_expanded_and_checked() {
             .change_requirement(r(2), "test", move |req| {
                 match field {
                     "requirement" => req.requirement = text.into(),
-                    _ => req.description = text.into(),
+                    _ => req.set_field("description", text.into()),
                 }
                 Ok(())
             })
@@ -655,12 +662,12 @@ async fn indexes_are_expanded_and_checked() {
     let new = data_files::Requirement {
         kind: "service".into(),
         requirement: "Three.".into(),
-        title: "After r2".into(),
+        fields: [("title".to_string(), "After r2".to_string())].into(),
         ..Default::default()
     };
     let created = orm.create_requirement(new).await.unwrap();
     assert_eq!(
-        orm.requirement(created).await.unwrap().unwrap().title,
+        orm.requirement(created).await.unwrap().unwrap().title(),
         "After r00000002"
     );
 }
@@ -745,7 +752,7 @@ async fn label_rules_rewrite_the_labels() {
     let folder = TempFolder::new("label-rules");
     let orm = folder.orm();
     orm.change_requirement(r(1), "test", |req| {
-        req.label = ["Data/Storage".to_string(), "data-storage".to_string()].into();
+        req.labels = ["Data/Storage".to_string(), "data-storage".to_string()].into();
         Ok(())
     })
     .await
@@ -757,10 +764,10 @@ async fn label_rules_rewrite_the_labels() {
     })
     .await
     .unwrap();
-    let labels = orm.requirement(r(1)).await.unwrap().unwrap().label;
+    let labels = orm.requirement(r(1)).await.unwrap().unwrap().labels;
     assert_eq!(labels.into_iter().collect::<Vec<_>>(), ["data-storage"]);
     orm.undo("config").await.unwrap();
-    let labels = orm.requirement(r(1)).await.unwrap().unwrap().label;
+    let labels = orm.requirement(r(1)).await.unwrap().unwrap().labels;
     assert_eq!(labels.len(), 2);
 }
 
@@ -784,4 +791,100 @@ async fn a_config_changed_elsewhere_is_not_undone() {
     );
     assert!(orm.undo("b").await.unwrap().is_some());
     assert_eq!(orm.config().await.unwrap().server.port, 4000);
+}
+
+/// A required field cannot be emptied, nor left out of a new requirement;
+/// a select field takes only its options.
+#[tokio::test]
+async fn required_and_select_fields_are_checked() {
+    let folder = TempFolder::new("required-field");
+    let orm = folder.orm();
+    orm.change_config("config", |config, _| {
+        config.requirements.fields.push("priority".into());
+        config.field.0.insert(
+            "priority".into(),
+            data_files::config::FieldConfig {
+                format: data_files::config::Format::Select,
+                options: vec!["high".into(), "low".into()],
+                required: true,
+                default: None,
+            },
+        );
+        Ok(())
+    })
+    .await
+    .unwrap();
+    // r00000001 has no priority, yet can still be changed.
+    orm.change_requirement(r(1), "test", |req| {
+        req.set_field("title", "T".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let refused = orm
+        .change_requirement(r(1), "test", |req| {
+            req.set_field("priority", "mid".into());
+            Ok(())
+        })
+        .await;
+    assert!(
+        matches!(&refused, Err(Error::InvalidRequirement { reason, .. }) if reason == "`mid` is not one of the options of `priority`."),
+        "{refused:?}"
+    );
+    orm.change_requirement(r(1), "test", |req| {
+        req.set_field("priority", "high".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let refused = orm
+        .change_requirement(r(1), "test", |req| {
+            req.set_field("priority", String::new());
+            Ok(())
+        })
+        .await;
+    assert!(
+        matches!(&refused, Err(Error::InvalidRequirement { reason, .. }) if reason == "The field `priority` is required."),
+        "{refused:?}"
+    );
+    let new = data_files::Requirement {
+        kind: "service".into(),
+        requirement: "New.".into(),
+        ..Default::default()
+    };
+    assert!(orm.create_requirement(new).await.is_err());
+}
+
+/// The fields are written in the order of the config, so changing the order
+/// writes every file again.
+#[tokio::test]
+async fn files_follow_the_order_of_the_fields() {
+    let folder = TempFolder::new("field-order");
+    let orm = folder.orm();
+    orm.change_requirement(r(1), "test", |req| {
+        req.set_field("title", "T".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm.write_changes().await.unwrap();
+    assert!(folder
+        .read("service")
+        .starts_with("r00000001:\n  type: service\n  title: T\n  requirement: One.\n"));
+    orm.change_config("config", |config, _| {
+        let fields = &mut config.requirements.fields;
+        fields.retain(|name| name != "title");
+        fields.push("title".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm.write_changes().await.unwrap();
+    assert!(
+        folder
+            .read("service")
+            .starts_with("r00000001:\n  type: service\n  requirement: One.\n  title: T\n"),
+        "{}",
+        folder.read("service")
+    );
 }

@@ -1,7 +1,9 @@
 // Sends the changes made on the requirement page in the background, without
 // reloading the page.
 //
-// Text fields: the first change starts a one-second timer. When it runs out,
+// Text fields: the boxes are laid out in the order of the config, outside
+// the text form but belonging to it (their `form` attribute), so the labels
+// can come between them. The first change starts a one-second timer. When it runs out,
 // or when the cursor leaves the field, each field that changed is sent on its
 // own, so each is a change that can be undone on its own. If the server
 // refuses one, the r index turns red, a message explains why, and the refused
@@ -102,13 +104,16 @@ const changed = new Set(); // fields changed since the last send
 const refused = new Set(); // fields the server refused
 let timer = null;
 
-textForm.addEventListener("input", (event) => {
+document.addEventListener("input", (event) => {
+  if (event.target.form !== textForm) return;
   changed.add(event.target.name);
   if (timer === null) timer = setTimeout(sendChanges, DELAY_MS);
 });
 
 // The cursor left a field: send now rather than wait.
-textForm.addEventListener("focusout", () => sendChanges(false));
+document.addEventListener("focusout", (event) => {
+  if (event.target.form === textForm) sendChanges(false);
+});
 
 // Leaving the page: send what is left, and tell the next page if changes are
 // still on their way.
@@ -158,7 +163,7 @@ window.littlerFlush = () => {
 const deleteButton = document.getElementById("delete");
 
 deleteButton.addEventListener("click", () => {
-  const title = textForm.elements.title.value.trim();
+  const title = textForm.elements.title?.value.trim() ?? "";
   const projects = deleteButton.dataset.projects;
   let message = `Delete ${index.textContent}${title ? ` "${title}"` : ""}?`;
   if (projects) message += `\n\nIt will also be removed from ${projects}.`;
@@ -227,6 +232,8 @@ function step(url) {
     if (fields) {
       for (const [name, value] of Object.entries(fields)) {
         const field = textForm.elements[name];
+        // A field the page has no box for: the config has changed since.
+        if (!field) continue;
         if (field.value !== value) highlightField(field, field.value, value);
         field.value = value;
       }

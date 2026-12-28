@@ -3,7 +3,6 @@ Add ability to collapse the filter bar.
 Label the filter bar "Filter Bar" in the upper left hand corner.
 Add a box around the filter bar making it clear that it is separate.
 Label the rows of the filter bar: Options, Selections, Filter Text
-the color of "create" on rNew should be much more obviously disabled when it is disabled.
 
 Feature
 Add ranked full-text search
@@ -24,17 +23,11 @@ Page to see problems:
 need new init command option --problems that creates a sample project with problems for testing. 
     - ideally, every know problem is created in a coffee brew example
 
-Config allows new fields to be created.
-    - requirement fields in addition to "type", "requirement", "component", and "labels"
-    - default requirements fields are "type", "title", "requirement", "description", "assumptions", "component", and "labels"
-    - each field has a format: "select", "text", "long text"
-    - Type uses the "select" format with options defined in [requirements]types
 Config options for consistency
     - list fields that should not end in punctuation
     - list fields that should have title case applied
     - list fields that should have lower case applied.
     - Require keyword in requirement eg. "shall"
-Configuration can require a field in addition to the type, requirement, component, and labels.
 Config option to title case any field.
 Config option to lower case any field.
 Project icon located above the breadcrumb bar.
@@ -62,4 +55,6 @@ new main menu item,"code"
     - project config can disable either requirements coverage, test coverage, or both.
     - globally config can disable the option to appear in project for requirements coverage, test coverage, or both. if both, code does not show as a top menu item.
     - separate command line `littler code` performs enabled scans and summarizes the results by project.
+
+batch update feature.
 

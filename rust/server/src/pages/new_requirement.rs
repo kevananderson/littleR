@@ -10,11 +10,12 @@ use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::Form;
 use data_files::{Orm, Requirement};
-use serde::Deserialize;
 
-use super::edit::{self, one_line, text, EditError};
+use super::edit::{self, one_line, EditError};
+use super::fields::{self, FieldBox};
 use super::linked::Known;
-use super::{render, type_style, AppState, PageError};
+use super::requirement::tidy_fields;
+use super::{render, AppState, PageError};
 
 /// The address of the page, which its form is also sent to.
 pub(super) const PAGE: &str = "/requirement/new";
@@ -22,9 +23,9 @@ pub(super) const PAGE: &str = "/requirement/new";
 #[derive(Template)]
 #[template(path = "new_requirement.html")]
 struct NewRequirementPage {
-    /// The configured types, each with the style of its color. The first is
-    /// chosen at first.
-    types: Vec<(String, String)>,
+    /// The boxes of the fields, in the order of the config, empty but for
+    /// the type, the first configured one.
+    fields: Vec<FieldBox>,
     /// This run of the server, which the draft kept in the browser belongs to.
     run: String,
     /// The indexes that exist, separated by spaces, for the script that
@@ -38,54 +39,32 @@ pub(super) async fn page(State(state): State<AppState>) -> Result<Response, Page
     let orm = &state.orm;
     let config = orm.config().await?;
     let known = Known::load(orm).await?;
-    let types = (config.requirements.types.into_iter())
-        .map(|kind| {
-            let style = type_style(&config.color, &kind);
-            (kind, style)
-        })
-        .collect();
     render(&NewRequirementPage {
-        types,
+        fields: fields::boxes(&config, None),
         run: state.run.to_string(),
         known_r: known.r_list(),
         known_p: known.p_list(),
     })
 }
 
-/// The fields of the form. Labels are one to a line.
-#[derive(Deserialize)]
-pub(super) struct NewForm {
-    #[serde(rename = "type")]
-    kind: String,
-    #[serde(default)]
-    title: String,
-    requirement: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    assumptions: String,
-    #[serde(default)]
-    component: String,
-    #[serde(default)]
-    labels: String,
-}
-
-/// Creates the requirement, and answers with its r index.
+/// Creates the requirement from the fields of the form, each named as in
+/// the config, and its labels, one to a line; answers with its r index.
 pub(super) async fn create(
     State(orm): State<Orm>,
     headers: HeaderMap,
-    Form(form): Form<NewForm>,
+    Form(form): Form<Vec<(String, String)>>,
 ) -> Result<Response, EditError> {
     edit::from_page(&headers)?;
-    let requirement = Requirement {
-        kind: one_line(&form.kind),
-        title: one_line(&form.title),
-        requirement: text(&form.requirement),
-        description: text(&form.description),
-        assumptions: text(&form.assumptions),
-        component: one_line(&form.component),
-        label: labels(&form.labels).collect(),
-    };
+    let config = orm.config().await?;
+    let mut requirement = Requirement::default();
+    let (labels_sent, sent): (Vec<_>, Vec<_>) =
+        form.into_iter().partition(|(name, _)| name == "labels");
+    for (name, value) in tidy_fields(&config, sent)? {
+        requirement.set_field(&name, value);
+    }
+    requirement.labels = (labels_sent.iter())
+        .flat_map(|(_, text)| labels(text))
+        .collect();
     if requirement.requirement.is_empty() {
         return Err(EditError::Invalid("Type the requirement.".into()));
     }

@@ -4,7 +4,7 @@ r00000002:
   requirement: The requirements shall be managed using GIT.
   description: This will have a similar workflow to software development.
   assumptions: The tool is for software development. Future development could make it easy for non-developers to use.
-  label:
+  labels:
   - configuration management
   - git
 
@@ -14,7 +14,7 @@ r00000003:
   requirement: There shall be a web based user interface.
   description: This will be in axum, tao, and wry.
   component: gui
-  label:
+  labels:
   - gui
 
 r00000005:
@@ -23,7 +23,7 @@ r00000005:
   requirement: There shall be a command line interface program accessed by `littleR` to help setup the project, start the GUI for editing, and keep the project organized.
   description: This will allow the user perform important tasks related to requirements. Can be typed `littleR` or littler on a windows computer, `littler` everywhere.
   component: cli
-  label:
+  labels:
   - cli
 
 r00000006:
@@ -43,7 +43,7 @@ r00000041:
   title: Projects organize groups of Requirements
   requirement: The user shall be able to organize requirements into projects.
   description: A project selects requirements and arranges them in a tree. The arrangement defines how the requirements relate to each other.
-  label:
+  labels:
   - project
 
 r00000101:
@@ -51,7 +51,7 @@ r00000101:
   title: Installed with package managers.
   requirement: littleR shall be installable with common package managers, such as brew and choco.
   description: The developer installs littleR once and uses it in every project.
-  label:
+  labels:
   - cli
   - installation
 
@@ -60,7 +60,7 @@ r00000103:
   title: Import existing requirements.
   requirement: The user shall be able to import existing requirements into a project.
   description: Each imported requirement gets a new r index.
-  label:
+  labels:
   - cli
   - import
 
@@ -69,7 +69,7 @@ r00000104:
   title: Requirements checked before merging.
   requirement: The requirements shall be able to be checked in continuous integration, such as GitHub Actions, so that a merge can be blocked when they have problems.
   description: The concept of operation shows an example GitHub Actions workflow. The check fails with exit code 1.
-  label:
+  labels:
   - configuration management
   - git
   - verification
@@ -80,7 +80,7 @@ r00000199:
   requirement: Software requirements shall be stored, organized, and tracked.
   description: This service of the program defines requirements organization and what information is stored with the requirements.
   component: requirement
-  label:
+  labels:
   - requirements
 
 r00000299:
@@ -89,5 +89,5 @@ r00000299:
   requirement: The configuration file shall allow for rich customization of the tool.
   description: Configure what parts of the tool are visible, the fields shown, formatting conventions, server ports, and directorires.
   component: config
-  label:
+  labels:
   - config

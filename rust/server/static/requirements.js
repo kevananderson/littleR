@@ -2,8 +2,9 @@
 //
 // The filter bar is set up by filter.js.
 //
-// Sorting: the Index, Type and Component headers sort the rows by that
-// column, alphabetically; clicking the same header again reverses the order.
+// Sorting: the Index header, and those of the type, the component and the
+// select fields, sort the rows by that column, alphabetically, from the
+// value each row has in the data attribute named after the column; clicking the same header again reverses the order.
 // Equal values stay in index order, and a requirement with no value goes last
 // either way.
 //
@@ -54,8 +55,8 @@ function loadSort() {
 function applySort() {
   const compare = new Intl.Collator(undefined, { sensitivity: "base" }).compare;
   ordered = [...rows].sort((a, b) => {
-    const x = a.dataset[sort.column];
-    const y = b.dataset[sort.column];
+    const x = a.getAttribute(`data-${sort.column}`) ?? "";
+    const y = b.getAttribute(`data-${sort.column}`) ?? "";
     if (!x !== !y) return x ? -1 : 1; // no value goes last
     const by = compare(x, y);
     if (by !== 0) return sort.descending ? -by : by;

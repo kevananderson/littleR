@@ -1,0 +1,24 @@
+{% for section in sections %}
+<div class="option-section" data-field="{{ section.name }}" data-default="{{ section.default }}">
+  <h3 class="h5 mt-4" id="options-{{ section.id }}">{{ section.label }}</h3>
+  <p class="text-body-secondary">The options of the {{ section.name }} field, in the order they are offered. New requirements start with the default, which is always first.</p>
+  <div class="type-row list-header" aria-hidden="true">
+    <span class="type-handle invisible">&#9776;</span>
+    <span class="header-option-name">Option</span>
+    <span class="option-default">Default</span>
+  </div>
+  <div class="option-list" data-field="{{ section.name }}">
+    {% for row in section.options %}
+    <div class="type-row option-row" data-option="{{ row.name }}" data-count="{{ row.count }}">
+      <span class="type-handle" title="Drag to change the order" aria-hidden="true">&#9776;</span>
+      <input type="text" class="form-control form-control-sm option-name" value="{{ row.name }}" aria-label="Option {{ row.name }} of the field {{ section.name }}">
+      <span class="option-default"><input class="form-check-input option-default-radio" type="radio" name="default-{{ section.id }}" aria-label="{{ row.name }} is the default of {{ section.name }}"{% if row.default %} checked{% endif %}></span>
+      <span class="type-count text-body-secondary">{{ row.count }} requirement{% if row.count != 1 %}s{% endif %}</span>
+      <button type="button" class="btn btn-sm delete-button option-remove">Remove</button>
+    </div>
+    {% endfor %}
+  </div>
+  <button type="button" class="btn btn-sm btn-outline-success mt-2 option-add">+ Add option</button>
+  {% if !section.default.is_empty() %}<button type="button" class="btn btn-sm btn-outline-secondary mt-2 ms-2 option-no-default">No default</button>{% endif %}
+</div>
+{% endfor %}
