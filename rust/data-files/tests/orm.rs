@@ -139,6 +139,10 @@ fn r(n: u32) -> RIndex {
     RIndex::new(n).unwrap()
 }
 
+fn p(n: u32) -> PIndex {
+    PIndex::new(n).unwrap()
+}
+
 /// Change the title of a requirement.
 async fn retitle(orm: &Orm, n: u32, title: &str) {
     let title = title.to_string();
@@ -564,7 +568,7 @@ async fn labels_follow_the_label_rules() {
     let folder = TempFolder::new("labels");
     std::fs::write(
         folder.0.join("config/config.toml"),
-        "[requirements]\ntypes = [\"service\", \"software\"]\n\n[labels]\nlower-case = true\ndash-only = true\n",
+        "[requirements]\ntypes = [\"service\", \"software\"]\n\n[field.requirements.labels]\ncase = \"lower\"\ndash-only = true\n",
     )
     .unwrap();
     std::fs::write(
@@ -576,7 +580,10 @@ async fn labels_follow_the_label_rules() {
     // A label that breaks the rules is a warning, and stays as it is.
     let problems = orm.problems().await.unwrap();
     assert!(
-        problems.iter().any(|p| p.title == "the label `Menu/GUI` of r00000001 does not follow the label rules"),
+        problems
+            .iter()
+            .any(|p| p.title
+                == "the label `Menu/GUI` of r00000001 does not follow the formatting rules"),
         "{problems:?}"
     );
     let labels = |orm: Orm, n| async move { orm.requirement(r(n)).await.unwrap().unwrap().labels };
@@ -595,8 +602,8 @@ async fn labels_follow_the_label_rules() {
     );
 
     // Cleaning makes the old ones follow them too, and writes them.
-    assert_eq!(orm.clean_labels().await.unwrap(), 1);
-    assert_eq!(orm.clean_labels().await.unwrap(), 0);
+    assert_eq!(orm.clean_values().await.unwrap(), 1);
+    assert_eq!(orm.clean_values().await.unwrap(), 0);
     orm.write_changes().await.unwrap();
     let written = folder.read("service");
     assert!(
@@ -706,7 +713,7 @@ async fn a_type_is_renamed_with_its_requirements_and_file() {
         "{written}"
     );
 
-    let Some(Item::Config(config, requirements)) = orm.undo("config").await.unwrap() else {
+    let Some(Item::Config(config, requirements, _)) = orm.undo("config").await.unwrap() else {
         panic!("the config change is undone");
     };
     assert_eq!(config.requirements.types, ["service", "software"]);
@@ -758,8 +765,14 @@ async fn label_rules_rewrite_the_labels() {
     .await
     .unwrap();
     orm.change_config("config", |config, _| {
-        config.labels.lower_case = true;
-        config.labels.dash_only = true;
+        let labels = config
+            .field
+            .requirements
+            .0
+            .entry("labels".into())
+            .or_default();
+        labels.case = data_files::config::Case::Lower;
+        labels.dash_only = true;
         Ok(())
     })
     .await
@@ -769,6 +782,70 @@ async fn label_rules_rewrite_the_labels() {
     orm.undo("config").await.unwrap();
     let labels = orm.requirement(r(1)).await.unwrap().unwrap().labels;
     assert_eq!(labels.len(), 2);
+}
+
+/// Setting a rule puts the values and project names in line, and undo
+/// puts them back; the keyword and the project rules are checked on load.
+#[tokio::test]
+async fn formatting_rules_rewrite_values_and_project_names() {
+    let folder = TempFolder::new("formatting");
+    std::fs::write(
+        folder.0.join("config/config.toml"),
+        "[requirements]\ntypes = [\"service\", \"software\"]\nkeyword = \"shall\"\n\n\
+         [field.requirements.title]\nformat = \"text\"\n\n\
+         [field.requirements.description]\nformat = \"long text\"\n\n\
+         [field.projects.name]\ncase = \"lower\"\n",
+    )
+    .unwrap();
+    let orm = folder.orm();
+    let problems = orm.problems().await.unwrap();
+    let titles: Vec<_> = problems.iter().map(|p| p.title.as_str()).collect();
+    assert!(
+        titles.contains(&"the requirement field of r00000001 does not contain `shall`"),
+        "{titles:?}"
+    );
+    assert!(
+        titles.contains(&"the name of p000001 does not follow the formatting rules"),
+        "{titles:?}"
+    );
+    assert_eq!(orm.clean_values().await.unwrap(), 1);
+    let name = |orm: Orm| async move { orm.project(p(1)).await.unwrap().unwrap().config.name };
+    assert_eq!(name(orm.clone()).await, "test");
+
+    orm.change_requirement(r(1), "test", |req| {
+        req.set_field("title", "the end.".into());
+        req.set_field("description", "kept.".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm.change_config("config", |config, _| {
+        let title = config.field.requirements.0.get_mut("title").unwrap();
+        title.case = data_files::config::Case::TitleAll;
+        title.no_end_punctuation = true;
+        config.field.projects.insert(
+            "name".into(),
+            data_files::config::Rules {
+                case: data_files::config::Case::TitleAll,
+                ..Default::default()
+            },
+        );
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let requirement = orm.requirement(r(1)).await.unwrap().unwrap();
+    assert_eq!(requirement.field("title"), "The End");
+    assert_eq!(requirement.field("description"), "kept.");
+    assert_eq!(name(orm.clone()).await, "Test");
+    orm.write_changes().await.unwrap();
+    assert!(folder.read_project().contains("name: Test"));
+    orm.undo("config").await.unwrap();
+    assert_eq!(
+        orm.requirement(r(1)).await.unwrap().unwrap().field("title"),
+        "the end."
+    );
+    assert_eq!(name(orm.clone()).await, "test");
 }
 
 /// A config change is not undone once the config was changed some other way.
@@ -801,13 +878,13 @@ async fn required_and_select_fields_are_checked() {
     let orm = folder.orm();
     orm.change_config("config", |config, _| {
         config.requirements.fields.push("priority".into());
-        config.field.0.insert(
+        config.field.requirements.0.insert(
             "priority".into(),
             data_files::config::FieldConfig {
                 format: data_files::config::Format::Select,
                 options: vec!["high".into(), "low".into()],
                 required: true,
-                default: None,
+                ..Default::default()
             },
         );
         Ok(())

@@ -205,9 +205,9 @@ pub(super) async fn add_label(
     Form(form): Form<LabelForm>,
 ) -> Result<Response, EditError> {
     let r = start_edit(&r, &headers)?;
-    // The label as the label rules keep it, so a label that only differs in
+    // The label as the formatting rules keep it, so a label that only differs in
     // the way they change is found to be there already.
-    let rules = orm.config().await?.labels;
+    let rules = orm.config().await?.rules("labels");
     let label = rules.clean(&one_line(&form.label));
     if label.is_empty() {
         return Err(EditError::Invalid("Type a label to add.".into()));

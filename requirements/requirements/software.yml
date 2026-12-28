@@ -564,36 +564,36 @@ r00000187:
 
 r00000189:
   type: software
-  title: Lower-case labels.
-  requirement: When lower-case is true, labels shall be kept in lower case.
-  description: A new label with capitals is saved in lower case without a message.
+  title: Case rule.
+  requirement: When a field's case is lower, title-all or title-but-small, its values shall be kept in that case.
+  description: title-all makes the first letter of every word upper case and leaves the rest of each word as typed, so GUI stays GUI; title-but-small does the same, except that a, an, the, and, but, or, nor, for, so, yet, of, to, in, on, at, by and as stay lower case unless they are the first word. A value is changed without a message.
   labels:
   - configuration
   - requirement editing
 
 r00000190:
   type: software
-  title: Dash-only labels.
-  requirement: When dash-only is true, each character of a label other than a letter, a digit, a space or a dash shall become a dash.
-  description: A new label is changed without a message, so "web/gui" is saved as "web-gui". Line feeds are already not allowed in labels.
+  title: Dash-only rule.
+  requirement: When a field's dash-only is true, each character of its values other than a letter, a digit, a space or a dash shall become a dash.
+  description: A value is changed without a message, so "web/gui" is saved as "web-gui".
   labels:
   - configuration
   - requirement editing
 
 r00000191:
   type: software
-  title: Labels against the rules reported.
-  requirement: A label in the requirement files that does not follow the label rules shall be a lint warning, and shall be loaded as it is.
-  description: The warning says what the label becomes.
+  title: Values against the rules reported.
+  requirement: A value in the requirement files, or a project name in the project files, that does not follow its field's formatting rules shall be a lint warning, and shall be loaded as it is.
+  description: The warning says what the value becomes.
   labels:
   - configuration
   - lint
 
 r00000192:
   type: software
-  title: Labels fixed when the problems are accepted.
-  requirement: When the user accepts the problems in the server, every label shall be made to follow the label rules, and the files that change shall be written.
-  description: Labels are only changed after the user has seen the warnings. These changes are not undone with Ctrl+Z. Labels may become the same after the rules.
+  title: Values fixed when the problems are accepted.
+  requirement: When the user accepts the problems in the server, every value of a requirement and every project name shall be made to follow the formatting rules, and the files that change shall be written.
+  description: Values are only changed after the user has seen the warnings. These changes are not undone with Ctrl+Z. Labels may become the same after the rules.
   labels:
   - configuration
   - label
@@ -713,7 +713,7 @@ r00000242:
   type: software
   title: Creating a requirement.
   requirement: Creating a requirement shall give it an r index one larger than the highest ever used, write that index to the [index] section of the config file before the requirement is added, and add it to the file of its type.
-  description: The requirement must be valid and its type configured; otherwise nothing is added and no index is used. Its labels follow the label rules. Creating it cannot be undone; it can be deleted (r00000235).
+  description: The requirement must be valid and its type configured; otherwise nothing is added and no index is used. Its values follow the formatting rules. Creating it cannot be undone; it can be deleted (r00000235).
   labels:
   - index
   - orm
@@ -805,7 +805,7 @@ r00000296:
   type: software
   title: Config edit addresses.
   requirement: The Config page shall send its changes to addresses under /config, which answer with what the page shows.
-  description: 'The addresses are /config/types/add, /config/types/rename, /config/types/color, /config/types/move, /config/types/remove, /config/labels, /config/port, /config/code-path, /config/undo and /config/redo. The changes a label rule would make are asked of /config/labels/preview. Like every edit, they send the edit header (r00000099).'
+  description: 'The addresses are /config/types/add, /config/types/rename, /config/types/color, /config/types/move, /config/types/remove, /config/formatting, /config/keyword, /config/port, /config/code-path, /config/undo and /config/redo. The changes a formatting rule would make are asked of /config/formatting/preview. Like every edit, they send the edit header (r00000099).'
   labels:
   - configuration
   - server
@@ -814,7 +814,7 @@ r00000297:
   type: software
   title: Configuration changed through the ORM.
   requirement: The ORM shall change the configuration, and the requirements the change touches, in a single request, refuse a change that would leave the configuration invalid, write the config file, and keep the change so it can be undone.
-  description: A change is refused when it would leave no type, a type name that is not allowed or used twice ignoring case, a requirement of a type that is not listed, a color that is not a color, a field list or field table that is not right (r00000300), or a requirement value in a field that is not configured or that is not one of its options. The labels are rewritten when a label rule is turned on. An undo or redo is refused if the configuration was changed elsewhere since.
+  description: A change is refused when it would leave no type, a type name that is not allowed or used twice ignoring case, a requirement of a type that is not listed, a color that is not a color, a field list or field table that is not right (r00000300), or a requirement value in a field that is not configured or that is not one of its options. The values and project names a formatting rule changes are rewritten when it is turned on, and kept with the change. An undo or redo is refused if the configuration was changed elsewhere since.
   labels:
   - configuration
   - orm
@@ -875,3 +875,20 @@ r00000318:
   labels:
   - configuration
   - requirement field
+
+r00000322:
+  type: software
+  title: No-end-punctuation rule.
+  requirement: When a field's no-end-punctuation is true, the periods, commas, semicolons, colons, exclamation marks and question marks at the end of its values shall be removed.
+  description: Spaces left at the end are removed too. A value is changed without a message.
+  labels:
+  - configuration
+  - requirement editing
+
+r00000323:
+  type: software
+  title: Rules for type and option names.
+  requirement: The rules of the type field shall apply to the type names, and those of a select field to its options, when they are added or renamed; a rule shall not be set if it would make two types, or two options of a field, the same.
+  description: Setting a rule renames the types or options it changes, and the requirements that have them. The refusal names the two that would be the same.
+  labels:
+  - configuration

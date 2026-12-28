@@ -144,8 +144,13 @@ pub(crate) fn router_with_exit(orm: Orm, exit: Arc<Notify>) -> Router {
         )
         .route("/config/columns", post(config::columns))
         .route("/config/pop-up", post(config::pop_up))
-        .route("/config/labels", post(config::labels))
-        .route("/config/labels/preview", get(config::labels_preview))
+        .route("/config/shown", get(config::shown_now))
+        .route("/config/formatting", post(config::formatting))
+        .route(
+            "/config/formatting/preview",
+            get(config::formatting_preview),
+        )
+        .route("/config/keyword", post(config::keyword))
         .route("/config/port", post(config::port))
         .route("/config/code-path", post(config::code_path))
         .route("/config/undo", post(config::undo))

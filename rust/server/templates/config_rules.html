@@ -1,0 +1,21 @@
+{# The formatting rules of the requirement or the project fields: a row for
+   each field, with its case and its two switches. #}
+<table class="table table-sm align-middle rules-table">
+  <thead>
+    <tr><th scope="col">Field</th><th scope="col">Case</th><th scope="col">No end punctuation</th><th scope="col">Dash only</th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr class="rule-row" data-table="{{ table }}" data-field="{{ row.name }}">
+      <td class="rule-field">{{ row.label }}</td>
+      <td><select class="form-select form-select-sm rule-case" aria-label="Case of {{ row.label }}">
+        {% for (value, shown) in cases %}
+        <option value="{{ value }}"{% if *value == row.case %} selected{% endif %}>{{ shown }}</option>
+        {% endfor %}
+      </select></td>
+      <td><div class="form-check form-switch"><input class="form-check-input rule-end" type="checkbox" role="switch" aria-label="No end punctuation for {{ row.label }}"{% if row.no_end_punctuation %} checked{% endif %}></div></td>
+      <td><div class="form-check form-switch"><input class="form-check-input rule-dash" type="checkbox" role="switch" aria-label="Dash only for {{ row.label }}"{% if row.dash_only %} checked{% endif %}></div></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>

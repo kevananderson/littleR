@@ -14,7 +14,8 @@ use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
 use data_files::config::{
-    is_fixed_field, same_type_name, tidy_type_name, FieldConfig, Format, LabelsConfig, LOWEST_PORT,
+    is_fixed_field, is_keyword, same_type_name, tidy_type_name, Case, FieldConfig, Format, Rules,
+    LOWEST_PORT, PROJECT_NAME,
 };
 use data_files::{Config, Item, Orm, Requirement, Requirements};
 use serde::{Deserialize, Serialize};
@@ -62,13 +63,61 @@ struct Shown {
     /// The checklists of the columns and the pop-up, as HTML.
     columns: String,
     pop_up: String,
-    lower_case: bool,
-    dash_only: bool,
+    /// The tables of the formatting rules, as HTML.
+    requirement_rules: String,
+    project_rules: String,
+    keyword: String,
     port: u16,
     code_path: String,
     /// Whether the code path is not a folder.
     code_path_missing: bool,
     stamp: String,
+}
+
+/// The cases a rule can keep, each with its name as shown.
+const CASES: [(Case, &str); 4] = [
+    (Case::AsTyped, "As typed"),
+    (Case::Lower, "Lower"),
+    (Case::TitleAll, "Title All"),
+    (Case::TitleButSmall, "Title but Small"),
+];
+
+/// A table of the formatting rules of the requirement or the project
+/// fields.
+#[derive(Template)]
+#[template(path = "config_rules.html")]
+struct RulesPart {
+    /// `requirements` or `projects`.
+    table: &'static str,
+    rows: Vec<RuleRow>,
+    cases: Vec<(&'static str, &'static str)>,
+}
+
+/// One field's rules.
+struct RuleRow {
+    name: String,
+    label: String,
+    case: &'static str,
+    no_end_punctuation: bool,
+    dash_only: bool,
+}
+
+impl RulesPart {
+    fn new<'a>(table: &'static str, fields: impl Iterator<Item = (&'a str, Rules)>) -> Self {
+        Self {
+            table,
+            rows: fields
+                .map(|(name, rules)| RuleRow {
+                    name: name.to_string(),
+                    label: shown_name(name),
+                    case: rules.case.name(),
+                    no_end_punctuation: rules.no_end_punctuation,
+                    dash_only: rules.dash_only,
+                })
+                .collect(),
+            cases: CASES.map(|(case, shown)| (case.name(), shown)).into(),
+        }
+    }
 }
 
 /// The list of types.
@@ -258,8 +307,19 @@ async fn shown(orm: &Orm, config: &Config) -> Result<Shown, PageError> {
         .render()?,
         columns: ChecklistPart::new(config, "column", &config.requirements.columns).render()?,
         pop_up: ChecklistPart::new(config, "pop-up", &config.requirements.pop_up).render()?,
-        lower_case: config.labels.lower_case,
-        dash_only: config.labels.dash_only,
+        requirement_rules: RulesPart::new(
+            "requirements",
+            (config.requirements.fields.iter())
+                .filter(|name| config.can_have_rules(name))
+                .map(|name| (name.as_str(), config.rules(name))),
+        )
+        .render()?,
+        project_rules: RulesPart::new(
+            "projects",
+            [(PROJECT_NAME, config.project_rules(PROJECT_NAME))].into_iter(),
+        )
+        .render()?,
+        keyword: config.requirements.keyword.clone(),
         port: config.server.port,
         code_path_missing: !orm.project_folder().join(&code_path).is_dir(),
         code_path: code_path.display().to_string(),
@@ -282,6 +342,13 @@ pub(super) async fn page(State(orm): State<Orm>) -> Result<Response, PageError> 
         last_r: index(config.index.last_r.map(|r| r.to_string())),
         last_p: index(config.index.last_p.map(|p| p.to_string())),
     })
+}
+
+/// The page's parts as they are now, at `/config/shown`, for the page to
+/// put back what a change it did not send left on it.
+pub(super) async fn shown_now(State(orm): State<Orm>) -> Result<Response, PageError> {
+    let config = orm.config().await?;
+    Ok(Json(shown(&orm, &config).await?).into_response())
 }
 
 /// The mark of the config now, for pages to tell whether it changed.
@@ -314,6 +381,12 @@ where
     Ok(Json(Answer { shown, name }).into_response())
 }
 
+/// A type name as typed, made tidy and put in line with the rules of the
+/// type field.
+fn type_name(config: &Config, text: &str) -> String {
+    tidy_type_name(&config.rules("type").clean(&tidy_type_name(text)))
+}
+
 /// The position of the type named `name`.
 fn type_at(config: &Config, name: &str) -> Result<usize, String> {
     (config.requirements.types.iter())
@@ -332,8 +405,8 @@ pub(super) async fn add_type(
         |name: &str| (config.requirements.types.iter()).any(|kind| same_type_name(kind, name));
     let name = (1..)
         .map(|n| match n {
-            1 => "new type".to_string(),
-            n => format!("new type {n}"),
+            1 => type_name(&config, "new type"),
+            n => type_name(&config, &format!("new type {n}")),
         })
         .find(|name| !taken(name))
         .expect("some name is free");
@@ -360,7 +433,7 @@ pub(super) async fn rename_type(
     headers: HeaderMap,
     Form(form): Form<RenameForm>,
 ) -> Result<Response, EditError> {
-    let new = tidy_type_name(&form.name);
+    let new = type_name(&orm.config().await?, &form.name);
     if new.is_empty() {
         return Err(EditError::Invalid("A type needs a name.".into()));
     }
@@ -514,7 +587,11 @@ pub(super) async fn add_field(
     let added = name.clone();
     change(&orm, &headers, Some(name), move |config, _| {
         config.requirements.fields.push(added.clone());
-        config.field.0.insert(added, FieldConfig::default());
+        config
+            .field
+            .requirements
+            .0
+            .insert(added, FieldConfig::default());
         Ok(())
     })
     .await
@@ -553,8 +630,8 @@ pub(super) async fn rename_field(
                     *name = new.clone();
                 }
             }
-            if let Some(table) = config.field.0.remove(&old) {
-                config.field.0.insert(new.clone(), table);
+            if let Some(table) = config.field.requirements.0.remove(&old) {
+                config.field.requirements.0.insert(new.clone(), table);
             }
             for requirement in requirements.values_mut() {
                 if let Some(value) = requirement.fields.remove(&old) {
@@ -592,7 +669,7 @@ pub(super) async fn format_field(
     change(&orm, &headers, None, move |config, requirements| {
         field_at(config, &form.field)?;
         let name = form.field;
-        let table = config.field.0.entry(name.clone()).or_default();
+        let table = config.field.requirements.0.entry(name.clone()).or_default();
         if table.format == format {
             return Ok(());
         }
@@ -666,7 +743,13 @@ pub(super) async fn required_field(
 ) -> Result<Response, EditError> {
     change(&orm, &headers, None, move |config, _| {
         field_at(config, &form.field)?;
-        config.field.0.entry(form.field).or_default().required = form.required;
+        config
+            .field
+            .requirements
+            .0
+            .entry(form.field)
+            .or_default()
+            .required = form.required;
         Ok(())
     })
     .await
@@ -749,7 +832,7 @@ pub(super) async fn remove_field(
     change(&orm, &headers, None, move |config, requirements| {
         let at = field_at(config, &form.field)?;
         let name = config.requirements.fields.remove(at);
-        config.field.0.remove(&name);
+        config.field.requirements.0.remove(&name);
         let lists = &mut config.requirements;
         lists.columns.retain(|other| *other != name);
         lists.pop_up.retain(|other| *other != name);
@@ -764,7 +847,7 @@ pub(super) async fn remove_field(
 /// The table of a select field, to change its options.
 fn select_table<'a>(config: &'a mut Config, name: &str) -> Result<&'a mut FieldConfig, String> {
     field_at(config, name)?;
-    match config.field.0.get_mut(name) {
+    match config.field.requirements.0.get_mut(name) {
         Some(table) if table.format == Format::Select => Ok(table),
         _ => Err(format!("`{name}` is not a select field.")),
     }
@@ -787,7 +870,8 @@ pub(super) async fn add_option(
     let config = orm.config().await?;
     let taken =
         (config.field_config(&form.field)).map_or(Vec::new(), |table| table.options.clone());
-    let name = free_name("new option", |name| {
+    let rules = config.rules(&form.field);
+    let name = free_name(&rules.clean("new option"), |name| {
         taken.iter().any(|option| option == name)
     });
     let added = name.clone();
@@ -811,7 +895,8 @@ pub(super) async fn rename_option(
     headers: HeaderMap,
     Form(form): Form<OptionNameForm>,
 ) -> Result<Response, EditError> {
-    let new = edit::one_line(&form.name);
+    let rules = orm.config().await?.rules(&form.field);
+    let new = rules.clean(&edit::one_line(&form.name)).trim().to_string();
     if new.is_empty() {
         return Err(EditError::Invalid("An option needs a name.".into()));
     }
@@ -977,49 +1062,212 @@ pub(super) async fn pop_up(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) struct LabelsForm {
-    lower_case: bool,
+pub(super) struct RulesForm {
+    /// `requirements` or `projects`.
+    table: String,
+    field: String,
+    case: String,
+    #[serde(default)]
+    no_end_punctuation: bool,
+    #[serde(default)]
     dash_only: bool,
 }
 
-/// Sets the label rules; every label is made to follow them.
-pub(super) async fn labels(
+impl RulesForm {
+    fn rules(&self) -> Result<Rules, String> {
+        Ok(Rules {
+            case: Case::named(&self.case)
+                .ok_or_else(|| format!("`{}` is not a case.", self.case))?,
+            no_end_punctuation: self.no_end_punctuation,
+            dash_only: self.dash_only,
+        })
+    }
+}
+
+/// Set the rules of a field. The rules of `type` rename the types, and
+/// those of a select field its options, along with the requirements that
+/// have them; the ORM puts the other values in line.
+fn set_rules(
+    config: &mut Config,
+    requirements: &mut Requirements,
+    form: &RulesForm,
+) -> Result<(), String> {
+    let rules = form.rules()?;
+    let name = &form.field;
+    match form.table.as_str() {
+        "projects" if name == PROJECT_NAME => {
+            config.field.projects.insert(name.clone(), rules);
+            config.field.projects.retain(|_, rules| !rules.is_none());
+        }
+        "projects" => return Err(format!("Projects have no field named `{name}`.")),
+        "requirements" => {
+            if !config.requirements.fields.contains(name) {
+                return Err(format!("There is no field named `{name}`."));
+            }
+            if !config.can_have_rules(name) {
+                return Err(format!("`{name}` cannot have formatting rules."));
+            }
+            let tables = &mut config.field.requirements.0;
+            tables.entry(name.clone()).or_default().set_rules(rules);
+            if is_fixed_field(name) && rules.is_none() {
+                tables.remove(name);
+            }
+            if name == "type" {
+                rename_types(config, requirements, rules)?;
+            } else if config
+                .field_config(name)
+                .is_some_and(|t| t.format == Format::Select)
+            {
+                rename_options(config, requirements, name, rules)?;
+            }
+        }
+        table => return Err(format!("There are no `{table}` fields.")),
+    }
+    Ok(())
+}
+
+/// Put the type names in line with `rules`, in the colors and the
+/// requirements too. Refused if two types would become the same.
+fn rename_types(
+    config: &mut Config,
+    requirements: &mut Requirements,
+    rules: Rules,
+) -> Result<(), String> {
+    let old = config.requirements.types.clone();
+    let new: Vec<String> = (old.iter())
+        .map(|kind| tidy_type_name(&rules.clean(kind)))
+        .collect();
+    for (i, name) in new.iter().enumerate() {
+        if let Some(j) = new[..i]
+            .iter()
+            .position(|other| same_type_name(other, name))
+        {
+            return Err(format!(
+                "The rule would make the types `{}` and `{}` the same.",
+                old[j], old[i]
+            ));
+        }
+    }
+    for (old, new) in old.iter().zip(&new).filter(|(old, new)| old != new) {
+        if let Some(color) = config.color.kind.remove(old) {
+            config.color.kind.insert(new.clone(), color);
+        }
+        for requirement in requirements.values_mut() {
+            if requirement.kind == *old {
+                requirement.kind = new.clone();
+            }
+        }
+    }
+    config.requirements.types = new;
+    Ok(())
+}
+
+/// Put the options of a select field in line with `rules`, in its default
+/// and the requirements too. Refused if two options would become the same.
+fn rename_options(
+    config: &mut Config,
+    requirements: &mut Requirements,
+    field: &str,
+    rules: Rules,
+) -> Result<(), String> {
+    let table = select_table(config, field)?;
+    let old = table.options.clone();
+    let new: Vec<String> = (old.iter())
+        .map(|option| rules.clean(option).trim().to_string())
+        .collect();
+    for (i, name) in new.iter().enumerate() {
+        if name.is_empty() {
+            return Err(format!(
+                "The rule would leave the option `{}` with no name.",
+                old[i]
+            ));
+        }
+        if let Some(j) = new[..i].iter().position(|other| other == name) {
+            return Err(format!(
+                "The rule would make the options `{}` and `{}` the same.",
+                old[j], old[i]
+            ));
+        }
+    }
+    if let Some(at) = (table.default.as_ref()).and_then(|d| old.iter().position(|o| o == d)) {
+        table.default = Some(new[at].clone());
+    }
+    table.options = new.clone();
+    for (old, new) in old.iter().zip(&new).filter(|(old, new)| old != new) {
+        for requirement in requirements.values_mut() {
+            if requirement.field(field) == old {
+                requirement.set_field(field, new.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Sets the formatting rules of a field; the values they change are
+/// changed too.
+pub(super) async fn formatting(
     State(orm): State<Orm>,
     headers: HeaderMap,
-    Form(form): Form<LabelsForm>,
+    Form(form): Form<RulesForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, _| {
-        config.labels = LabelsConfig {
-            lower_case: form.lower_case,
-            dash_only: form.dash_only,
-        };
-        Ok(())
+    change(&orm, &headers, None, move |config, requirements| {
+        set_rules(config, requirements, &form)
     })
     .await
 }
 
-/// What label rules would change in the labels in use.
+/// What rules would change, or why they cannot be set.
 #[derive(Serialize)]
-struct LabelChanges {
+struct RuleChanges {
+    /// Each value that would change, as "old → new".
     changes: Vec<String>,
+    refused: Option<String>,
 }
 
-/// Lists the labels that the given rules would change, each as "old → new",
-/// noting the ones that would become the same label.
-pub(super) async fn labels_preview(
+/// Lists the values that the given rules would change, each as "old →
+/// new", noting the labels that would become the same label.
+pub(super) async fn formatting_preview(
     State(orm): State<Orm>,
-    Query(form): Query<LabelsForm>,
+    Query(form): Query<RulesForm>,
 ) -> Result<Response, PageError> {
-    let rules = LabelsConfig {
-        lower_case: form.lower_case,
-        dash_only: form.dash_only,
+    let config = orm.config().await?;
+    let mut requirements = orm.requirements().await?;
+    let refused = |reason| {
+        Json(RuleChanges {
+            changes: Vec::new(),
+            refused: Some(reason),
+        })
     };
-    let in_use: BTreeSet<String> = (orm.requirements().await?.into_values())
-        .flat_map(|requirement| requirement.labels)
-        .collect();
+    if let Err(reason) = set_rules(&mut config.clone(), &mut requirements.clone(), &form) {
+        return Ok(refused(reason).into_response());
+    }
+    let rules = form.rules().unwrap_or_default();
+    let name = form.field.as_str();
+    let in_use: BTreeSet<String> = match (form.table.as_str(), name) {
+        ("projects", _) => (orm.projects().await?.into_values())
+            .map(|project| project.config.name)
+            .collect(),
+        (_, "type") => config.requirements.types.iter().cloned().collect(),
+        (_, "labels") => (std::mem::take(&mut requirements).into_values())
+            .flat_map(|requirement| requirement.labels)
+            .collect(),
+        _ => match config.field_config(name) {
+            Some(table) if table.format == Format::Select => {
+                table.options.iter().cloned().collect()
+            }
+            _ => (requirements.values())
+                .map(|requirement| requirement.field(name).to_string())
+                .filter(|value| !value.is_empty())
+                .collect(),
+        },
+    };
+    let clean = |value: &str| match name {
+        "type" => tidy_type_name(&rules.clean(value)),
+        _ => rules.clean(value),
+    };
     let mut becomes: BTreeMap<String, Vec<&String>> = BTreeMap::new();
-    for label in &in_use {
-        becomes.entry(rules.clean(label)).or_default().push(label);
+    for value in &in_use {
+        becomes.entry(clean(value)).or_default().push(value);
     }
     let mut changes = Vec::new();
     for (new, olds) in &becomes {
@@ -1028,7 +1276,35 @@ pub(super) async fn labels_preview(
             changes.push(format!("{old} → {new}{merged}"));
         }
     }
-    Ok(Json(LabelChanges { changes }).into_response())
+    Ok(Json(RuleChanges {
+        changes,
+        refused: None,
+    })
+    .into_response())
+}
+
+#[derive(Deserialize)]
+pub(super) struct KeywordForm {
+    keyword: String,
+}
+
+/// Sets the word every requirement field should contain; blank for none.
+pub(super) async fn keyword(
+    State(orm): State<Orm>,
+    headers: HeaderMap,
+    Form(form): Form<KeywordForm>,
+) -> Result<Response, EditError> {
+    let keyword = form.keyword.trim().to_string();
+    if !keyword.is_empty() && !is_keyword(&keyword) {
+        return Err(EditError::Invalid(
+            "The keyword is one word, such as shall.".into(),
+        ));
+    }
+    change(&orm, &headers, None, move |config, _| {
+        config.requirements.keyword = keyword;
+        Ok(())
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -1110,7 +1386,7 @@ async fn step_answer(
     nothing: &'static str,
 ) -> Result<Response, EditError> {
     let answer = match now {
-        Some(Item::Config(config, _)) => StepAnswer {
+        Some(Item::Config(config, _, _)) => StepAnswer {
             note: done,
             shown: Some(shown(orm, &config).await?),
         },

@@ -897,15 +897,15 @@ async fn configured_fields_are_read_and_checked() {
 types = [\"service\", \"software\"]
 fields = [\"type\", \"title\", \"requirement\", \"priority\", \"due date\", \"component\", \"labels\"]
 
-[field.title]
+[field.requirements.title]
 format = \"text\"
 
-[field.priority]
+[field.requirements.priority]
 format = \"select\"
 options = [\"high\", \"low\"]
 required = true
 
-[field.\"due date\"]
+[field.requirements.\"due date\"]
 format = \"text\"
 ",
     );
@@ -963,7 +963,7 @@ async fn fields_that_are_not_right_are_reported() {
     let project = TestProject::new("bad-fields");
     project.write(
         CONFIG,
-        "[requirements]\ntypes = [\"service\", \"software\"]\nfields = [\"type\", \"title\", \"requirement\", \"labels\"]\n\n[field.labels]\nformat = \"text\"\n\n[field.title]\nformat = \"text\"\n",
+        "[requirements]\ntypes = [\"service\", \"software\"]\nfields = [\"type\", \"title\", \"requirement\", \"labels\"]\n\n[field.requirements.labels]\nformat = \"long text\"\n\n[field.requirements.title]\nformat = \"text\"\n",
     );
     let orm = Orm::open_from(&project.0).unwrap();
     let problems = orm.problems().await.unwrap();
@@ -977,7 +977,7 @@ async fn fields_that_are_not_right_are_reported() {
             (Error, "The field `component` must be in the list of fields"),
             (
                 Error,
-                "The field `labels` is fixed, so it has no [field] table"
+                "The field `labels` is fixed, so its table holds only formatting rules"
             ),
         ]
     );
@@ -1004,5 +1004,8 @@ async fn fields_without_tables_take_the_default_ones() {
         "{problems:?}"
     );
     let config = orm.config().await.unwrap();
-    assert_eq!(config.field.0.keys().collect::<Vec<_>>(), ["title"]);
+    assert_eq!(
+        config.field.requirements.0.keys().collect::<Vec<_>>(),
+        ["title"]
+    );
 }

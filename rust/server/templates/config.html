@@ -7,7 +7,7 @@
     <li class="nav-item submenu-name">Config</li>
     <li class="vr my-2" aria-hidden="true"></li>
     <li class="nav-item"><a class="nav-link" href="#requirements">Requirements</a></li>
-    <li class="nav-item"><a class="nav-link" href="#labels">Labels</a></li>
+    <li class="nav-item"><a class="nav-link" href="#formatting">Formatting</a></li>
     <li class="nav-item"><a class="nav-link" href="#server">Server</a></li>
     <li class="nav-item"><a class="nav-link" href="#directories">Directories</a></li>
     <li class="nav-item"><a class="nav-link" href="#indexes">Indexes</a></li>
@@ -53,19 +53,18 @@
   <div id="pop-up-list" class="check-list" data-action="/config/pop-up">{{ pop_up|safe }}</div>
 </section>
 
-<section id="labels" class="config-section">
-  <h2>Labels</h2>
-  <p class="text-body-secondary">Turning a rule on changes every label that does not follow it, after you confirm.</p>
-  <form id="label-rules" data-action="/config/labels" data-preview="/config/labels/preview">
-    <div class="form-check form-switch">
-      <input class="form-check-input" type="checkbox" role="switch" id="lower-case" name="lower-case"{% if shown.lower_case %} checked{% endif %}>
-      <label class="form-check-label" for="lower-case">Lower case: labels are written in lower case.</label>
-    </div>
-    <div class="form-check form-switch">
-      <input class="form-check-input" type="checkbox" role="switch" id="dash-only" name="dash-only"{% if shown.dash_only %} checked{% endif %}>
-      <label class="form-check-label" for="dash-only">Dash only: any character other than a letter, digit, space or dash becomes a dash.</label>
-    </div>
-  </form>
+<section id="formatting" class="config-section">
+  <h2>Formatting</h2>
+  <div id="formatting-rules" data-action="/config/formatting" data-preview="/config/formatting/preview">
+  <p class="text-body-secondary">Rules that keep the values of a field tidy. Each value is put right as it is saved; changing a rule changes the values already there, after you confirm. Title All capitalizes every word; Title but Small leaves small words such as a, of and the in lower case, unless one is first. No end punctuation takes periods, commas, colons, semicolons, exclamation marks and question marks off the end. Dash only turns any character other than a letter, digit, space or dash into a dash. The rules of type and of a select field apply to the type names and the options.</p>
+  <h3 class="h5 mt-3" id="requirement-rules-heading">Requirement fields</h3>
+  <div id="requirement-rules">{{ shown.requirement_rules|safe }}</div>
+  <label class="form-label" for="keyword">Requirement keyword</label>
+  <input type="text" class="form-control config-text" id="keyword" name="keyword" value="{{ shown.keyword }}" data-action="/config/keyword" placeholder="none" style="max-width: 14rem">
+  <div class="form-text">One word, such as shall or must, that every requirement should contain. A requirement without it is a warning, and its box is red. Leave it blank for none.</div>
+  <h3 class="h5 mt-4" id="project-rules-heading">Project fields</h3>
+  <div id="project-rules">{{ shown.project_rules|safe }}</div>
+  </div>
 </section>
 
 <section id="server" class="config-section">
@@ -119,6 +118,11 @@
   .type-count { flex: 1; white-space: nowrap; }
   #type-list, #field-list, .option-list, .check-list { position: relative; }
   .field-item { max-width: 54rem; }
+  /* The tables of formatting rules. */
+  .rules-table { max-width: 44rem; }
+  .rules-table th { font-weight: bold; }
+  .rules-table td:first-child { width: 14rem; }
+  .rules-table .rule-case { max-width: 12rem; }
   .field-item .type-row { max-width: none; }
   .field-fixed-name, .field-name { flex: 0 0 14rem; }
   .field-row .type-count { flex: 1 0 9rem; }

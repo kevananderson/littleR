@@ -264,13 +264,13 @@ fn config_with_types(types: &[String]) -> Config {
     config
 }
 
-/// Like [`load_all`], with the types, fields and label rules of `config`:
+/// Like [`load_all`], with the types, fields and formatting rules of `config`:
 /// - a field the config does not list: error, entry skipped;
 /// - labels under the old key `label`: warning;
 /// - a required field missing or empty: warning;
 /// - a value of a select field that is not one of its options: warning;
-/// - a label that does not follow the label rules: warning, the label loaded
-///   as it is.
+/// - a value that does not follow the formatting rules, or a requirement
+///   without the keyword: warning, the value loaded as it is.
 pub fn load_all_with_config(
     dir: &Path,
     config: &Config,
@@ -325,7 +325,7 @@ struct Loaded {
     requirements: Requirements,
     /// The place of each requirement, as a link.
     places: HashMap<RIndex, String>,
-    /// The config: its types, fields and label rules.
+    /// The config: its types, fields and formatting rules.
     config: Config,
     /// The r indexes named in the requirements, each with the warning to give
     /// if it is not loaded.
@@ -413,7 +413,7 @@ struct EntryReader<'a> {
     r: RIndex,
     /// The type the file holds.
     kind: &'a str,
-    /// The config: its types, fields and label rules.
+    /// The config: its types, fields and formatting rules.
     config: &'a Config,
     problems: &'a mut Vec<Problem>,
     /// The r indexes named, each with the warning to give if it is not loaded.
@@ -477,6 +477,7 @@ impl EntryReader<'_> {
             }
             if !text.is_empty() {
                 self.check_option(value.span, name, &text);
+                self.check_rules(value.span, name, &text);
             }
             requirement.set_field(name, text);
         }
@@ -666,15 +667,16 @@ impl EntryReader<'_> {
                     format!("it comes after `{previous}`; labels are sorted"),
                 );
             }
-            let clean = self.config.labels.clean(label);
+            let rules = self.config.rules("labels");
+            let clean = rules.clean(label);
             if clean != *label {
                 self.warn(
                     item.span,
-                    format!("the label `{label}` of {r} does not follow the label rules"),
+                    format!("the label `{label}` of {r} does not follow the formatting rules"),
                     format!(
                         "it becomes `{clean}` when the problems are accepted in the server; the \
-                         [labels] section of the config asks for {}",
-                        self.rules()
+                         config asks for {}",
+                        rules.describe()
                     ),
                 );
             }
@@ -683,12 +685,38 @@ impl EntryReader<'_> {
         valid
     }
 
-    /// The label rules that are on, in words.
-    fn rules(&self) -> &'static str {
-        match (self.config.labels.lower_case, self.config.labels.dash_only) {
-            (true, true) => "lower case, and only letters, digits, spaces and dashes",
-            (true, false) => "lower case",
-            _ => "only letters, digits, spaces and dashes",
+    /// Warn if a text value does not follow its field's formatting rules,
+    /// or a requirement field lacks the keyword.
+    fn check_rules(&mut self, span: Span, name: &str, value: &str) {
+        let r = self.r;
+        if name == "requirement" {
+            if !self.config.has_keyword(value) {
+                let keyword = &self.config.requirements.keyword;
+                self.warn(
+                    span,
+                    format!("the requirement field of {r} does not contain `{keyword}`"),
+                    "the config names it as the keyword every requirement contains",
+                );
+            }
+            return;
+        }
+        let text = name == "component"
+            || (self.config.field_config(name)).is_some_and(|t| t.format == Format::Text);
+        if !text {
+            return;
+        }
+        let rules = self.config.rules(name);
+        let clean = rules.clean(value);
+        if clean != value {
+            self.warn(
+                span,
+                format!("the `{name}` field of {r} does not follow the formatting rules"),
+                format!(
+                    "it becomes `{clean}` when the problems are accepted in the server; the \
+                     config asks for {}",
+                    rules.describe()
+                ),
+            );
         }
     }
 

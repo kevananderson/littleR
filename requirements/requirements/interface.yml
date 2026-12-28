@@ -784,9 +784,10 @@ r00000186:
 
 r00000188:
   type: interface
-  title: Label rules in the config.
-  requirement: The config file shall have a [labels] section with the parameters lower-case and dash-only, each true or false.
-  description: Both are false by default, so labels are kept as they are typed. The rules can be set on the Config page (r00000291).
+  title: Formatting rules in the config.
+  requirement: A field's table, [field.requirements.<name>] for a requirement field or [field.projects.<name>] for a project field, may hold the formatting rules case, no-end-punctuation and dash-only, for the type, component and labels, for text and select fields, and for a project's name.
+  description: 'case is lower, title-all or title-but-small; left out, values are kept as typed. no-end-punctuation and dash-only are true or false, and false when left out. Long text fields and the requirement field have no rules; rules in their tables are a problem, and are dropped. Example: case = "lower" in [field.requirements.labels]. The rules are set on the Config page (r00000291).'
+  component: config
   labels:
   - configuration
 
@@ -1352,7 +1353,7 @@ r00000280:
 r00000282:
   type: interface
   title: Config page.
-  requirement: There shall be a Config page at /config that edits the configuration, with the sections Requirements, Labels, Server, Directories and Indexes, in that order, on one page; the Requirements section shall hold the subsections Fields, Type, one for the options of each select field, Lists and Pop-up, in that order.
+  requirement: There shall be a Config page at /config that edits the configuration, with the sections Requirements, Formatting, Server, Directories and Indexes, in that order, on one page; the Requirements section shall hold the subsections Fields, Type, one for the options of each select field, Lists and Pop-up, in that order.
   description: The subsections are not in the second menu; its Requirements link leads to them. The option subsections are r00000316. Section headings are larger than subsection headings, so the sections stand apart. The menu item is r00000283 and the second menu is r00000284. Changes are saved as they are made (r00000285). Other open pages learn of a change (r00000295).
   component: config page
   labels:
@@ -1436,12 +1437,13 @@ r00000290:
 
 r00000291:
   type: interface
-  title: Label rules section.
-  requirement: The Labels section shall have a switch for each label rule, lower case and dash only; turning a rule on shall list every label it would change, and those merged with another, for the user to confirm, and then rewrite the labels of every requirement.
-  description: For example, Data Storage → data storage (merged). If no label changes, it is turned on without asking. Turning a rule off changes no label. The rewrite can be undone (r00000285).
+  title: Formatting section.
+  requirement: The Formatting section shall have a Requirement fields table and a Project fields table, each with a row per field that has rules and the columns Field, Case, No end punctuation and Dash only, and a Requirement keyword box below the first table; changing a rule shall say how many values it would change, for the user to confirm, and then rewrite them.
+  description: The requirement rows are the fields that have rules (r00000188), in field order; the project table has one row, name. Case is a dropdown of As typed, Lower, Title All and Title but Small; the other two are switches. Labels that become the same are merged, which the confirm says. If no value changes, the rule is set without asking. Turning a rule off changes no value. The rewrite can be undone (r00000285). The keyword is r00000324.
+  component: config page
   labels:
   - configuration
-  - label
+  - gui
 
 r00000292:
   type: interface
@@ -1482,8 +1484,8 @@ r00000300:
 r00000301:
   type: interface
   title: Fixed fields.
-  requirement: The fields type, requirement, component and labels shall always be fields; they can be moved in the list but not renamed or removed, and shall have no [field] table.
-  description: Type is a select field whose options are the types, and is always required. Requirement is long text and always required. Component is one line of text and labels a list of labels; neither can be required. A [field] table for a fixed field is a problem.
+  requirement: The fields type, requirement, component and labels shall always be fields; they can be moved in the list but not renamed or removed, and their tables, if they have them, shall hold only formatting rules.
+  description: Type is a select field whose options are the types, and is always required. Requirement is long text and always required. Component is one line of text and labels a list of labels; neither can be required. The formatting rules are r00000188; anything else in a fixed field's table is a problem, and is dropped.
   component: config
   labels:
   - configuration
@@ -1492,8 +1494,8 @@ r00000301:
 r00000302:
   type: interface
   title: Field tables.
-  requirement: Every listed field other than a fixed one shall have a [field.<name>] table in the configuration, with its format, select, text or long text, its options if it is a select field, and whether it is required.
-  description: 'Text is one line, long text keeps its lines. options, required and default (r00000317) can be left out; required is then false. A listed field without a table is a problem, and takes a text table; a table for a field not in the list is a problem. Example: [field.priority] with format = "select" and options = ["high", "low"].'
+  requirement: Every listed field other than a fixed one shall have a [field.requirements.<name>] table in the configuration, with its format, select, text or long text, its options if it is a select field, and whether it is required.
+  description: 'Text is one line, long text keeps its lines. options, required and default (r00000317) can be left out; required is then false. A listed field without a table is a problem, and takes a text table; a table for a field not in the list is a problem. Example: [field.requirements.priority] with format = "select" and options = ["high", "low"].'
   component: config
   labels:
   - configuration
@@ -1607,7 +1609,7 @@ r00000317:
   type: interface
   title: Default option.
   requirement: A select field may name one of its options as its default, which shall always be its first option.
-  description: 'The first option is not a default unless named as one. A default that is not one of the options is a problem, and is dropped. Example: default = "medium" in [field.priority].'
+  description: 'The first option is not a default unless named as one. A default that is not one of the options is a problem, and is dropped. Example: default = "medium" in [field.requirements.priority].'
   component: config
   labels:
   - configuration
@@ -1629,3 +1631,30 @@ r00000320:
   description: A select value's box looks like its box in the list filters; the type's has its color (r00000254). A select field with no value is left out. The line wraps when the boxes do not fit.
   labels:
   - gui
+
+r00000321:
+  type: interface
+  title: Projects section.
+  requirement: The config file shall have a [projects] section whose fields list holds the project fields; name shall be its only field, and cannot be removed.
+  description: 'It is written fields = ["name"]. Another name in the list, or a [field.projects] table for a field not in it, is a problem, and is dropped. The formatting rules of the name are in [field.projects.name] (r00000188).'
+  component: config
+  labels:
+  - configuration
+
+r00000324:
+  type: interface
+  title: Requirement keyword.
+  requirement: The [requirements] section may name a keyword, one word, that every requirement field shall contain; a requirement field without it shall be a warning.
+  description: 'For example keyword = "shall"; "must" is also common. Left out or blank, there is no keyword. The word counts as a whole word, ignoring case. The warning is given by lint and on the Problems page, and the requirement box of the requirement page has a red border. It is set on the Config page (r00000291).'
+  component: config
+  labels:
+  - configuration
+  - requirement field
+
+r00000325:
+  type: interface
+  title: Old config form refused.
+  requirement: A config file with a [labels] section, or a [field.<name>] table that is not under requirements or projects, shall fail to load with an error naming the key.
+  description: These are the forms used before the formatting rules (r00000188). The default configuration is used until the file is put right by hand, as for any config file that cannot be read.
+  labels:
+  - configuration

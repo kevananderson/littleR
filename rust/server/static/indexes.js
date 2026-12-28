@@ -94,7 +94,9 @@
 
   const checked = [...document.querySelectorAll("[data-refuse]")];
 
-  // Whether the text of the box would be refused, and its border red.
+  // Whether the text of the box would be refused, and its border red. A
+  // requirement without the config's keyword (data-keyword) is red too,
+  // though it is only warned about.
   function refused(box) {
     const rules = box.dataset.refuse.split(" ");
     const text = box.value;
@@ -105,8 +107,15 @@
       (rules.includes("r") && found("r")) ||
       (rules.includes("p") && found("p")) ||
       (rules.includes("empty") && blank) ||
-      (rules.includes("typed-empty") && blank && box.dataset.typed === "yes")
+      (rules.includes("typed-empty") && blank && box.dataset.typed === "yes") ||
+      (Boolean(box.dataset.keyword) && !blank && !hasWord(text, box.dataset.keyword))
     );
+  }
+
+  // Whether `text` has `word` as a whole word, ignoring case.
+  function hasWord(text, word) {
+    const wanted = word.toLowerCase();
+    return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(wanted);
   }
 
   function check(box) {

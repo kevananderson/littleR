@@ -26,6 +26,8 @@ pub(super) struct FieldBox {
     pub(super) indexes: bool,
     /// What makes its text refused, for `data-refuse`: see indexes.js.
     pub(super) refuse: String,
+    /// The word its text should contain, for `data-keyword`; empty for none.
+    pub(super) keyword: String,
 }
 
 /// The boxes of every field, in the order of the config, holding the
@@ -48,6 +50,7 @@ pub(super) fn boxes(config: &Config, requirement: Option<&Requirement>) -> Vec<F
                 required: config.is_required(name),
                 indexes: true,
                 refuse: "p".into(),
+                keyword: String::new(),
             };
             // A required field is red when emptied; on the New Requirement
             // page only once something has been typed in it.
@@ -76,6 +79,7 @@ pub(super) fn boxes(config: &Config, requirement: Option<&Requirement>) -> Vec<F
                     field.kind = "long text";
                     field.indexes = false;
                     field.refuse = format!("r p{empty}");
+                    field.keyword = config.requirements.keyword.clone();
                 }
                 "labels" => field.kind = "labels",
                 "component" => {}
@@ -135,13 +139,13 @@ mod tests {
     fn boxes_follow_the_fields_of_the_config() {
         let mut config = Config::default();
         config.requirements.fields.insert(2, "due date".into());
-        config.field.0.insert(
+        config.field.requirements.0.insert(
             "due date".into(),
             FieldConfig {
                 format: Format::Select,
                 options: vec!["May".into()],
                 required: true,
-                default: None,
+                ..FieldConfig::default()
             },
         );
         let boxes = boxes(&config, None);

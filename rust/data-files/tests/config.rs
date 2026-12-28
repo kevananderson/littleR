@@ -59,12 +59,11 @@ fields = [\"type\", \"title\", \"requirement\", \"description\", \"component\", 
 columns = [\"type\", \"title\", \"component\", \"labels\"]
 pop-up = [\"type\", \"title\", \"requirement\"]
 
+[projects]
+fields = [\"name\"]
+
 [server]
 port = 3000
-
-[labels]
-lower-case = false
-dash-only = false
 
 [color.type]
 environment = \"honeydew\"
@@ -72,10 +71,10 @@ interface = \"lavender\"
 service = \"lightgoldenrodyellow\"
 software = \"azure\"
 
-[field.title]
+[field.requirements.title]
 format = \"text\"
 
-[field.description]
+[field.requirements.description]
 format = \"long text\"
 "
     );

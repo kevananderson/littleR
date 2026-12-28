@@ -11,7 +11,7 @@
   {% else %}
   {% if field.indexes %}<div class="d-flex gap-3">{% endif %}
     {% if field.kind == "long text" %}
-    <textarea id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-control" rows="3"{% if field.indexes %} data-indexes="r"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}>{{ field.value }}</textarea>
+    <textarea id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-control" rows="3"{% if field.indexes %} data-indexes="r"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}{% if !field.keyword.is_empty() %} data-keyword="{{ field.keyword }}"{% endif %}>{{ field.value }}</textarea>
     {% else %}
     <input id="{{ field.id }}" name="{{ field.name }}" form="{{ form }}" class="form-control" value="{{ field.value }}"{% if field.indexes %} data-indexes="r"{% endif %}{% if field.required %} data-required{% endif %}{% if !field.refuse.is_empty() %} data-refuse="{{ field.refuse }}"{% endif %}>
     {% endif %}

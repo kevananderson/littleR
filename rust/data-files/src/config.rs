@@ -9,13 +9,13 @@
 //! fields = ["type", "title", "requirement", "description", "component", "labels"]
 //! columns = ["type", "title", "component", "labels"]
 //! pop-up = ["type", "title", "requirement"]
+//! keyword = "shall"
+//!
+//! [projects]
+//! fields = ["name"]
 //!
 //! [server]
 //! port = 3000
-//!
-//! [labels]
-//! lower-case = false
-//! dash-only = false
 //!
 //! [color.type]
 //! environment = "honeydew"
@@ -23,11 +23,20 @@
 //! service = "lightgoldenrodyellow"
 //! software = "azure"
 //!
-//! [field.title]
+//! [field.requirements.title]
 //! format = "text"
+//! case = "title-but-small"
+//! no-end-punctuation = true
 //!
-//! [field.description]
+//! [field.requirements.description]
 //! format = "long text"
+//!
+//! [field.requirements.labels]
+//! case = "lower"
+//! dash-only = true
+//!
+//! [field.projects.name]
+//! case = "title-all"
 //!
 //! [index]
 //! last-r = "r00000232"
@@ -35,9 +44,15 @@
 //! ```
 //!
 //! The fields `type`, `requirement`, `component` and `labels` are fixed: they
-//! are always in the list of fields and have no `[field]` table. Every other
-//! field in the list has one. A select field may name one of its options as
-//! its `default`, which new requirements start with; it is listed first.
+//! are always in the list of fields, and their tables, if they have them,
+//! hold only formatting rules. Every other field in the list has a table. A
+//! select field may name one of its options as its `default`, which new
+//! requirements start with; it is listed first.
+//!
+//! The formatting rules `case`, `no-end-punctuation` and `dash-only` keep the
+//! values of a field tidy. Every field but the long text ones and
+//! `requirement` can have them; those of `type` apply to the type names and
+//! those of a select field to its options.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -65,7 +80,7 @@ pub const NEW_TYPE_COLORS: [&str; 6] = [
 pub const LOWEST_PORT: u16 = 1024;
 
 /// The fields every requirement has, which cannot be renamed or removed and
-/// have no `[field]` table: `type` and `requirement` are always required,
+/// whose tables hold only formatting rules: `type` and `requirement` are always required,
 /// `component` is one line of text, and `labels` is a set of labels.
 pub const FIXED_FIELDS: [&str; 4] = ["type", "requirement", "component", "labels"];
 
@@ -89,15 +104,15 @@ pub struct Config {
     pub directories: DirectoriesConfig,
     /// The `[requirements]` section.
     pub requirements: RequirementsConfig,
+    /// The `[projects]` section.
+    pub projects: ProjectsConfig,
     /// The `[server]` section.
     pub server: ServerConfig,
-    /// The `[labels]` section.
-    pub labels: LabelsConfig,
     /// The `[color]` section.
     pub color: ColorConfig,
-    /// The `[field.<name>]` tables: how each field that is not fixed is
-    /// written in, by name.
-    pub field: FieldTables,
+    /// The `[field.requirements.<name>]` and `[field.projects.<name>]`
+    /// tables.
+    pub field: FieldSections,
     /// The `[index]` section.
     #[serde(skip_serializing_if = "IndexConfig::is_empty")]
     pub index: IndexConfig,
@@ -134,6 +149,10 @@ pub struct RequirementsConfig {
     pub columns: Vec<String>,
     /// The fields the pop-up of a requirement shows, in order.
     pub pop_up: Vec<String>,
+    /// The word every requirement field should contain, such as `shall`;
+    /// empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub keyword: String,
 }
 
 impl Default for RequirementsConfig {
@@ -144,6 +163,7 @@ impl Default for RequirementsConfig {
             fields: strings(&DEFAULT_FIELDS.map(|(name, _)| name)),
             columns: strings(&["type", "title", "component", "labels"]),
             pop_up: strings(&["type", "title", "requirement"]),
+            keyword: String::new(),
         }
     }
 }
@@ -188,10 +208,186 @@ impl Format {
     pub const ALL: [Format; 3] = [Format::Text, Format::LongText, Format::Select];
 }
 
-/// A `[field.<name>]` table.
+/// The `[projects]` section of `config.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct ProjectsConfig {
+    /// The fields of a project. `name` is the only one.
+    pub fields: Vec<String>,
+}
+
+impl Default for ProjectsConfig {
+    fn default() -> Self {
+        Self {
+            fields: vec![PROJECT_NAME.into()],
+        }
+    }
+}
+
+/// The one field of a project.
+pub const PROJECT_NAME: &str = "name";
+
+/// How a formatting rule writes the letters of a value.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Case {
+    /// As typed.
+    #[default]
+    AsTyped,
+    /// All in lower case.
+    Lower,
+    /// The first letter of every word in upper case.
+    TitleAll,
+    /// The first letter of every word in upper case but the small words
+    /// after the first.
+    TitleButSmall,
+}
+
+impl Case {
+    /// The name of the case, as in the config file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::AsTyped => "as-typed",
+            Self::Lower => "lower",
+            Self::TitleAll => "title-all",
+            Self::TitleButSmall => "title-but-small",
+        }
+    }
+
+    /// The case of a name, if it names one.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|case| case.name() == name)
+    }
+
+    /// Whether the case is as typed: no rule.
+    pub fn is_as_typed(&self) -> bool {
+        *self == Self::AsTyped
+    }
+
+    /// Every case, in the order they are offered.
+    pub const ALL: [Case; 4] = [
+        Case::AsTyped,
+        Case::Lower,
+        Case::TitleAll,
+        Case::TitleButSmall,
+    ];
+}
+
+/// The words Title but Small keeps in lower case, unless one is the first.
+const SMALL_WORDS: [&str; 17] = [
+    "a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet", "of", "to", "in", "on", "at",
+    "by", "as",
+];
+
+/// The formatting rules of a field, which keep its values tidy.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Rules {
+    #[serde(skip_serializing_if = "Case::is_as_typed")]
+    pub case: Case,
+    /// Periods, commas, semicolons, colons, exclamation marks and question
+    /// marks are taken off the end.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_end_punctuation: bool,
+    /// Only letters, digits, spaces and dashes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dash_only: bool,
+}
+
+impl Rules {
+    /// Whether no rule is on.
+    pub fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// A value as these rules keep it: without punctuation at its end, in
+    /// its case, and with every character other than a letter, digit, space
+    /// or dash turned into a dash.
+    pub fn clean(&self, text: &str) -> String {
+        let mut text = text.to_string();
+        if self.no_end_punctuation {
+            let end = text
+                .trim_end_matches(|c: char| c.is_whitespace() || ".,;:!?".contains(c))
+                .len();
+            text.truncate(end);
+        }
+        text = match self.case {
+            Case::AsTyped => text,
+            Case::Lower => text.to_lowercase(),
+            Case::TitleAll => title_case(&text, false),
+            Case::TitleButSmall => title_case(&text, true),
+        };
+        if self.dash_only {
+            let allowed = |c: char| c.is_alphanumeric() || c == ' ' || c == '-';
+            text = text
+                .chars()
+                .map(|c| if allowed(c) { c } else { '-' })
+                .collect();
+        }
+        text
+    }
+
+    /// Each of `labels` as these rules keep it. Labels that become the same
+    /// are kept once.
+    pub fn clean_all(&self, labels: &BTreeSet<String>) -> BTreeSet<String> {
+        labels.iter().map(|label| self.clean(label)).collect()
+    }
+
+    /// The rules that are on, in words.
+    pub fn describe(&self) -> String {
+        let mut parts = Vec::new();
+        match self.case {
+            Case::AsTyped => {}
+            Case::Lower => parts.push("lower case"),
+            Case::TitleAll => parts.push("Title All"),
+            Case::TitleButSmall => parts.push("Title but Small"),
+        }
+        if self.no_end_punctuation {
+            parts.push("no punctuation at the end");
+        }
+        if self.dash_only {
+            parts.push("only letters, digits, spaces and dashes");
+        }
+        parts.join(", ")
+    }
+}
+
+/// `text` with the first letter of each word in upper case, and the rest as
+/// typed; with `small`, the small words after the first in lower case.
+fn title_case(text: &str, small: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut first = true;
+    let mut rest = text;
+    while !rest.is_empty() {
+        let space = rest.len() - rest.trim_start().len();
+        out.push_str(&rest[..space]);
+        rest = &rest[space..];
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let word = &rest[..end];
+        rest = &rest[end..];
+        if word.is_empty() {
+            continue;
+        }
+        if small && !first && SMALL_WORDS.contains(&word.to_lowercase().as_str()) {
+            out.push_str(&word.to_lowercase());
+        } else {
+            let mut chars = word.chars();
+            if let Some(c) = chars.next() {
+                out.extend(c.to_uppercase());
+                out.push_str(chars.as_str());
+            }
+        }
+        first = false;
+    }
+    out
+}
+
+/// A `[field.requirements.<name>]` table. A fixed field's table holds only
+/// the formatting rules.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct FieldConfig {
+    #[serde(default)]
     pub format: Format,
     /// The options of a select field, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -203,9 +399,47 @@ pub struct FieldConfig {
     /// always the first option.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<String>,
+    /// The formatting rules: see [`Rules`].
+    #[serde(default, skip_serializing_if = "Case::is_as_typed")]
+    pub case: Case,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_end_punctuation: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dash_only: bool,
 }
 
-/// The `[field.<name>]` tables, by field name.
+impl FieldConfig {
+    /// The formatting rules of the field.
+    pub fn rules(&self) -> Rules {
+        Rules {
+            case: self.case,
+            no_end_punctuation: self.no_end_punctuation,
+            dash_only: self.dash_only,
+        }
+    }
+
+    /// Set the formatting rules of the field.
+    pub fn set_rules(&mut self, rules: Rules) {
+        self.case = rules.case;
+        self.no_end_punctuation = rules.no_end_punctuation;
+        self.dash_only = rules.dash_only;
+    }
+}
+
+/// The `[field]` section: the tables of the requirement fields and of the
+/// project fields.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FieldSections {
+    /// The `[field.requirements.<name>]` tables.
+    pub requirements: FieldTables,
+    /// The `[field.projects.<name>]` tables: the formatting rules of each
+    /// project field.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub projects: BTreeMap<String, Rules>,
+}
+
+/// The `[field.requirements.<name>]` tables, by field name.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct FieldTables(pub BTreeMap<String, FieldConfig>);
@@ -240,43 +474,6 @@ pub struct ServerConfig {
 impl Default for ServerConfig {
     fn default() -> Self {
         Self { port: 3000 }
-    }
-}
-
-/// The `[labels]` section of `config.toml`: rules every label follows.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
-pub struct LabelsConfig {
-    /// Labels are kept in lower case.
-    pub lower_case: bool,
-    /// Labels hold only letters, digits, spaces and dashes.
-    pub dash_only: bool,
-}
-
-impl LabelsConfig {
-    /// The label as these rules keep it: in lower case if `lower_case`, and
-    /// with every character other than a letter, digit, space or dash turned
-    /// into a dash if `dash_only`.
-    pub fn clean(&self, label: &str) -> String {
-        let label = if self.lower_case {
-            label.to_lowercase()
-        } else {
-            label.to_string()
-        };
-        if !self.dash_only {
-            return label;
-        }
-        let allowed = |c: char| c.is_alphanumeric() || c == ' ' || c == '-';
-        label
-            .chars()
-            .map(|c| if allowed(c) { c } else { '-' })
-            .collect()
-    }
-
-    /// Each of `labels` as these rules keep it. Labels that become the same
-    /// are kept once.
-    pub fn clean_all(&self, labels: &BTreeSet<String>) -> BTreeSet<String> {
-        labels.iter().map(|label| self.clean(label)).collect()
     }
 }
 
@@ -375,11 +572,23 @@ impl Config {
         config.drop_bad_colors(path, &text, problems);
         // A file without [field] tables has those of the default config for
         // the fields it lists.
-        let has_tables =
-            toml::from_str::<toml::Table>(&text).is_ok_and(|table| table.contains_key("field"));
+        // A file without tables for the fields that are not fixed has those
+        // of the default config for the fields it lists; tables of formatting
+        // rules for fixed fields do not count.
+        let has_tables = toml::from_str::<toml::Table>(&text).is_ok_and(|table| {
+            (table
+                .get("field")
+                .and_then(|field| field.get("requirements")))
+            .and_then(|tables| tables.as_table())
+            .is_some_and(|tables| tables.keys().any(|name| !is_fixed_field(name)))
+        });
         if !has_tables {
             let fields = config.requirements.fields.clone();
-            config.field.0.retain(|name, _| fields.contains(name));
+            let tables = &mut config.field.requirements.0;
+            for (name, table) in FieldTables::default().0 {
+                tables.entry(name).or_insert(table);
+            }
+            tables.retain(|name, _| fields.contains(name));
         }
         for reason in config.tidy_fields() {
             problems.push(Problem {
@@ -395,7 +604,72 @@ impl Config {
 
     /// The table of a field that is not fixed, if it has one.
     pub fn field_config(&self, name: &str) -> Option<&FieldConfig> {
-        self.field.0.get(name)
+        (!is_fixed_field(name))
+            .then(|| self.field.requirements.0.get(name))
+            .flatten()
+    }
+
+    /// The formatting rules of a requirement field.
+    pub fn rules(&self, name: &str) -> Rules {
+        (self.field.requirements.0.get(name)).map_or_else(Rules::default, FieldConfig::rules)
+    }
+
+    /// The formatting rules of a project field.
+    pub fn project_rules(&self, name: &str) -> Rules {
+        self.field.projects.get(name).copied().unwrap_or_default()
+    }
+
+    /// Whether a requirement field can have formatting rules: every field
+    /// but `requirement` and the long text ones.
+    pub fn can_have_rules(&self, name: &str) -> bool {
+        match name {
+            "requirement" => false,
+            _ if is_fixed_field(name) => true,
+            _ => self
+                .field_config(name)
+                .is_some_and(|table| table.format != Format::LongText),
+        }
+    }
+
+    /// Put a requirement's values in line with the formatting rules: its
+    /// labels, its component and its text fields. Type and select values are
+    /// names whose rules apply where they are named.
+    pub fn clean_requirement(&self, requirement: &mut Requirement) {
+        requirement.labels = self.rules("labels").clean_all(&requirement.labels);
+        let mut names = vec!["component".to_string()];
+        names.extend(
+            (self.named_fields())
+                .filter(|name| {
+                    self.field_config(name)
+                        .is_some_and(|t| t.format == Format::Text)
+                })
+                .cloned(),
+        );
+        for name in names {
+            let value = requirement.field(&name);
+            if value.is_empty() {
+                continue;
+            }
+            let clean = self.rules(&name).clean(value);
+            if clean != value {
+                requirement.set_field(&name, clean);
+            }
+        }
+    }
+
+    /// A project name in line with its formatting rules.
+    pub fn clean_project_name(&self, name: &str) -> String {
+        self.project_rules(PROJECT_NAME).clean(name)
+    }
+
+    /// Whether a requirement field has the keyword, if there is one: as a
+    /// whole word, ignoring case.
+    pub fn has_keyword(&self, requirement: &str) -> bool {
+        let keyword = self.requirements.keyword.to_lowercase();
+        keyword.is_empty()
+            || (requirement.to_lowercase())
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|word| word == keyword)
     }
 
     /// Whether a field must have a value: always for `type` and
@@ -447,13 +721,18 @@ impl Config {
             }
         }
         let fields = self.requirements.fields.clone();
-        let tables = &mut self.field.0;
-        tables.retain(|name, _| {
+        let tables = &mut self.field.requirements.0;
+        tables.retain(|name, table| {
             if is_fixed_field(name) {
-                reasons.push(format!(
-                    "The field `{name}` is fixed, so it has no [field] table."
-                ));
-                false
+                let mut only_rules = FieldConfig::default();
+                only_rules.set_rules(table.rules());
+                if *table != only_rules {
+                    reasons.push(format!(
+                        "The field `{name}` is fixed, so its table holds only formatting rules."
+                    ));
+                    *table = only_rules;
+                }
+                true
             } else if !fields.contains(name) {
                 reasons.push(format!(
                     "`{name}` has a [field] table, but is not in the list of fields."
@@ -470,6 +749,13 @@ impl Config {
             }
         }
         for (name, field) in tables.iter_mut() {
+            let no_rules = name == "requirement" || field.format == Format::LongText;
+            if no_rules && !field.rules().is_none() {
+                reasons.push(format!(
+                    "`{name}` cannot have formatting rules: long text and the requirement are kept as written."
+                ));
+                field.set_rules(Rules::default());
+            }
             if field.format != Format::Select && !field.options.is_empty() {
                 reasons.push(format!(
                     "Only select fields have options, and `{name}` is not one."
@@ -504,6 +790,30 @@ impl Config {
                 }
             }
         }
+        let keyword = self.requirements.keyword.trim().to_string();
+        if !keyword.is_empty() && !is_keyword(&keyword) {
+            reasons.push(format!("The keyword `{keyword}` is not one word."));
+            self.requirements.keyword.clear();
+        } else {
+            self.requirements.keyword = keyword;
+        }
+        if self.projects.fields != [PROJECT_NAME] {
+            reasons.push(format!(
+                "Projects have one field, `{PROJECT_NAME}`, so the [projects] fields are [\"{PROJECT_NAME}\"]."
+            ));
+            self.projects.fields = vec![PROJECT_NAME.into()];
+        }
+        self.field.projects.retain(|name, _| {
+            let known = name == PROJECT_NAME;
+            if !known {
+                reasons.push(format!(
+                    "`{name}` has a [field.projects] table, but is not a project field."
+                ));
+            }
+            known
+        });
+        // A table with no rules says nothing.
+        self.field.projects.retain(|_, rules| !rules.is_none());
         for (list, what) in [
             (&mut self.requirements.columns, "columns"),
             (&mut self.requirements.pop_up, "pop-up"),
@@ -519,6 +829,8 @@ impl Config {
                 }
             }
         }
+        (self.field.requirements.0)
+            .retain(|name, table| !is_fixed_field(name) || !table.rules().is_none());
         reasons
     }
 
@@ -556,6 +868,16 @@ impl Config {
 
     /// Parse the text of a config file, falling back to the default config.
     fn parse(path: &Path, text: &str, problems: &mut Vec<Problem>) -> Self {
+        if let Some(title) = old_form(text) {
+            problems.push(Problem {
+                severity: Severity::Error,
+                title,
+                note: DEFAULTS_NOTE.into(),
+                path: path.to_path_buf(),
+                location: None,
+            });
+            return Self::default();
+        }
         toml::from_str(text).unwrap_or_else(|e| {
             problems.push(Problem {
                 severity: Severity::Error,
@@ -720,10 +1042,19 @@ impl Config {
             source,
         };
         let mut table = toml::Table::try_from(self).map_err(to_toml)?;
-        if let Some(toml::Value::Table(tables)) = table.get_mut("field") {
+        let tables = (table
+            .get_mut("field")
+            .and_then(|field| field.as_table_mut()))
+        .and_then(|field| field.get_mut("requirements"))
+        .and_then(|tables| tables.as_table_mut());
+        if let Some(tables) = tables {
             let mut ordered = toml::Table::new();
             for name in &self.requirements.fields {
-                if let Some(value) = tables.remove(name) {
+                if let Some(mut value) = tables.remove(name) {
+                    // A fixed field's table holds only its rules.
+                    if let (true, Some(rules)) = (is_fixed_field(name), value.as_table_mut()) {
+                        rules.remove("format");
+                    }
                     ordered.insert(name.clone(), value);
                 }
             }
@@ -754,6 +1085,31 @@ pub fn is_type_name(name: &str) -> bool {
 /// without spaces at either end.
 pub fn is_option(text: &str) -> bool {
     !text.trim().is_empty() && text.trim() == text && !text.contains(['\n', '\r'])
+}
+
+/// Whether `text` can be the keyword: one word of letters, digits and dashes.
+pub fn is_keyword(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c.is_alphanumeric() || c == '-')
+}
+
+/// What is wrong with a config file written in the form used before the
+/// formatting rules, if it is: a `[labels]` section, or a `[field.<name>]`
+/// table not under `requirements` or `projects`.
+fn old_form(text: &str) -> Option<String> {
+    let table: toml::Table = toml::from_str(text).ok()?;
+    if table.contains_key("labels") {
+        return Some(
+            "the [labels] section is the old form: write its rules in [field.requirements.labels]"
+                .into(),
+        );
+    }
+    let field = table.get("field")?.as_table()?;
+    let name = field
+        .keys()
+        .find(|name| !matches!(name.as_str(), "requirements" | "projects"))?;
+    Some(format!(
+        "[field.{name}] is the old form: write it as [field.requirements.{name}]"
+    ))
 }
 
 /// Whether two type names are the same, ignoring case, as file names are on
@@ -824,17 +1180,166 @@ mod tests {
     }
 
     #[test]
-    fn labels_follow_the_rules_that_are_on() {
-        let rules = |lower_case, dash_only| LabelsConfig {
-            lower_case,
+    fn values_follow_the_rules_that_are_on() {
+        let rules = |case, no_end_punctuation, dash_only| Rules {
+            case,
+            no_end_punctuation,
             dash_only,
         };
         let label = "Menu/GUI: v2-b ok";
-        assert_eq!(rules(false, false).clean(label), label);
-        assert_eq!(rules(true, false).clean(label), "menu/gui: v2-b ok");
-        assert_eq!(rules(false, true).clean(label), "Menu-GUI- v2-b ok");
-        assert_eq!(rules(true, true).clean(label), "menu-gui- v2-b ok");
-        assert_eq!(rules(true, true).clean("Été"), "été");
+        assert_eq!(rules(Case::AsTyped, false, false).clean(label), label);
+        assert_eq!(
+            rules(Case::Lower, false, false).clean(label),
+            "menu/gui: v2-b ok"
+        );
+        assert_eq!(
+            rules(Case::AsTyped, false, true).clean(label),
+            "Menu-GUI- v2-b ok"
+        );
+        assert_eq!(
+            rules(Case::Lower, false, true).clean(label),
+            "menu-gui- v2-b ok"
+        );
+        assert_eq!(rules(Case::Lower, false, true).clean("Été"), "été");
+        // Punctuation goes before dashes are made, so it is not left as one.
+        assert_eq!(rules(Case::AsTyped, true, true).clean("Done?! "), "Done");
+        assert_eq!(rules(Case::AsTyped, true, false).clean("a, b."), "a, b");
+        let title = "the art of GUI  design: a guide";
+        assert_eq!(
+            rules(Case::TitleAll, false, false).clean(title),
+            "The Art Of GUI  Design: A Guide"
+        );
+        assert_eq!(
+            rules(Case::TitleButSmall, false, false).clean(title),
+            "The Art of GUI  Design: a Guide"
+        );
+        assert_eq!(
+            rules(Case::TitleButSmall, false, false).clean("Of mice"),
+            "Of Mice"
+        );
+        assert!(rules(Case::AsTyped, false, false).is_none());
+    }
+
+    #[test]
+    fn requirements_and_projects_are_cleaned() {
+        let mut config: Config = toml::from_str(
+            "[requirements]\nkeyword = \"shall\"\n\n\
+             [field.requirements.title]\nformat = \"text\"\ncase = \"title-all\"\nno-end-punctuation = true\n\n\
+             [field.requirements.description]\nformat = \"long text\"\n\n\
+             [field.requirements.labels]\ncase = \"lower\"\n\n\
+             [field.requirements.component]\ndash-only = true\n\n\
+             [field.projects.name]\ncase = \"title-but-small\"\n",
+        )
+        .unwrap();
+        assert!(config.tidy_fields().is_empty());
+        let mut requirement = Requirement {
+            kind: "service".into(),
+            requirement: "It Shall go.".into(),
+            component: "a/b".into(),
+            labels: ["GUI".to_string(), "gui".to_string()].into(),
+            ..Requirement::default()
+        };
+        requirement.set_field("title", "the end.".into());
+        requirement.set_field("description", "kept. as is".into());
+        config.clean_requirement(&mut requirement);
+        assert_eq!(requirement.field("title"), "The End");
+        assert_eq!(requirement.field("description"), "kept. as is");
+        assert_eq!(requirement.component, "a-b");
+        assert_eq!(requirement.labels, ["gui".to_string()].into());
+        assert_eq!(requirement.requirement, "It Shall go.");
+        assert_eq!(
+            config.clean_project_name("the tool of a team"),
+            "The Tool of a Team"
+        );
+        assert!(config.has_keyword("It Shall go.") && !config.has_keyword("It shallow."));
+        config.requirements.keyword.clear();
+        assert!(config.has_keyword("anything"));
+        // Long text and the requirement have no rules; a fixed table holds
+        // only rules; a keyword is one word.
+        config
+            .field
+            .requirements
+            .0
+            .get_mut("description")
+            .unwrap()
+            .dash_only = true;
+        config
+            .field
+            .requirements
+            .0
+            .get_mut("labels")
+            .unwrap()
+            .required = true;
+        config.requirements.keyword = "must not".into();
+        config.projects.fields.push("owner".into());
+        config
+            .field
+            .projects
+            .insert("owner".into(), Rules::default());
+        assert_eq!(
+            config.tidy_fields(),
+            [
+                "The field `labels` is fixed, so its table holds only formatting rules.",
+                "`description` cannot have formatting rules: long text and the requirement are kept as written.",
+                "The keyword `must not` is not one word.",
+                "Projects have one field, `name`, so the [projects] fields are [\"name\"].",
+                "`owner` has a [field.projects] table, but is not a project field.",
+            ]
+        );
+        assert!(config.can_have_rules("labels") && config.can_have_rules("title"));
+        assert!(!config.can_have_rules("requirement") && !config.can_have_rules("description"));
+    }
+
+    #[test]
+    fn the_old_form_is_refused() {
+        let mut problems = Vec::new();
+        let config = Config::parse(
+            Path::new("c"),
+            "[labels]\nlower-case = true\n",
+            &mut problems,
+        );
+        assert_eq!(config, Config::default());
+        assert!(problems[0]
+            .title
+            .starts_with("the [labels] section is the old form"));
+        problems.clear();
+        Config::parse(
+            Path::new("c"),
+            "[field.title]\nformat = \"text\"\n",
+            &mut problems,
+        );
+        assert_eq!(
+            problems[0].title,
+            "[field.title] is the old form: write it as [field.requirements.title]"
+        );
+    }
+
+    #[test]
+    fn a_fixed_table_is_written_without_a_format() {
+        let mut config = Config::default();
+        (config.field.requirements.0).insert(
+            "labels".into(),
+            FieldConfig {
+                case: Case::Lower,
+                ..FieldConfig::default()
+            },
+        );
+        let dir = std::env::temp_dir().join(format!("littler-fixed-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        config.write(&path).unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            written.contains("[field.requirements.labels]\ncase = \"lower\"\n"),
+            "{written}"
+        );
+        assert!(
+            written.contains("[projects]\nfields = [\"name\"]\n"),
+            "{written}"
+        );
+        let mut problems = Vec::new();
+        assert_eq!(Config::load(&path, &mut problems), config);
+        assert!(problems.is_empty(), "{problems:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -949,17 +1454,19 @@ mod tests {
     }
 
     #[test]
-    fn parses_labels_and_colors() {
-        let config: Config =
-            toml::from_str("[labels]\nlower-case = true\n\n[color.type]\nservice = \"#ffee88\"\n")
-                .unwrap();
-        assert!(config.labels.lower_case && !config.labels.dash_only);
+    fn parses_rules_and_colors() {
+        let config: Config = toml::from_str(
+            "[field.requirements.labels]\ncase = \"lower\"\n\n[color.type]\nservice = \"#ffee88\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.rules("labels").case, Case::Lower);
+        assert!(!config.rules("labels").dash_only);
         assert_eq!(
             config.color.kind,
             BTreeMap::from([("service".into(), "#ffee88".into())])
         );
         let default = Config::default();
-        assert_eq!(default.labels, LabelsConfig::default());
+        assert!(default.rules("labels").is_none());
         assert_eq!(default.color.kind["service"], "lightgoldenrodyellow");
     }
 
@@ -972,8 +1479,8 @@ mod tests {
         let config: Config = toml::from_str(
             "[requirements]\nfields = [\"type\", \"requirement\", \"due date\", \"priority\", \"component\", \"labels\"]\n\
              columns = [\"priority\"]\npop-up = [\"type\"]\n\n\
-             [field.\"due date\"]\nformat = \"text\"\n\n\
-             [field.priority]\nformat = \"select\"\noptions = [\"high\", \"low\"]\nrequired = true\n",
+             [field.requirements.\"due date\"]\nformat = \"text\"\n\n\
+             [field.requirements.priority]\nformat = \"select\"\noptions = [\"high\", \"low\"]\nrequired = true\n",
         )
         .unwrap();
         assert_eq!(
@@ -990,7 +1497,7 @@ mod tests {
             config.named_fields().collect::<Vec<_>>(),
             ["due date", "priority"]
         );
-        assert!(toml::from_str::<Config>("[field.x]\nformat = \"long\"").is_err());
+        assert!(toml::from_str::<Config>("[field.requirements.x]\nformat = \"long\"").is_err());
     }
 
     #[test]
@@ -999,10 +1506,20 @@ mod tests {
         config.requirements.fields =
             names(&["type", "title", "Title", "a/b", "label", "requirement"]);
         config.requirements.columns = names(&["title", "nope", "title"]);
-        config.field.0.insert("type".into(), FieldConfig::default());
-        config.field.0.insert("gone".into(), FieldConfig::default());
-        config.field.0.remove("title");
-        config.field.0.insert(
+        config.field.requirements.0.insert(
+            "type".into(),
+            FieldConfig {
+                required: true,
+                ..FieldConfig::default()
+            },
+        );
+        config
+            .field
+            .requirements
+            .0
+            .insert("gone".into(), FieldConfig::default());
+        config.field.requirements.0.remove("title");
+        config.field.requirements.0.insert(
             "title".into(),
             FieldConfig {
                 options: names(&["a"]),
@@ -1020,7 +1537,7 @@ mod tests {
                 "The field `labels` must be in the list of fields.",
                 "`description` has a [field] table, but is not in the list of fields.",
                 "`gone` has a [field] table, but is not in the list of fields.",
-                "The field `type` is fixed, so it has no [field] table.",
+                "The field `type` is fixed, so its table holds only formatting rules.",
                 "Only select fields have options, and `title` is not one.",
                 "The columns name `nope`, which is not a field.",
                 "The columns name `title` more than once.",
@@ -1030,7 +1547,10 @@ mod tests {
             config.requirements.fields,
             names(&["type", "title", "requirement", "component", "labels"])
         );
-        assert_eq!(config.field.0.keys().collect::<Vec<_>>(), ["title"]);
+        assert_eq!(
+            config.field.requirements.0.keys().collect::<Vec<_>>(),
+            ["title"]
+        );
         assert!(config.tidy_fields().is_empty());
         // A listed field with no table is given one.
         config.requirements.fields.push("notes".into());
@@ -1053,32 +1573,37 @@ mod tests {
         };
         config
             .field
+            .requirements
             .0
             .insert("priority".into(), select(&["high", "low"], "low"));
         assert!(config.tidy_fields().is_empty());
-        assert_eq!(config.field.0["priority"].options, ["low", "high"]);
+        assert_eq!(
+            config.field.requirements.0["priority"].options,
+            ["low", "high"]
+        );
         config
             .field
+            .requirements
             .0
             .insert("priority".into(), select(&["high"], "mid"));
         assert_eq!(
             config.tidy_fields(),
             ["The default of `priority`, `mid`, is not one of its options."]
         );
-        assert_eq!(config.field.0["priority"].default, None);
+        assert_eq!(config.field.requirements.0["priority"].default, None);
     }
 
     #[test]
     fn a_requirement_is_checked_with_the_fields() {
         let mut config = Config::default();
         config.requirements.fields.push("priority".into());
-        config.field.0.insert(
+        config.field.requirements.0.insert(
             "priority".into(),
             FieldConfig {
                 format: Format::Select,
                 options: names(&["high", "low"]),
                 required: true,
-                default: None,
+                ..FieldConfig::default()
             },
         );
         let mut before = Requirement::default();
@@ -1118,7 +1643,13 @@ mod tests {
         let requirements: Requirements = [(RIndex::new(1).unwrap(), requirement)].into();
         let mut config = Config::default();
         assert_eq!(config.problem(&requirements), None);
-        config.field.0.get_mut("description").unwrap().format = Format::Select;
+        config
+            .field
+            .requirements
+            .0
+            .get_mut("description")
+            .unwrap()
+            .format = Format::Select;
         assert_eq!(
             config.problem(&requirements).unwrap(),
             "1 requirement has a value in `description` that would not be one of its options."
@@ -1127,7 +1658,7 @@ mod tests {
             .requirements
             .fields
             .retain(|name| name != "description");
-        config.field.0.remove("description");
+        config.field.requirements.0.remove("description");
         assert_eq!(
             config.problem(&requirements).unwrap(),
             "1 requirement has a value in `description`, which would not be a field."

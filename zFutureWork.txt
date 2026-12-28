@@ -3,6 +3,7 @@ Add ability to collapse the filter bar.
 Label the filter bar "Filter Bar" in the upper left hand corner.
 Add a box around the filter bar making it clear that it is separate.
 Label the rows of the filter bar: Options, Selections, Filter Text
+On config page, the Formatting has sections Requirement Fields and Project Fields, both should be Title Case
 
 Feature
 Add ranked full-text search
@@ -16,6 +17,17 @@ Create littler program to contain the individual binaries.
 
 web page links do not open the code
 
+the sample requirements should only have one instance of each component. components are defined where a requirement carves out a new idea, rather than extending an existing idea. 
+
+Reports are printed for a project
+    - component tree
+        - use mermaid to build a component tree for a project.
+    - project requirements
+    - project summary
+    - project requirements matrix
+    - project test matrix
+
+
 Page to see problems:
     - Requirements without a valid type.
     - Duplicate components.
@@ -23,13 +35,6 @@ Page to see problems:
 need new init command option --problems that creates a sample project with problems for testing. 
     - ideally, every know problem is created in a coffee brew example
 
-Config options for consistency
-    - list fields that should not end in punctuation
-    - list fields that should have title case applied
-    - list fields that should have lower case applied.
-    - Require keyword in requirement eg. "shall"
-Config option to title case any field.
-Config option to lower case any field.
 Project icon located above the breadcrumb bar.
 
 new main menu item,"code"
@@ -57,4 +62,22 @@ new main menu item,"code"
     - separate command line `littler code` performs enabled scans and summarizes the results by project.
 
 batch update feature.
+
+Configurable project fields, mirroring the requirement fields.
+    - config second menu reads: Requirements, Projects, Formatting, Server, Directories, Indices ("Indexes" renamed to "Indices").
+    - Projects section on the config page mirrors the Requirements section: Fields, one options subsection per select field, Lists, Pop-up. No Type subsection.
+    - name is the only fixed field; always required, cannot be renamed or removed, shaded like the fixed requirement fields.
+    - the user can add, rename, move and remove project fields, set their format (select, text, long text) and make them required, with the same confirms as requirement fields.
+    - select fields have options and may have a default; choosing a default fills empty values after a confirm, and new projects (p-New) start with it.
+    - config.toml: [projects] fields = ["name", ...], columns = [...] (Projects list, after the index), pop-up = [...] (project pop-up, before the requirement count); columns and pop-up default to ["name"].
+    - [field.projects.<name>] tables hold format, options, required, default and the formatting rules, like [field.requirements.<name>]; name's table holds only rules.
+    - values are stored in the p file under config:, after name, in field order; empty values left out. any name but "name" is allowed (organization does not collide, since it is not under config:).
+    - project page shows a box for each field under Name, the same boxes as the requirement page (required star, red border when emptied), saved as typed, undone with Ctrl+Z.
+    - each project text or select field gets a row in the Project fields formatting table.
+    - load checks as for requirements: unknown field is an error; missing required value or a value not among the options is a warning. edits refuse emptying a required field or a value that is not an option.
+    - config changes that rewrite project values (field rename/remove, option rename/remove, default) are undone with Ctrl+Z.
+    - requirements: rewrite r321 (Projects section) and update r282, r284, r296, r188; add new ones under r300's pattern for the project fields.
+
+format ideas
+    - no double spaces
 

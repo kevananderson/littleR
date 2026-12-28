@@ -205,7 +205,7 @@ mod tests {
     fn columns_follow_the_config() {
         let mut config = Config::default();
         config.requirements.fields.push("priority".into());
-        config.field.0.insert(
+        config.field.requirements.0.insert(
             "priority".into(),
             FieldConfig {
                 format: Format::Select,

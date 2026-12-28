@@ -1446,7 +1446,7 @@ async fn a_removed_requirement_leaves_the_ones_below_it() {
     );
 }
 
-const LABEL_RULES: &str = "[labels]\nlower-case = true\ndash-only = true\n";
+const LABEL_RULES: &str = "[field.requirements.labels]\ncase = \"lower\"\ndash-only = true\n";
 
 #[tokio::test]
 async fn new_labels_follow_the_label_rules() {
@@ -1487,7 +1487,7 @@ async fn accepting_the_problems_makes_old_labels_follow_the_rules() {
         LABEL_RULES,
         &[("requirements/interface.yml", interface)],
     );
-    let label_warning = "the label `Web/GUI` of r00000020 does not follow the label rules";
+    let label_warning = "the label `Web/GUI` of r00000020 does not follow the formatting rules";
     assert!(orm
         .problems()
         .await
@@ -2325,7 +2325,7 @@ async fn the_config_page_has_its_sections() {
     let mut last = 0;
     for (id, label) in [
         ("requirements", "Requirements"),
-        ("labels", "Labels"),
+        ("formatting", "Formatting"),
         ("server", "Server"),
         ("directories", "Directories"),
         ("indexes", "Indexes"),
@@ -2460,34 +2460,174 @@ async fn types_are_edited_on_the_config_page() {
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
-/// The label rules list what they would change, and change it.
+/// The formatting rules list what they would change, and change it; those
+/// of type and select fields rename the types and options, and are refused
+/// when two would become the same.
 #[tokio::test]
-async fn label_rules_are_set_on_the_config_page() {
-    let orm = orm("config-labels", "");
-    let (_, preview, _) = get_from(
-        orm.clone(),
-        "/config/labels/preview?lower-case=true&dash-only=false",
-    )
-    .await;
-    assert_eq!(preview, "application/json");
-    let router = router(orm.clone());
-    let (_, _, preview) = send(
-        &router,
-        get_request("/config/labels/preview?lower-case=false&dash-only=false"),
-    )
-    .await;
-    assert_eq!(json(&preview)["changes"], serde_json::json!([]));
+async fn formatting_rules_are_set_on_the_config_page() {
+    let orm = orm("config-formatting", FIELDS_CONFIG);
+    let (_, _, page) = get_from(orm.clone(), "/config").await;
+    let at = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("{text} in {page}"))
+    };
+    // A row for each field with rules, in field order: not the requirement
+    // nor long text.
+    assert!(
+        at(r#"<h2>Formatting</h2>"#)
+            < at(r#"id="requirement-rules-heading">Requirement fields</h3>"#)
+    );
+    assert!(
+        at(r#"<tr class="rule-row" data-table="requirements" data-field="type">"#)
+            < at(r#"<tr class="rule-row" data-table="requirements" data-field="title">"#)
+    );
+    assert!(!page.contains(r#"data-table="requirements" data-field="requirement""#));
+    assert!(page.contains(r#"<tr class="rule-row" data-table="projects" data-field="name">"#));
+    assert!(page.contains(r#"<option value="title-but-small">Title but Small</option>"#));
+    assert!(at(r#"id="keyword""#) < at(r#"id="project-rules-heading">Project fields</h3>"#));
+
+    let preview = |query: &str| {
+        let orm = orm.clone();
+        let path = format!("/config/formatting/preview?{query}");
+        async move { json(&get_from(orm, &path).await.2) }
+    };
+    // r00000002 has the label menu; title all would make it Menu.
+    let answer = preview("table=requirements&field=labels&case=title-all").await;
+    assert!(
+        answer["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c == "menu → Menu"),
+        "{answer}"
+    );
+    assert!(answer["refused"].is_null());
+    let answer = preview("table=requirements&field=requirement&case=lower").await;
+    assert_eq!(
+        answer["refused"],
+        "`requirement` cannot have formatting rules."
+    );
+
     let (status, answer) = post(
         &orm,
-        "/config/labels",
-        "lower-case=true&dash-only=true",
+        "/config/formatting",
+        "table=requirements&field=labels&case=title-all&no-end-punctuation=false&dash-only=false",
         true,
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{answer}");
-    let answer = json(&answer);
-    assert_eq!(answer["lower_case"], true);
-    assert!(orm.config().await.unwrap().labels.dash_only);
+    assert!(json(&answer)["requirement_rules"]
+        .as_str()
+        .unwrap()
+        .contains(r#"<option value="title-all" selected>"#));
+    let r2 = RIndex::new(2).unwrap();
+    let labels = orm.requirement(r2).await.unwrap().unwrap().labels;
+    assert!(labels.contains("Menu"), "{labels:?}");
+
+    // Type names follow the type's rules, as do new ones.
+    let (status, answer) = post(
+        &orm,
+        "/config/formatting",
+        "table=requirements&field=type&case=title-all",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let config = orm.config().await.unwrap();
+    assert_eq!(
+        config.requirements.types,
+        ["Service", "Software", "Interface", "Environment"]
+    );
+    assert_eq!(orm.requirement(r2).await.unwrap().unwrap().kind, "Service");
+    let (_, answer) = post(&orm, "/config/types/add", "", true).await;
+    assert_eq!(json(&answer)["name"], "New Type");
+
+    // Options follow their field's rules; two becoming the same is refused.
+    orm.change_requirement(r2, "test", |req| {
+        req.set_field("priority", "high".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let (status, answer) = post(
+        &orm,
+        "/config/formatting",
+        "table=requirements&field=priority&case=title-all",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let config = orm.config().await.unwrap();
+    assert_eq!(
+        config.field.requirements.0["priority"].options,
+        ["High", "Low"]
+    );
+    assert_eq!(
+        orm.requirement(r2)
+            .await
+            .unwrap()
+            .unwrap()
+            .field("priority"),
+        "High"
+    );
+    let (_, answer) = post(&orm, "/config/fields/options/add", "field=priority", true).await;
+    assert_eq!(json(&answer)["name"], "New Option");
+    post(
+        &orm,
+        "/config/fields/options/rename",
+        "field=priority&option=New+Option&name=high!",
+        true,
+    )
+    .await;
+    let answer =
+        preview("table=requirements&field=priority&case=title-all&no-end-punctuation=true").await;
+    assert_eq!(
+        answer["refused"],
+        "The rule would make the options `High` and `High!` the same."
+    );
+
+    // The project name.
+    let (status, answer) = post(
+        &orm,
+        "/config/formatting",
+        "table=projects&field=name&case=lower",
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let projects = orm.projects().await.unwrap();
+    assert!(projects
+        .values()
+        .all(|p| p.config.name == p.config.name.to_lowercase()));
+    assert_eq!(
+        orm.config().await.unwrap().project_rules("name").case,
+        data_files::config::Case::Lower
+    );
+
+    // The keyword: one word, shown as data-keyword on the requirement box.
+    let (status, answer) = post(&orm, "/config/keyword", "keyword=must+not", true).await;
+    assert_eq!(
+        (status, answer.as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The keyword is one word, such as shall."
+        )
+    );
+    let (status, answer) = post(&orm, "/config/keyword", "keyword=+shall+", true).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(json(&answer)["keyword"], "shall");
+    let (_, _, page) = get_from(orm.clone(), "/requirement/r00000002").await;
+    assert!(
+        page.contains(r#"data-refuse="r p empty" data-keyword="shall">"#),
+        "{page}"
+    );
+    let (_, _, script) = get_from(orm.clone(), "/static/indexes.js").await;
+    assert!(script.contains("!hasWord(text, box.dataset.keyword)"));
+
+    // Undo takes back the project names too.
+    post(&orm, "/config/undo", "", true).await;
+    post(&orm, "/config/undo", "", true).await;
+    assert!(orm.config().await.unwrap().project_rules("name").is_none());
 }
 
 /// The port and code path are set, and checked.
@@ -2545,14 +2685,14 @@ const FIELDS_CONFIG: &str = "\
 [requirements]
 fields = [\"type\", \"title\", \"priority\", \"requirement\", \"due date\", \"labels\", \"component\"]
 
-[field.title]
+[field.requirements.title]
 format = \"text\"
 
-[field.priority]
+[field.requirements.priority]
 format = \"select\"
 options = [\"high\", \"low\"]
 
-[field.\"due date\"]
+[field.requirements.\"due date\"]
 format = \"long text\"
 ";
 
@@ -2560,7 +2700,13 @@ format = \"long text\"
 async fn fields_orm(test: &str) -> Orm {
     let orm = orm(test, FIELDS_CONFIG);
     orm.change_config("test", |config, _| {
-        config.field.0.get_mut("priority").unwrap().required = true;
+        config
+            .field
+            .requirements
+            .0
+            .get_mut("priority")
+            .unwrap()
+            .required = true;
         Ok(())
     })
     .await
@@ -2671,8 +2817,8 @@ async fn configured_fields_are_edited_and_checked() {
 #[tokio::test]
 async fn lists_and_the_pop_up_show_the_configured_fields() {
     let config = FIELDS_CONFIG.replace(
-        "[field.title]",
-        "columns = [\"priority\", \"labels\", \"title\"]\npop-up = [\"priority\", \"title\"]\n\n[field.title]",
+        "[field.requirements.title]",
+        "columns = [\"priority\", \"labels\", \"title\"]\npop-up = [\"priority\", \"title\"]\n\n[field.requirements.title]",
     );
     let orm = orm("fields-lists", &config);
     let r = "r00000002".parse().unwrap();
@@ -2722,14 +2868,14 @@ async fn the_config_page_shows_the_fields() {
     };
     assert!(
         at(r##"<a class="nav-link" href="#requirements">Requirements</a>"##)
-            < at(r##"<a class="nav-link" href="#labels">"##)
+            < at(r##"<a class="nav-link" href="#formatting">"##)
     );
     for id in ["types", "fields", "lists", "pop-up"] {
         assert!(!page.contains(&format!(r##"href="#{id}""##)), "{id}");
     }
     assert!(at(r#"id="fields">Fields</h3>"#) < at(r#"id="lists">Lists</h3>"#));
     assert!(at(r#"id="lists">Lists</h3>"#) < at(r#"id="pop-up">Pop-up</h3>"#));
-    assert!(at(r#"id="pop-up">Pop-up</h3>"#) < at(r#"<h2>Labels</h2>"#));
+    assert!(at(r#"id="pop-up">Pop-up</h3>"#) < at(r#"<h2>Formatting</h2>"#));
     assert!(at(r#"data-field="title""#) < at(r#"data-field="priority""#));
     assert!(
         at(r#"<h3 class="h5 mt-3" id="fields">Fields</h3>"#)
@@ -2835,7 +2981,7 @@ async fn fields_are_edited_on_the_config_page() {
     )
     .await);
     assert_eq!(
-        orm.config().await.unwrap().field.0["deadline"].options,
+        orm.config().await.unwrap().field.requirements.0["deadline"].options,
         ["a b"]
     );
 
@@ -2911,7 +3057,7 @@ async fn fields_are_edited_on_the_config_page() {
     )
     .await);
     assert_eq!(
-        orm.config().await.unwrap().field.0["priority"].options,
+        orm.config().await.unwrap().field.requirements.0["priority"].options,
         ["low", "top", "new option"]
     );
     // A default is listed first and given to the requirements with none.
@@ -2923,8 +3069,11 @@ async fn fields_are_edited_on_the_config_page() {
     )
     .await);
     let config = orm.config().await.unwrap();
-    assert_eq!(config.field.0["priority"].default.as_deref(), Some("low"));
-    assert_eq!(config.field.0["priority"].options[0], "low");
+    assert_eq!(
+        config.field.requirements.0["priority"].default.as_deref(),
+        Some("low")
+    );
+    assert_eq!(config.field.requirements.0["priority"].options[0], "low");
     let ten = "r00000010".parse().unwrap();
     assert_eq!(
         orm.requirement(ten)

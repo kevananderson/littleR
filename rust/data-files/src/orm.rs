@@ -15,10 +15,11 @@ use tokio::time::Instant;
 
 use crate::config::{same_type_name, Config};
 use crate::error::{Error, Result};
-use crate::history::{self, History, Item};
-use crate::problem::{self, Problem};
+use crate::history::{self, ChangedProjects, History, Item};
+use crate::problem::{self, Problem, Severity};
 use crate::project::{self, PIndex, Project, Projects};
 use crate::requirement::{self, RIndex, Requirement, Requirements};
+use crate::yml;
 
 /// Name of the folder that holds all data files.
 const REQUIREMENTS_DIR: &str = "requirements";
@@ -105,6 +106,23 @@ impl Orm {
         );
         let projects =
             project::load_all(&root.join(PROJECT_FILES_DIR), &requirements, &mut problems);
+        for (p, project) in &projects {
+            let name = &project.config.name;
+            let clean = config.clean_project_name(name);
+            if clean != *name {
+                problems.push(Problem {
+                    severity: Severity::Warning,
+                    title: format!("the name of {p} does not follow the formatting rules"),
+                    note: format!(
+                        "it becomes `{clean}` when the problems are accepted in the server; the \
+                         config asks for {}",
+                        config.project_rules(crate::config::PROJECT_NAME).describe()
+                    ),
+                    path: yml::file_path(&root.join(PROJECT_FILES_DIR), &p.to_string()),
+                    location: None,
+                });
+            }
+        }
         let mut config = config;
         let index = &mut config.index;
         index.last_r = index.last_r.max(requirements.keys().max().copied());
@@ -248,7 +266,7 @@ impl Orm {
 
     /// Change the config, and get the changed copy. `change` may change the
     /// requirements too, as renaming or removing a type does; every label
-    /// is then made to follow the label rules of the changed config.
+    /// is then made to follow the formatting rules of the changed config.
     ///
     /// The change is kept so it can be undone, under `scope`, as for
     /// [`Orm::change_requirement`]. The highest indexes ever used are never
@@ -278,7 +296,7 @@ impl Orm {
     /// Add a new requirement, and get its r index: one more than the highest
     /// r index ever used. The `[index]` section of the config file is written
     /// with it first; if that fails, nothing is added. Its labels are made to
-    /// follow the label rules. Adding it cannot be undone. Its file is written
+    /// follow the formatting rules. Adding it cannot be undone. Its file is written
     /// as for any change.
     ///
     /// Fails if the requirement is not valid (see [`Requirement::problem`]),
@@ -303,15 +321,16 @@ impl Orm {
             .await?
     }
 
-    /// Make every label follow the label rules of the config, and get how many
-    /// requirements changed. Their files are written as for any change, but
-    /// the changes are not kept for undo.
+    /// Make every value of a requirement and every project name follow the
+    /// formatting rules of the config, and get how many requirements and
+    /// projects changed. Their files are written as for any change, but the
+    /// changes are not kept for undo.
     ///
     /// Call it once the user accepts the problems found when the files were
-    /// opened, which include a warning for each label that does not follow
+    /// opened, which include a warning for each value that does not follow
     /// the rules.
-    pub async fn clean_labels(&self) -> Result<usize> {
-        self.ask(|reply| Request::CleanLabels { reply }).await
+    pub async fn clean_values(&self) -> Result<usize> {
+        self.ask(|reply| Request::CleanValues { reply }).await
     }
 
     /// Undo the latest change made in `scope` that is not undone yet, and get
@@ -461,7 +480,7 @@ enum Request {
     WriteChanges {
         reply: oneshot::Sender<Result<()>>,
     },
-    CleanLabels {
+    CleanValues {
         reply: oneshot::Sender<usize>,
     },
     Init {
@@ -566,8 +585,8 @@ impl OrmActor {
             Request::WriteChanges { reply } => {
                 let _ = reply.send(self.write_changes());
             }
-            Request::CleanLabels { reply } => {
-                let _ = reply.send(self.clean_labels());
+            Request::CleanValues { reply } => {
+                let _ = reply.send(self.clean_values());
             }
             Request::Init { reply } => {
                 let _ = reply.send(self.init());
@@ -591,7 +610,7 @@ impl OrmActor {
         let refused = |reason: String| Error::InvalidRequirement { r, reason };
         change(&mut changed).map_err(refused)?;
         changed.expand_indexes();
-        changed.labels = self.config.labels.clean_all(&changed.labels);
+        self.config.clean_requirement(&mut changed);
         if let Some(reason) = changed.problem() {
             return Err(refused(reason.into()));
         }
@@ -631,6 +650,7 @@ impl OrmActor {
         let refused = |reason: String| Error::InvalidProject { p, reason };
         change(&mut changed).map_err(refused)?;
         changed.expand_indexes();
+        changed.config.name = self.config.clean_project_name(&changed.config.name);
         if let Some(reason) = changed.problem(&self.requirements) {
             return Err(refused(reason));
         }
@@ -652,7 +672,7 @@ impl OrmActor {
         change(&mut config, &mut requirements).map_err(refused)?;
         config.index = self.config.index.clone();
         for requirement in requirements.values_mut() {
-            requirement.labels = config.labels.clean_all(&requirement.labels);
+            config.clean_requirement(requirement);
         }
         if let Some(reason) = config.problem(&requirements) {
             return Err(refused(reason));
@@ -660,22 +680,45 @@ impl OrmActor {
         let changed: Requirements = (requirements.into_iter())
             .filter(|(r, requirement)| self.requirements.get(r) != Some(requirement))
             .collect();
-        if config == self.config && changed.is_empty() {
+        let changed_projects: ChangedProjects = (self.projects.iter())
+            .filter_map(|(p, project)| {
+                let name = config.clean_project_name(&project.config.name);
+                (name != project.config.name).then(|| {
+                    let mut project = project.clone();
+                    project.config.name = name;
+                    (*p, project)
+                })
+            })
+            .collect();
+        if config == self.config && changed.is_empty() && changed_projects.is_empty() {
             return Ok(config);
         }
         let before: Requirements = (changed.keys())
             .filter_map(|r| self.requirements.get(r).map(|req| (*r, req.clone())))
             .collect();
-        let before = Item::Config(self.config.clone(), before);
-        self.apply_config(config.clone(), changed.clone());
-        self.history
-            .record(scope, before, Item::Config(config.clone(), changed));
+        let before_projects: ChangedProjects = (changed_projects.keys())
+            .filter_map(|p| self.projects.get(p).map(|project| (*p, project.clone())))
+            .collect();
+        let before = Item::Config(Box::new(self.config.clone()), before, before_projects);
+        let after = Item::Config(
+            Box::new(config.clone()),
+            changed.clone(),
+            changed_projects.clone(),
+        );
+        self.apply_config(config.clone(), changed, changed_projects);
+        self.history.record(scope, before, after);
         Ok(config)
     }
 
     /// Make `config` the config, keeping the highest indexes ever used, and
-    /// put in the `requirements` it changed, marking the files to write.
-    fn apply_config(&mut self, mut config: Config, requirements: Requirements) {
+    /// put in the `requirements` and `projects` it changed, marking the files
+    /// to write.
+    fn apply_config(
+        &mut self,
+        mut config: Config,
+        requirements: Requirements,
+        projects: ChangedProjects,
+    ) {
         config.index = self.config.index.clone();
         let old = std::mem::replace(&mut self.config, config);
         let old_types: BTreeSet<_> = old.requirements.types.into_iter().collect();
@@ -696,6 +739,10 @@ impl OrmActor {
                 kinds.insert(before.kind);
             }
         }
+        for (p, project) in projects {
+            self.projects.insert(p, project);
+            self.mark_changed(File::Project(p));
+        }
         self.mark_changed(File::Config);
         kinds
             .into_iter()
@@ -709,7 +756,7 @@ impl OrmActor {
         };
         let refused = |reason: String| Error::InvalidRequirement { r, reason };
         requirement.expand_indexes();
-        requirement.labels = self.config.labels.clean_all(&requirement.labels);
+        self.config.clean_requirement(&mut requirement);
         if let Some(reason) = requirement.problem() {
             return Err(refused(reason.into()));
         }
@@ -816,41 +863,55 @@ impl OrmActor {
         } else {
             (&change.before, &change.after)
         };
-        let (Item::Config(from, from_requirements), Item::Config(to, to_requirements)) = (from, to)
+        let (
+            Item::Config(from, from_requirements, from_projects),
+            Item::Config(to, to_requirements, to_projects),
+        ) = (from, to)
         else {
             return None;
         };
-        let mut from = from.clone();
+        let mut from = (**from).clone();
         from.index = self.config.index.clone();
         let as_it_was = from == self.config
             && (from_requirements.iter())
-                .all(|(r, requirement)| self.requirements.get(r) == Some(requirement));
+                .all(|(r, requirement)| self.requirements.get(r) == Some(requirement))
+            && (from_projects.iter()).all(|(p, project)| self.projects.get(p) == Some(project));
         if !as_it_was {
             let what = if undo { "undone" } else { "redone" };
             let reason =
                 format!("The configuration was changed elsewhere, so the change cannot be {what}.");
             return Some(Err(Error::InvalidConfig { reason }));
         }
-        let (to, to_requirements) = (to.clone(), to_requirements.clone());
+        let (to, to_requirements, to_projects) =
+            ((**to).clone(), to_requirements.clone(), to_projects.clone());
         change.undone = undo;
-        self.apply_config(to, to_requirements.clone());
-        Some(Ok(Some(Item::Config(self.config.clone(), to_requirements))))
+        self.apply_config(to, to_requirements.clone(), to_projects.clone());
+        Some(Ok(Some(Item::Config(
+            Box::new(self.config.clone()),
+            to_requirements,
+            to_projects,
+        ))))
     }
 
-    fn clean_labels(&mut self) -> usize {
-        let rules = self.config.labels.clone();
-        let mut kinds = Vec::new();
+    fn clean_values(&mut self) -> usize {
+        let mut files = Vec::new();
         for requirement in self.requirements.values_mut() {
-            let clean = rules.clean_all(&requirement.labels);
-            if clean != requirement.labels {
-                requirement.labels = clean;
-                kinds.push(requirement.kind.clone());
+            let mut clean = requirement.clone();
+            self.config.clean_requirement(&mut clean);
+            if clean != *requirement {
+                *requirement = clean;
+                files.push(File::Type(requirement.kind.clone()));
             }
         }
-        let count = kinds.len();
-        kinds
-            .into_iter()
-            .for_each(|kind| self.mark_changed(File::Type(kind)));
+        for (p, project) in self.projects.iter_mut() {
+            let name = self.config.clean_project_name(&project.config.name);
+            if name != project.config.name {
+                project.config.name = name;
+                files.push(File::Project(*p));
+            }
+        }
+        let count = files.len();
+        files.into_iter().for_each(|file| self.mark_changed(file));
         count
     }
 

@@ -23,8 +23,9 @@
 // Lists and Pop-up: a check box for each field. The checked ones are shown,
 // in their order here; the handle drags one to another place.
 //
-// Labels: turning a rule on first lists the labels it would change, to
-// confirm.
+// Formatting: changing a field's rule first lists the values it would
+// change, to confirm, or says why it cannot be set. The keyword box is sent
+// like the other text boxes.
 //
 // The second menu leads to each section, and underlines the section at the
 // top of the page as it scrolls.
@@ -43,7 +44,9 @@ const fieldList = document.getElementById("field-list");
 const optionSections = document.getElementById("option-sections");
 const columnList = document.getElementById("column-list");
 const popUpList = document.getElementById("pop-up-list");
-const labelRules = document.getElementById("label-rules");
+const formatting = document.getElementById("formatting-rules");
+const requirementRules = document.getElementById("requirement-rules");
+const projectRules = document.getElementById("project-rules");
 const problem = document.getElementById("problem");
 const problemText = document.getElementById("problem-text");
 
@@ -116,8 +119,10 @@ function show(shown) {
   if (!typing(".option-name")) optionSections.innerHTML = shown.options;
   columnList.innerHTML = shown.columns;
   popUpList.innerHTML = shown.pop_up;
-  labelRules.elements["lower-case"].checked = shown.lower_case;
-  labelRules.elements["dash-only"].checked = shown.dash_only;
+  requirementRules.innerHTML = shown.requirement_rules;
+  projectRules.innerHTML = shown.project_rules;
+  const keyword = document.getElementById("keyword");
+  if (document.activeElement !== keyword) keyword.value = shown.keyword;
   const port = document.getElementById("port");
   if (document.activeElement !== port) port.value = shown.port;
   const codePath = document.getElementById("code-path");
@@ -515,36 +520,55 @@ for (const list of [columnList, popUpList]) {
   });
 }
 
-// --- Labels ---
+// --- Formatting ---
 
-labelRules.addEventListener("change", async (event) => {
-  const box = event.target;
+// Puts the rules of a row back as the server has them.
+async function showCurrent() {
+  try {
+    const response = await fetch(location.pathname + "/shown", { cache: "no-store" });
+    if (response.ok) show(await response.json());
+  } catch (error) {
+    // The page keeps what it shows; the problem is shown already.
+  }
+}
+
+formatting.addEventListener("change", async (event) => {
+  const row = event.target.closest(".rule-row");
+  if (!row) return;
   const fields = {
-    "lower-case": labelRules.elements["lower-case"].checked,
-    "dash-only": labelRules.elements["dash-only"].checked,
+    table: row.dataset.table,
+    field: row.dataset.field,
+    case: row.querySelector(".rule-case").value,
+    "no-end-punctuation": row.querySelector(".rule-end").checked,
+    "dash-only": row.querySelector(".rule-dash").checked,
   };
-  if (box.checked) {
-    // Turning a rule on: list what it would change, to confirm.
-    let changes = [];
-    try {
-      const response = await fetch(`${labelRules.dataset.preview}?${new URLSearchParams(fields)}`);
-      changes = (await response.json()).changes;
-    } catch (error) {
-      showProblem("The server cannot be reached. Is it still running?");
-      box.checked = false;
+  // List what the rule would change, to confirm.
+  let preview;
+  try {
+    const response = await fetch(`${formatting.dataset.preview}?${new URLSearchParams(fields)}`, { cache: "no-store" });
+    preview = await response.json();
+  } catch (error) {
+    showProblem("The server cannot be reached. Is it still running?");
+    showCurrent();
+    return;
+  }
+  if (preview.refused) {
+    showProblem(preview.refused);
+    showCurrent();
+    return;
+  }
+  const changes = preview.changes;
+  if (changes.length > 0) {
+    const listed = changes.slice(0, 20).join("\n");
+    const more = changes.length > 20 ? `\n…and ${changes.length - 20} more` : "";
+    const ok = confirm(`${changes.length} value${changes.length === 1 ? "" : "s"} will change:\n\n${listed}${more}\n\nThis can be undone.`);
+    if (!ok) {
+      showCurrent();
       return;
     }
-    if (changes.length > 0) {
-      const shown = changes.slice(0, 20).join("\n");
-      const more = changes.length > 20 ? `\n…and ${changes.length - 20} more` : "";
-      const ok = confirm(`${changes.length} label${changes.length === 1 ? "" : "s"} will change:\n\n${shown}${more}\n\nThis can be undone.`);
-      if (!ok) {
-        box.checked = false;
-        return;
-      }
-    }
   }
-  change(labelRules.dataset.action, fields);
+  const answer = await change(formatting.dataset.action, fields);
+  if (answer === null) showCurrent();
 });
 
 // --- Second menu ---

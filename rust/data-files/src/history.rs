@@ -4,7 +4,7 @@
 //! All changes are kept in one list, oldest first. Each change belongs to a
 //! scope, such as the page it was made on, and is undone and redone only
 //! within that scope.
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use crate::config::Config;
 use crate::project::{PIndex, Project};
@@ -19,10 +19,14 @@ pub(crate) const DEPTH: usize = 10_000;
 pub enum Item {
     Requirement(RIndex, Requirement),
     Project(PIndex, Project),
-    /// The config, with the requirements a change to it changed too, such
-    /// as those of a type that was renamed.
-    Config(Config, Requirements),
+    /// The config, with the requirements and projects a change to it
+    /// changed too, such as those of a type that was renamed or the names a
+    /// formatting rule changed.
+    Config(Box<Config>, Requirements, ChangedProjects),
 }
+
+/// The projects a change to the config changed, by index.
+pub type ChangedProjects = BTreeMap<PIndex, Project>;
 
 /// One change to a requirement or a project: what it was before and after
 /// the change. Both have the same index.
