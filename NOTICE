@@ -1,0 +1,70 @@
+littleR
+Copyright 2024-2026 Kevan Anderson
+
+This product is licensed under the Apache License, Version 2.0; see the
+LICENSE file. It includes the third-party work listed below, each under its
+own license.
+
+
+Bootstrap
+---------
+
+The littleR server has the Bootstrap stylesheet built into it
+(rust/server/static/bootstrap.min.css), v5.3.9, from https://getbootstrap.com/.
+It is under the MIT License:
+
+  The MIT License (MIT)
+
+  Copyright (c) 2011-2026 The Bootstrap Authors
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  THE SOFTWARE.
+
+
+Rust crates
+-----------
+
+The littleR programs are built from these Rust crates, from crates.io, and
+the crates they depend on in turn. Each is under the license named, whose
+text is in the crate's source, on crates.io and in its repository. Where a
+crate offers a choice, such as MIT OR Apache-2.0, either applies.
+
+  askama         MIT OR Apache-2.0  https://github.com/askama-rs/askama
+  axum           MIT                https://github.com/tokio-rs/axum
+  clap           MIT OR Apache-2.0  https://github.com/clap-rs/clap
+  env_logger     MIT OR Apache-2.0  https://github.com/rust-cli/env_logger
+  log            MIT OR Apache-2.0  https://github.com/rust-lang/log
+  open           MIT                https://github.com/Byron/open-rs
+  saphyr-parser  MIT OR Apache-2.0  https://github.com/saphyr-rs/saphyr
+  serde          MIT OR Apache-2.0  https://github.com/serde-rs/serde
+  serde_yaml_ng  MIT                https://github.com/acatton/serde-yaml-ng
+  thiserror      MIT OR Apache-2.0  https://github.com/dtolnay/thiserror
+  tokio          MIT                https://github.com/tokio-rs/tokio
+  toml           MIT OR Apache-2.0  https://github.com/toml-rs/toml
+
+The crates they depend on are under the same kinds of permissive license:
+MIT, Apache-2.0, BSD-3-Clause, BSL-1.0, Unicode-3.0 or the Unlicense.
+`cargo metadata` in the rust folder lists every crate with its license.
+
+
+Python version
+--------------
+
+The Python version of littleR, in the python folder, uses packages such as
+Django, each under its own license, which comes with the package when it is
+installed.

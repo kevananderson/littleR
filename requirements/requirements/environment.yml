@@ -140,3 +140,19 @@ r00000238:
   labels:
   - git
   - testing
+
+r00000341:
+  type: environment
+  title: Apache license.
+  requirement: littleR shall be licensed under the Apache License 2.0, with its text in a LICENSE file at the root of the repository, and every crate of the Rust workspace shall declare the license Apache-2.0.
+  description: The crates take the license from the workspace Cargo.toml, as they do their versions (r00000013). The Python version keeps its own copy in python/LICENSE. The README says how littleR is licensed.
+  labels:
+  - license
+
+r00000342:
+  type: environment
+  title: Third-party notices.
+  requirement: A NOTICE file at the root of the repository shall name the third-party work built into littleR and carry the license text its authors require to go with it.
+  description: Bootstrap, built into the server (r00000064), is under the MIT license, whose copyright line and text are given in full. The Rust crates littleR uses are under permissive licenses, mostly MIT or Apache-2.0, and are named with where their licenses are found. The NOTICE is written by hand and updated when a dependency is added.
+  labels:
+  - license

@@ -1,3 +1,5 @@
+Add ranked full-text search
+
 Filter Bar
     - Add ability to collapse the filter bar.
     - Label the filter bar "Filter Bar" in the upper left hand corner.
@@ -8,8 +10,6 @@ Config
     - On config page, the Formatting has sections Requirement Fields and Project Fields, both should be Title Case
     - format ideas:
         - no double spaces
-
-Add ranked full-text search
 
 "Help" is a top level menu item that explains all the items and interface controls on the current page.
 
@@ -37,29 +37,33 @@ Page to see problems:
 need new init command option --problems that creates a sample project with problems for testing. 
     - ideally, every know problem is created in a coffee brew example
 
-new main menu item,"code"
-    - the second menu has two parts.
-        - requirements coverage
-            - scans the source code and identify features to be marked. 
-                - libraries for popular coding languages must identify the various code features requiring requirements for each language.
-                - features may be excluded from count in the configuration.
-            - check for requirement labels prior to the feature.
-            - provide a report showing the extent of the coverage for each project.
-            - after a scan, the locations in code appear as links when viewing the requirement.
-            - if requirement coverage is enabled, code scan begins in the background when the server starts.
-            - code links appear in the yaml files for the requirements.
-        - test coverage
-            - scans the source code to identify tests
-                - libraries for popular coding languages must identify the various ways different languages identify tests.
-            - check for requirement labels prior to the test.
-            - provide a report showing extend of coverage, both how many tests are identified with tests, and how many requirements still need testing, for each project.
-                - requirements can be exempted from testing if they have sub requirements in the project.
-            - if test coverage is enabled, code scan begins in the background as soon as the server starts.
-    - code path becomes part of the project, not the config. two projects in the same repository are supported in this way.
-    - uses code-path to find the source code. multiple paths can be included as part of this item. it can be a path or a list of paths.
-    - project config can disable either requirements coverage, test coverage, or both.
-    - globally config can disable the option to appear in project for requirements coverage, test coverage, or both. if both, code does not show as a top menu item.
-    - separate command line `littler code` performs enabled scans and summarizes the results by project.
+
+- requirements coverage
+    - scans the source code and identify features to be marked. 
+        - libraries for popular coding languages must identify the various code features requiring requirements for each language.
+        - features may be excluded from count in the configuration.
+    - check for requirement labels prior to the feature.
+    - provide a report showing the extent of the coverage for each project.
+    - after a scan, the locations in code appear as links when viewing the requirement.
+    - if requirement coverage is enabled, code scan begins in the background when the server starts.
+    - code links appear in the yaml files for the requirements.
+- test coverage
+    - scans the source code to identify tests
+        - libraries for popular coding languages must identify the various ways different languages identify tests.
+    - check for requirement labels prior to the test.
+    - provide a report showing extend of coverage, both how many tests are identified with tests, and how many requirements still need testing, for each project.
+        - requirements can be exempted from testing if they have sub requirements in the project.
+    - if test coverage is enabled, code scan begins in the background as soon as the server starts.
+- code path becomes part of the project, not the config. two projects in the same repository are supported in this way.
+- uses code-path to find the source code. multiple paths can be included as part of this item. it can be a path or a list of paths.
+- project config can disable either requirements coverage, test coverage, or both.
+- globally config can disable the option to appear in project for requirements coverage, test coverage, or both. if both, code does not show as a top menu item.
+- separate command line `littler code` performs enabled scans and summarizes the results by project.
+- mapped field shows on each requirement that has no code or tests supporting it.
+    - mapped filed is text, and can have unlimited requirements typed inside. no other text is allowed.
+    - used to build matrix.
+    - used to create second section of requirements report that includes mapped requirements too.
+
 
 batch update feature.
 

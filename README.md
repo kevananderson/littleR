@@ -11,3 +11,7 @@ This project can be used to track requirements for a product or a service, but i
 ## Current Status
 
 Currently this project is migrating from python to rust. The goal is to make a cleaner interface. The user should access the project via the user interface, but the agents can access the requirements directly.
+
+## License
+
+littleR is licensed under the [Apache License 2.0](LICENSE). The third-party work built into it, and the licenses that come with it, are listed in [NOTICE](NOTICE).
