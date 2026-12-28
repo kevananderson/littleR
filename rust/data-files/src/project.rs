@@ -5,6 +5,7 @@
 //! ```yaml
 //! config:
 //!   name: littleR
+//!   owner: Kevan
 //!
 //! organization:
 //! - r00000001
@@ -13,16 +14,19 @@
 //!   - r00000007
 //! ```
 //!
-//! `organization` arranges requirements in a tree. Requirements at the same
+//! `config` holds the project's name and its values of the other project
+//! fields of the config, in their order. `organization` arranges
+//! requirements in a tree. Requirements at the same
 //! level are siblings, and those listed below another are its children. A
 //! requirement can be in many projects, but only once in each.
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::config::{Config, Format, Owner, PROJECT_NAME};
 use crate::error::Result;
 use crate::index_text;
 use crate::problem::{Problem, Severity};
@@ -90,7 +94,7 @@ impl<'de> Deserialize<'de> for PIndex {
 }
 
 /// One project. Its p index is the name of its file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Project {
     /// Parameters specific to the project.
     pub config: ProjectConfig,
@@ -116,11 +120,21 @@ impl Project {
     /// `p12` as `p000012`.
     pub fn expand_indexes(&mut self) {
         self.config.name = index_text::expand(&self.config.name, true);
+        for value in self.config.fields.values_mut() {
+            *value = index_text::expand(value, true);
+        }
     }
 
     /// The text of each of the project's fields, with its name.
-    fn fields(&self) -> [(&'static str, &String); 1] {
-        [("name", &self.config.name)]
+    fn fields(&self) -> Vec<(&str, &String)> {
+        std::iter::once((PROJECT_NAME, &self.config.name))
+            .chain(
+                self.config
+                    .fields
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value)),
+            )
+            .collect()
     }
 
     /// Why the project is not valid, if it is not: its name is empty, or its
@@ -216,13 +230,15 @@ fn branch_contains(nodes: &[Node], r: RIndex) -> bool {
 }
 
 /// The `config` section of a project file.
-///
-/// Unknown parameters in the file are ignored, with a warning.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ProjectConfig {
     /// The project's name. Required, and must not be empty.
     #[serde(serialize_with = "non_empty")]
     pub name: String,
+    /// The values of the other project fields, by name. Empty values are not
+    /// kept.
+    #[serde(flatten)]
+    pub fields: BTreeMap<String, String>,
 }
 
 /// A requirement's place in a project's tree.
@@ -249,14 +265,19 @@ impl Serialize for Node {
 /// A file whose name is not a p index is an error and is skipped, as is a
 /// file that [`read_file`] cannot read. An r or p index named in a project's
 /// fields that does not exist is a warning.
-pub fn load_all(dir: &Path, requirements: &Requirements, problems: &mut Vec<Problem>) -> Projects {
+pub fn load_all(
+    dir: &Path,
+    config: &Config,
+    requirements: &Requirements,
+    problems: &mut Vec<Problem>,
+) -> Projects {
     let mut projects = Projects::new();
     let mut paths = Vec::new();
     for name in yml::file_names(dir, problems) {
         let path = yml::file_path(dir, &name);
         match name.parse::<PIndex>() {
             Ok(p) => {
-                let project = read_file(&path, requirements, problems);
+                let project = read_file(&path, config, requirements, problems);
                 if project.is_some() {
                     paths.push((p, path));
                 }
@@ -306,10 +327,13 @@ const NAME_NOTE: &str =
 /// dropped if it is not a valid r index, is not in `requirements`, or is
 /// already in the project. The items below a dropped item take its place.
 ///
-/// Unknown parameters in the config section are a warning and are ignored.
-/// A repeated section or parameter is a warning; the first one is used.
+/// A parameter of the config section that is not one of the project fields
+/// of `config` is an error. A required field without a value, or a value
+/// of a select field that is not one of its options, is a warning. A
+/// repeated section or parameter is a warning; the first one is used.
 pub fn read_file(
     path: &Path,
+    config: &Config,
     requirements: &Requirements,
     problems: &mut Vec<Problem>,
 ) -> Option<Project> {
@@ -325,7 +349,7 @@ pub fn read_file(
         }
     };
 
-    let mut config = None;
+    let mut project_config = None;
     let mut organization = Vec::new();
     let mut valid = true;
     let mut found = HashSet::new();
@@ -340,7 +364,7 @@ pub fn read_file(
             continue;
         }
         match (name, &value.content) {
-            ("config", _) => config = read_config(&doc, key, value, problems),
+            ("config", _) => project_config = read_config(&doc, key, value, config, problems),
             ("organization", Content::Null) => {}
             ("organization", Content::List(items)) => {
                 let mut tree = TreeReader {
@@ -376,18 +400,20 @@ pub fn read_file(
             SECTIONS_NOTE,
         ));
     }
-    let config = config.filter(|_| valid)?;
+    let config = project_config.filter(|_| valid)?;
     Some(Project {
         config,
         organization,
     })
 }
 
-/// Read the config section. `None` if it is invalid.
+/// Read the config section: the name and the values of the other project
+/// fields. `None` if it is invalid.
 fn read_config(
     doc: &Document,
     section: &YmlNode,
     value: &YmlNode,
+    config: &Config,
     problems: &mut Vec<Problem>,
 ) -> Option<ProjectConfig> {
     let no_parameters = Vec::new();
@@ -401,41 +427,87 @@ fn read_config(
         }
     };
     let mut name = None;
-    let mut names = 0;
+    let mut fields = BTreeMap::new();
+    let mut found = HashSet::new();
+    let mut valid = true;
     for (key, value) in parameters {
-        if key.as_written() != "name" {
+        let written = key.as_written();
+        if !found.insert(written) {
             problems.push(doc.warning(
                 key.span,
-                format!("unknown config parameter `{}`", key.as_written()),
-                "parameters not specifically defined are ignored.",
+                format!("more than one `{written}` parameter"),
+                "this one is dropped and the first one is used; each parameter can be given once",
             ));
             continue;
         }
-        names += 1;
-        if names > 1 {
-            problems.push(doc.warning(
-                key.span,
-                "more than one `name` parameter".into(),
-                "this name is dropped and the first one is used; each parameter can be given once",
-            ));
-            continue;
-        }
-        match &value.content {
-            Content::Text(text) if !text.trim().is_empty() => name = Some(text.clone()),
-            Content::Text(_) | Content::Null => {
-                problems.push(doc.error(key.span, "the project's name is empty".into(), NAME_NOTE));
+        if written == PROJECT_NAME {
+            match &value.content {
+                Content::Text(text) if !text.trim().is_empty() => name = Some(text.clone()),
+                Content::Text(_) | Content::Null => {
+                    problems.push(doc.error(
+                        key.span,
+                        "the project's name is empty".into(),
+                        NAME_NOTE,
+                    ));
+                }
+                _ => problems.push(doc.error(
+                    value.span,
+                    "the project's name is not text".into(),
+                    "the file is skipped; put quotes around the name to use it as text",
+                )),
             }
-            _ => problems.push(doc.error(
-                value.span,
-                "the project's name is not text".into(),
-                "the file is skipped; put quotes around the name to use it as text",
+            continue;
+        }
+        let Some(table) = config.table(Owner::Projects, written) else {
+            let listed = config.fields_of(Owner::Projects).join(", ");
+            problems.push(doc.error(
+                key.span,
+                format!("unknown project field `{written}`"),
+                format!("the file is skipped; the configured project fields are {listed}"),
+            ));
+            valid = false;
+            continue;
+        };
+        match &value.content {
+            Content::Text(text) if !text.trim().is_empty() => {
+                if table.format == Format::Select && !table.options.contains(text) {
+                    problems.push(doc.warning(
+                        value.span,
+                        format!("the project's `{written}` is `{text}`, which is not one of its options"),
+                        format!("the options are: {}", table.options.join(", ")),
+                    ));
+                }
+                fields.insert(written.to_string(), text.clone());
+            }
+            Content::Text(_) | Content::Null => problems.push(doc.warning(
+                key.span,
+                format!("the project's `{written}` is empty"),
+                "fields are left out when they are empty",
             )),
+            _ => {
+                problems.push(doc.error(
+                    value.span,
+                    format!("the project's `{written}` is not text"),
+                    "the file is skipped; put quotes around a number, `true` or `false` to use it as text",
+                ));
+                valid = false;
+            }
         }
     }
-    if names == 0 {
+    if !found.contains(PROJECT_NAME) {
         problems.push(doc.error(section.span, "the project has no name".into(), NAME_NOTE));
     }
-    name.map(|name| ProjectConfig { name })
+    let name = name.filter(|_| valid)?;
+    for field in config.named_fields_of(Owner::Projects) {
+        if config.is_required_of(Owner::Projects, field) && !fields.contains_key(field) {
+            problems.push(doc.warning(
+                section.span,
+                format!("the project has no value in the required field `{field}`"),
+                "the configuration requires it; the server asks for it when the project is edited",
+            ));
+        }
+    }
+    Some(ProjectConfig { name, fields })
 }
 
 /// The file of the project `p` in the folder `dir`.
@@ -443,14 +515,34 @@ pub fn file_path(dir: &Path, p: PIndex) -> PathBuf {
     yml::file_path(dir, &p.to_string())
 }
 
-/// Write a project to a file. Creates the folder if needed.
-pub fn write_file(path: &Path, project: &Project) -> Result<()> {
-    yml::write(path, to_yml(project))
+/// Write a project to a file, its values in the order of `fields`. Creates
+/// the folder if needed.
+pub fn write_file(path: &Path, project: &Project, fields: &[String]) -> Result<()> {
+    yml::write(path, to_yml(project, fields))
 }
 
-/// Format a project as YAML, with a blank line between the sections.
-fn to_yml(project: &Project) -> serde_yaml_ng::Result<String> {
-    let text = serde_yaml_ng::to_string(project)?;
+/// Format a project as YAML, with a blank line between the sections: its
+/// name, then its values in the order of `fields`, then any others.
+fn to_yml(project: &Project, fields: &[String]) -> serde_yaml_ng::Result<String> {
+    use serde_yaml_ng::{Mapping, Value};
+    if project.config.name.trim().is_empty() {
+        return Err(serde::ser::Error::custom("a required field is empty"));
+    }
+    let values = &project.config.fields;
+    let mut config = Mapping::new();
+    config.insert(PROJECT_NAME.into(), project.config.name.clone().into());
+    let listed = (fields.iter()).filter(|name| values.contains_key(*name));
+    let others = (values.keys()).filter(|name| !fields.contains(name));
+    for name in listed.chain(others) {
+        config.insert(name.clone().into(), values[name].clone().into());
+    }
+    let mut top = Mapping::new();
+    top.insert("config".into(), Value::Mapping(config));
+    top.insert(
+        "organization".into(),
+        serde_yaml_ng::to_value(&project.organization)?,
+    );
+    let text = serde_yaml_ng::to_string(&top)?;
     Ok(text.replacen("\norganization:", "\n\norganization:", 1))
 }
 
@@ -578,6 +670,7 @@ mod tests {
         let project = Project {
             config: ProjectConfig {
                 name: "Test".into(),
+                ..Default::default()
             },
             organization: vec![
                 node(1, vec![]),
@@ -594,7 +687,7 @@ organization:
   - r00000005:
     - r00000007
 ";
-        assert_eq!(to_yml(&project).unwrap(), expected);
+        assert_eq!(to_yml(&project, &[]).unwrap(), expected);
     }
 
     /// A project holding 1 > (2, 3 > 4), then 5.
@@ -602,6 +695,7 @@ organization:
         Project {
             config: ProjectConfig {
                 name: "Test".into(),
+                ..Default::default()
             },
             organization: vec![
                 node(1, vec![node(2, vec![]), node(3, vec![node(4, vec![])])]),

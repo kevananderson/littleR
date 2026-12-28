@@ -382,6 +382,7 @@ mod tests {
             ],
             config: data_files::project::ProjectConfig {
                 name: "Test".into(),
+                ..Default::default()
             },
         };
         let place = Place::find(p, &project, r(9)).unwrap();

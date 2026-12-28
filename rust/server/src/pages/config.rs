@@ -14,10 +14,10 @@ use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
 use data_files::config::{
-    is_fixed_field, is_keyword, same_type_name, tidy_type_name, Case, FieldConfig, Format, Rules,
-    LOWEST_PORT, PROJECT_NAME,
+    is_keyword, same_type_name, tidy_type_name, Case, FieldConfig, FieldValues, Format, Owner,
+    Rules, LOWEST_PORT,
 };
-use data_files::{Config, Item, Orm, Requirement, Requirements};
+use data_files::{Config, Item, Orm, Projects, Requirements};
 use serde::{Deserialize, Serialize};
 
 use super::colors::{self, Named};
@@ -42,12 +42,6 @@ pub(super) fn stamp(config: &Config) -> String {
 #[template(path = "config.html")]
 struct ConfigPage {
     shown: Shown,
-    /// The parts, as HTML.
-    types: String,
-    fields: String,
-    options: String,
-    columns: String,
-    pop_up: String,
     last_r: String,
     last_p: String,
 }
@@ -57,12 +51,17 @@ struct ConfigPage {
 struct Shown {
     /// The types part, as HTML.
     types: String,
-    /// The fields part, and the options of each select field, as HTML.
+    /// The fields part, and the options of each select field, as HTML: of
+    /// the requirements, then of the projects.
     fields: String,
     options: String,
+    project_fields: String,
+    project_options: String,
     /// The checklists of the columns and the pop-up, as HTML.
     columns: String,
     pop_up: String,
+    project_columns: String,
+    project_pop_up: String,
     /// The tables of the formatting rules, as HTML.
     requirement_rules: String,
     project_rules: String,
@@ -81,6 +80,61 @@ const CASES: [(Case, &str); 4] = [
     (Case::TitleAll, "Title All"),
     (Case::TitleButSmall, "Title but Small"),
 ];
+
+/// How one of `owner` is called on the page.
+fn noun(owner: Owner) -> &'static str {
+    match owner {
+        Owner::Requirements => "requirement",
+        Owner::Projects => "project",
+    }
+}
+
+/// `owner` as sent by the page.
+fn owner_name(owner: Owner) -> &'static str {
+    match owner {
+        Owner::Requirements => "requirements",
+        Owner::Projects => "projects",
+    }
+}
+
+/// The start of the ids of `owner`'s parts, so that the requirements' and
+/// the projects' do not clash.
+fn id_prefix(owner: Owner) -> &'static str {
+    match owner {
+        Owner::Requirements => "",
+        Owner::Projects => "project-",
+    }
+}
+
+/// The values of the requirements or of the projects.
+fn values<'a>(
+    owner: Owner,
+    requirements: &'a Requirements,
+    projects: &'a Projects,
+) -> Vec<&'a dyn FieldValues> {
+    match owner {
+        Owner::Requirements => (requirements.values())
+            .map(|r| r as &dyn FieldValues)
+            .collect(),
+        Owner::Projects => projects.values().map(|p| p as &dyn FieldValues).collect(),
+    }
+}
+
+/// The values of the requirements or of the projects, to change.
+fn values_mut<'a>(
+    owner: Owner,
+    requirements: &'a mut Requirements,
+    projects: &'a mut Projects,
+) -> Vec<&'a mut dyn FieldValues> {
+    match owner {
+        Owner::Requirements => (requirements.values_mut())
+            .map(|r| r as &mut dyn FieldValues)
+            .collect(),
+        Owner::Projects => (projects.values_mut())
+            .map(|p| p as &mut dyn FieldValues)
+            .collect(),
+    }
+}
 
 /// A table of the formatting rules of the requirement or the project
 /// fields.
@@ -103,16 +157,21 @@ struct RuleRow {
 }
 
 impl RulesPart {
-    fn new<'a>(table: &'static str, fields: impl Iterator<Item = (&'a str, Rules)>) -> Self {
+    /// A row for each field of `owner` that can have rules, in order.
+    fn new(config: &Config, owner: Owner) -> Self {
         Self {
-            table,
-            rows: fields
-                .map(|(name, rules)| RuleRow {
-                    name: name.to_string(),
-                    label: shown_name(name),
-                    case: rules.case.name(),
-                    no_end_punctuation: rules.no_end_punctuation,
-                    dash_only: rules.dash_only,
+            table: owner_name(owner),
+            rows: (config.fields_of(owner).iter())
+                .filter(|name| config.can_have_rules_of(owner, name))
+                .map(|name| {
+                    let rules = config.rules_of(owner, name);
+                    RuleRow {
+                        name: name.clone(),
+                        label: shown_name(name),
+                        case: rules.case.name(),
+                        no_end_punctuation: rules.no_end_punctuation,
+                        dash_only: rules.dash_only,
+                    }
                 })
                 .collect(),
             cases: CASES.map(|(case, shown)| (case.name(), shown)).into(),
@@ -135,6 +194,9 @@ struct FieldsPart {
     fields: Vec<FieldRow>,
     /// The formats a field can have, as named in the config file.
     formats: Vec<&'static str>,
+    /// How one of the owners is called, and the start of the ids.
+    noun: &'static str,
+    prefix: &'static str,
 }
 
 struct FieldRow {
@@ -148,7 +210,9 @@ struct FieldRow {
     /// Its format's name, or for a fixed field what it holds.
     format: String,
     required: bool,
-    /// How many requirements have a value in it.
+    /// Whether it is fixed and always required.
+    always: bool,
+    /// How many requirements or projects have a value in it.
     count: usize,
 }
 
@@ -158,6 +222,8 @@ struct FieldRow {
 #[template(path = "config_options.html")]
 struct OptionsPart {
     sections: Vec<OptionSection>,
+    noun: &'static str,
+    prefix: &'static str,
 }
 
 struct OptionSection {
@@ -171,22 +237,26 @@ struct OptionSection {
 
 struct OptionRow {
     name: String,
-    /// How many requirements have it.
+    /// How many requirements or projects have it.
     count: usize,
     default: bool,
 }
 
-fn option_sections(config: &Config, requirements: &Requirements) -> Vec<OptionSection> {
-    (config.named_fields())
+fn option_sections(
+    config: &Config,
+    owner: Owner,
+    values: &[&dyn FieldValues],
+) -> Vec<OptionSection> {
+    (config.named_fields_of(owner))
         .filter_map(|name| {
-            let table = config.field_config(name)?;
+            let table = config.table(owner, name)?;
             if table.format != Format::Select {
                 return None;
             }
             let default = table.default.clone().unwrap_or_default();
             let count = |option: &String| {
-                (requirements.values())
-                    .filter(|requirement| requirement.field(name) == option)
+                (values.iter())
+                    .filter(|values| values.value(name) == option)
                     .count()
             };
             Some(OptionSection {
@@ -212,56 +282,69 @@ fn option_sections(config: &Config, requirements: &Requirements) -> Vec<OptionSe
 #[template(path = "config_checklist.html")]
 struct ChecklistPart {
     /// The start of the ids of the check boxes.
-    prefix: &'static str,
+    prefix: String,
     /// The rows: each field's name, id, shown name and whether it is checked.
     rows: Vec<(String, String, String, bool)>,
 }
 
 impl ChecklistPart {
-    fn new(config: &Config, prefix: &'static str, checked: &[String]) -> Self {
+    fn new(config: &Config, owner: Owner, prefix: &str, checked: &[String]) -> Self {
         let row =
             |name: &String, checked| (name.clone(), field_id(name), shown_name(name), checked);
         let rows = (checked.iter())
             .map(|name| row(name, true))
             .chain(
-                (config.requirements.fields.iter())
+                (config.fields_of(owner).iter())
                     .filter(|name| !checked.contains(name))
                     .map(|name| row(name, false)),
             )
             .collect();
-        Self { prefix, rows }
+        Self {
+            prefix: format!("{}{prefix}", id_prefix(owner)),
+            rows,
+        }
     }
 }
 
-/// How many requirements have a value in a field.
-fn count_values(requirements: &Requirements, name: &str) -> usize {
-    (requirements.values())
-        .filter(|requirement| match name {
-            "labels" => !requirement.labels.is_empty(),
-            _ => !requirement.field(name).is_empty(),
-        })
+/// How many requirements or projects have a value in a field.
+fn count_values(values: &[&dyn FieldValues], name: &str) -> usize {
+    (values.iter())
+        .filter(|values| !values.value(name).is_empty())
         .count()
 }
 
-fn field_rows(config: &Config, requirements: &Requirements) -> Vec<FieldRow> {
-    (config.requirements.fields.iter())
+/// The rows of `owner`'s fields; `labelled` is how many requirements have
+/// labels.
+fn field_rows(
+    config: &Config,
+    owner: Owner,
+    values: &[&dyn FieldValues],
+    labelled: usize,
+) -> Vec<FieldRow> {
+    (config.fields_of(owner).iter())
         .map(|name| {
-            let table = config.field_config(name).cloned().unwrap_or_default();
-            let fixed = is_fixed_field(name);
-            let format = match name.as_str() {
-                "type" => "select, from the types".to_string(),
-                "requirement" => "long text".to_string(),
-                "component" => "text".to_string(),
-                "labels" => "labels".to_string(),
+            let table = config.table(owner, name).cloned().unwrap_or_default();
+            let fixed = owner.is_fixed(name);
+            let format = match (owner, name.as_str()) {
+                (Owner::Requirements, "type") => "select, from the types".to_string(),
+                (Owner::Requirements, "requirement") => "long text".to_string(),
+                (Owner::Requirements, "component") => "text".to_string(),
+                (Owner::Requirements, "labels") => "labels".to_string(),
+                _ if fixed => "text".to_string(),
                 _ => table.format.name().to_string(),
             };
+            let required = config.is_required_of(owner, name);
             FieldRow {
                 id: field_id(name),
                 label: shown_name(name),
                 fixed,
                 format,
-                required: config.is_required(name),
-                count: count_values(requirements, name),
+                required,
+                always: fixed && required,
+                count: match (owner, name.as_str()) {
+                    (Owner::Requirements, "labels") => labelled,
+                    _ => count_values(values, name),
+                },
                 name: name.clone(),
             }
         })
@@ -279,6 +362,7 @@ struct TypeRow {
 
 async fn shown(orm: &Orm, config: &Config) -> Result<Shown, PageError> {
     let requirements = orm.requirements().await?;
+    let projects = orm.projects().await?;
     let colors = colors::sorted();
     let types = (config.requirements.types.iter())
         .map(|name| {
@@ -293,32 +377,42 @@ async fn shown(orm: &Orm, config: &Config) -> Result<Shown, PageError> {
             }
         })
         .collect();
+    let labelled = (requirements.values())
+        .filter(|requirement| !requirement.labels.is_empty())
+        .count();
+    let fields = |owner| {
+        let values = values(owner, &requirements, &projects);
+        let fields = FieldsPart {
+            fields: field_rows(config, owner, &values, labelled),
+            formats: Format::ALL.iter().map(|format| format.name()).collect(),
+            noun: noun(owner),
+            prefix: id_prefix(owner),
+        };
+        let options = OptionsPart {
+            sections: option_sections(config, owner, &values),
+            noun: noun(owner),
+            prefix: id_prefix(owner),
+        };
+        Ok::<_, askama::Error>((fields.render()?, options.render()?))
+    };
+    let (requirement_fields, requirement_options) = fields(Owner::Requirements)?;
+    let (project_fields, project_options) = fields(Owner::Projects)?;
+    let checklist = |owner, prefix, checked: &[String]| {
+        ChecklistPart::new(config, owner, prefix, checked).render()
+    };
     let code_path = config.directories.code_path.clone();
     Ok(Shown {
         types: TypesPart { types, colors }.render()?,
-        fields: FieldsPart {
-            fields: field_rows(config, &requirements),
-            formats: Format::ALL.iter().map(|format| format.name()).collect(),
-        }
-        .render()?,
-        options: OptionsPart {
-            sections: option_sections(config, &requirements),
-        }
-        .render()?,
-        columns: ChecklistPart::new(config, "column", &config.requirements.columns).render()?,
-        pop_up: ChecklistPart::new(config, "pop-up", &config.requirements.pop_up).render()?,
-        requirement_rules: RulesPart::new(
-            "requirements",
-            (config.requirements.fields.iter())
-                .filter(|name| config.can_have_rules(name))
-                .map(|name| (name.as_str(), config.rules(name))),
-        )
-        .render()?,
-        project_rules: RulesPart::new(
-            "projects",
-            [(PROJECT_NAME, config.project_rules(PROJECT_NAME))].into_iter(),
-        )
-        .render()?,
+        fields: requirement_fields,
+        options: requirement_options,
+        project_fields,
+        project_options,
+        columns: checklist(Owner::Requirements, "column", &config.requirements.columns)?,
+        pop_up: checklist(Owner::Requirements, "pop-up", &config.requirements.pop_up)?,
+        project_columns: checklist(Owner::Projects, "column", &config.projects.columns)?,
+        project_pop_up: checklist(Owner::Projects, "pop-up", &config.projects.pop_up)?,
+        requirement_rules: RulesPart::new(config, Owner::Requirements).render()?,
+        project_rules: RulesPart::new(config, Owner::Projects).render()?,
         keyword: config.requirements.keyword.clone(),
         port: config.server.port,
         code_path_missing: !orm.project_folder().join(&code_path).is_dir(),
@@ -333,11 +427,6 @@ pub(super) async fn page(State(orm): State<Orm>) -> Result<Response, PageError> 
     let shown = shown(&orm, &config).await?;
     let index = |last: Option<String>| last.unwrap_or_else(|| "none yet".into());
     render(&ConfigPage {
-        types: shown.types.clone(),
-        fields: shown.fields.clone(),
-        options: shown.options.clone(),
-        columns: shown.columns.clone(),
-        pop_up: shown.pop_up.clone(),
         shown,
         last_r: index(config.index.last_r.map(|r| r.to_string())),
         last_p: index(config.index.last_p.map(|p| p.to_string())),
@@ -373,7 +462,7 @@ async fn change<F>(
     change: F,
 ) -> Result<Response, EditError>
 where
-    F: FnOnce(&mut Config, &mut Requirements) -> Result<(), String> + Send + 'static,
+    F: FnOnce(&mut Config, &mut Requirements, &mut Projects) -> Result<(), String> + Send + 'static,
 {
     edit::from_page(headers)?;
     let config = orm.change_config(PAGE, change).await?;
@@ -411,7 +500,7 @@ pub(super) async fn add_type(
         .find(|name| !taken(name))
         .expect("some name is free");
     let added = name.clone();
-    change(&orm, &headers, Some(name), move |config, _| {
+    change(&orm, &headers, Some(name), move |config, _, _| {
         let color = config.new_type_color().to_string();
         config.requirements.types.push(added.clone());
         config.color.kind.insert(added, color);
@@ -442,7 +531,7 @@ pub(super) async fn rename_type(
         &orm,
         &headers,
         Some(new.clone()),
-        move |config, requirements| {
+        move |config, requirements, _| {
             let at = type_at(config, &old)?;
             if new == old {
                 return Ok(());
@@ -475,7 +564,7 @@ pub(super) async fn color_type(
     headers: HeaderMap,
     Form(form): Form<ColorForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, _| {
+    change(&orm, &headers, None, move |config, _, _| {
         type_at(config, &form.kind)?;
         config
             .color
@@ -500,7 +589,7 @@ pub(super) async fn move_type(
     headers: HeaderMap,
     Form(form): Form<MoveForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, _| {
+    change(&orm, &headers, None, move |config, _, _| {
         let at = type_at(config, &form.kind)?;
         let types = &mut config.requirements.types;
         let kind = types.remove(at);
@@ -530,7 +619,7 @@ pub(super) async fn remove_type(
     headers: HeaderMap,
     Form(form): Form<RemoveForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, requirements| {
+    change(&orm, &headers, None, move |config, requirements, _| {
         let at = type_at(config, &form.kind)?;
         if config.requirements.types.len() == 1 {
             return Err("The last type cannot be removed.".into());
@@ -553,12 +642,12 @@ pub(super) async fn remove_type(
     .await
 }
 
-/// The position of the field named `name`, which must not be fixed.
-fn field_at(config: &Config, name: &str) -> Result<usize, String> {
-    if is_fixed_field(name) {
+/// The position of a field of `owner` named `name`, which must not be fixed.
+fn field_at(config: &Config, owner: Owner, name: &str) -> Result<usize, String> {
+    if owner.is_fixed(name) {
         return Err(format!("The field `{name}` is fixed."));
     }
-    (config.requirements.fields.iter())
+    (config.fields_of(owner).iter())
         .position(|field| field == name)
         .ok_or_else(|| format!("There is no field named `{name}`."))
 }
@@ -574,24 +663,29 @@ fn free_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("some name is free")
 }
 
+#[derive(Deserialize)]
+pub(super) struct OwnerForm {
+    #[serde(default)]
+    owner: Owner,
+}
+
 /// Adds a text field at the end, named "new field" or the first free "new
 /// field 2", "new field 3"….
 pub(super) async fn add_field(
     State(orm): State<Orm>,
     headers: HeaderMap,
+    Form(form): Form<OwnerForm>,
 ) -> Result<Response, EditError> {
+    let owner = form.owner;
     let config = orm.config().await?;
     let name = free_name("new field", |name| {
-        (config.requirements.fields.iter()).any(|field| same_type_name(field, name))
+        (config.fields_of(owner).iter()).any(|field| same_type_name(field, name))
     });
     let added = name.clone();
-    change(&orm, &headers, Some(name), move |config, _| {
-        config.requirements.fields.push(added.clone());
-        config
-            .field
-            .requirements
-            .0
-            .insert(added, FieldConfig::default());
+    change(&orm, &headers, Some(name), move |config, _, _| {
+        let [fields, _, _] = config.lists_mut(owner);
+        fields.push(added.clone());
+        (config.tables_mut(owner).0).insert(added, FieldConfig::default());
         Ok(())
     })
     .await
@@ -599,11 +693,13 @@ pub(super) async fn add_field(
 
 #[derive(Deserialize)]
 pub(super) struct FieldNameForm {
+    #[serde(default)]
+    owner: Owner,
     field: String,
     name: String,
 }
 
-/// Renames a field, in the lists and in every requirement too.
+/// Renames a field, in the lists and in every requirement or project too.
 pub(super) async fn rename_field(
     State(orm): State<Orm>,
     headers: HeaderMap,
@@ -613,29 +709,31 @@ pub(super) async fn rename_field(
     if new.is_empty() {
         return Err(EditError::Invalid("A field needs a name.".into()));
     }
-    let old = form.field;
+    let (owner, old) = (form.owner, form.field);
     change(
         &orm,
         &headers,
         Some(new.clone()),
-        move |config, requirements| {
-            let at = field_at(config, &old)?;
+        move |config, requirements, projects| {
+            let at = field_at(config, owner, &old)?;
             if new == old {
                 return Ok(());
             }
-            let lists = &mut config.requirements;
-            lists.fields[at] = new.clone();
-            for list in [&mut lists.columns, &mut lists.pop_up] {
+            let [fields, columns, pop_up] = config.lists_mut(owner);
+            fields[at] = new.clone();
+            for list in [columns, pop_up] {
                 for name in list.iter_mut().filter(|name| **name == old) {
                     *name = new.clone();
                 }
             }
-            if let Some(table) = config.field.requirements.0.remove(&old) {
-                config.field.requirements.0.insert(new.clone(), table);
+            let tables = &mut config.tables_mut(owner).0;
+            if let Some(table) = tables.remove(&old) {
+                tables.insert(new.clone(), table);
             }
-            for requirement in requirements.values_mut() {
-                if let Some(value) = requirement.fields.remove(&old) {
-                    requirement.fields.insert(new.clone(), value);
+            for values in values_mut(owner, requirements, projects) {
+                let values = values.named_values_mut();
+                if let Some(value) = values.remove(&old) {
+                    values.insert(new.clone(), value);
                 }
             }
             Ok(())
@@ -646,6 +744,8 @@ pub(super) async fn rename_field(
 
 #[derive(Deserialize)]
 pub(super) struct FormatForm {
+    #[serde(default)]
+    owner: Owner,
     field: String,
     format: String,
 }
@@ -666,35 +766,44 @@ pub(super) async fn format_field(
     Form(form): Form<FormatForm>,
 ) -> Result<Response, EditError> {
     let format = format_named(&form.format).map_err(EditError::Invalid)?;
-    change(&orm, &headers, None, move |config, requirements| {
-        field_at(config, &form.field)?;
-        let name = form.field;
-        let table = config.field.requirements.0.entry(name.clone()).or_default();
-        if table.format == format {
-            return Ok(());
-        }
-        table.format = format;
-        match format {
-            Format::Select => {
-                let in_use: BTreeSet<String> = (requirements.values())
-                    .map(|requirement| requirement.field(&name).to_string())
-                    .filter(|value| !value.is_empty())
-                    .collect();
-                table.options = in_use.into_iter().collect();
+    let owner = form.owner;
+    change(
+        &orm,
+        &headers,
+        None,
+        move |config, requirements, projects| {
+            field_at(config, owner, &form.field)?;
+            let name = form.field;
+            let table = (config.tables_mut(owner).0)
+                .entry(name.clone())
+                .or_default();
+            if table.format == format {
+                return Ok(());
             }
-            Format::Text | Format::LongText => {
-                table.options.clear();
-                table.default = None;
+            table.format = format;
+            let mut values = values_mut(owner, requirements, projects);
+            match format {
+                Format::Select => {
+                    let in_use: BTreeSet<String> = (values.iter())
+                        .map(|values| values.value(&name).to_string())
+                        .filter(|value| !value.is_empty())
+                        .collect();
+                    table.options = in_use.into_iter().collect();
+                }
+                Format::Text | Format::LongText => {
+                    table.options.clear();
+                    table.default = None;
+                }
             }
-        }
-        if format == Format::Text {
-            for requirement in requirements.values_mut() {
-                let joined = join_lines(requirement.field(&name));
-                requirement.set_field(&name, joined);
+            if format == Format::Text {
+                for values in values.iter_mut() {
+                    let joined = join_lines(values.value(&name));
+                    values.set_value(&name, joined);
+                }
             }
-        }
-        Ok(())
-    })
+            Ok(())
+        },
+    )
     .await
 }
 
@@ -720,8 +829,9 @@ pub(super) async fn format_preview(
     Query(form): Query<FormatForm>,
 ) -> Result<Response, PageError> {
     let joined = if form.format == Format::Text.name() {
-        (orm.requirements().await?.values())
-            .filter(|requirement| requirement.field(&form.field).contains('\n'))
+        let (requirements, projects) = (orm.requirements().await?, orm.projects().await?);
+        (values(form.owner, &requirements, &projects).iter())
+            .filter(|values| values.value(&form.field).contains('\n'))
             .count()
     } else {
         0
@@ -731,22 +841,22 @@ pub(super) async fn format_preview(
 
 #[derive(Deserialize)]
 pub(super) struct RequiredForm {
+    #[serde(default)]
+    owner: Owner,
     field: String,
     required: bool,
 }
 
-/// Makes a field required or not. Requirements without a value keep none.
+/// Makes a field required or not. Requirements and projects without a value
+/// keep none.
 pub(super) async fn required_field(
     State(orm): State<Orm>,
     headers: HeaderMap,
     Form(form): Form<RequiredForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, _| {
-        field_at(config, &form.field)?;
-        config
-            .field
-            .requirements
-            .0
+    change(&orm, &headers, None, move |config, _, _| {
+        field_at(config, form.owner, &form.field)?;
+        (config.tables_mut(form.owner).0)
             .entry(form.field)
             .or_default()
             .required = form.required;
@@ -757,43 +867,58 @@ pub(super) async fn required_field(
 
 #[derive(Deserialize)]
 pub(super) struct FieldForm {
+    #[serde(default)]
+    owner: Owner,
     field: String,
 }
 
-/// The requirements that have no value in a field.
+/// The requirements or projects that have no value in a field.
 #[derive(Serialize)]
 struct MissingValues {
-    /// Each as its r index and title, in index order.
+    /// Each as its index and title or name, in index order.
     missing: Vec<String>,
 }
 
-/// Lists the requirements with no value in a field, for the page to show
-/// before the field is made required.
+/// Lists the requirements or projects with no value in a field, for the
+/// page to show before the field is made required.
 pub(super) async fn required_preview(
     State(orm): State<Orm>,
     Query(form): Query<FieldForm>,
 ) -> Result<Response, PageError> {
-    let requirements = orm.requirements().await?;
-    let mut missing: Vec<_> = (requirements.iter())
-        .filter(|(_, requirement)| requirement.field(&form.field).is_empty())
-        .collect();
-    missing.sort_by_key(|(r, _)| **r);
-    let missing = (missing.into_iter())
-        .map(|(r, requirement)| named(r, requirement))
-        .collect();
+    let empty = |values: &dyn FieldValues| values.value(&form.field).is_empty();
+    let named = |index: String, name: &str| match name {
+        "" => index,
+        name => format!("{index} {name}"),
+    };
+    let missing = match form.owner {
+        Owner::Requirements => {
+            let requirements = orm.requirements().await?;
+            let mut missing: Vec<_> = (requirements.iter())
+                .filter(|(_, requirement)| empty(*requirement))
+                .collect();
+            missing.sort_by_key(|(r, _)| **r);
+            (missing.into_iter())
+                .map(|(r, requirement)| named(r.to_string(), requirement.title()))
+                .collect()
+        }
+        Owner::Projects => {
+            let projects = orm.projects().await?;
+            let mut missing: Vec<_> = (projects.iter())
+                .filter(|(_, project)| empty(*project))
+                .collect();
+            missing.sort_by_key(|(p, _)| **p);
+            (missing.into_iter())
+                .map(|(p, project)| named(p.to_string(), &project.config.name))
+                .collect()
+        }
+    };
     Ok(Json(MissingValues { missing }).into_response())
-}
-
-/// A requirement as its r index and title.
-fn named(r: &data_files::RIndex, requirement: &Requirement) -> String {
-    match requirement.title() {
-        "" => r.to_string(),
-        title => format!("{r} {title}"),
-    }
 }
 
 #[derive(Deserialize)]
 pub(super) struct FieldMoveForm {
+    #[serde(default)]
+    owner: Owner,
     field: String,
     /// The field it goes before; last if there is none.
     before: Option<String>,
@@ -805,8 +930,8 @@ pub(super) async fn move_field(
     headers: HeaderMap,
     Form(form): Form<FieldMoveForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, _| {
-        let fields = &mut config.requirements.fields;
+    change(&orm, &headers, None, move |config, _, _| {
+        let [fields, _, _] = config.lists_mut(form.owner);
         let at = (fields.iter())
             .position(|field| *field == form.field)
             .ok_or_else(|| format!("There is no field named `{}`.", form.field))?;
@@ -823,31 +948,41 @@ pub(super) async fn move_field(
     .await
 }
 
-/// Removes a field, and its value from every requirement.
+/// Removes a field, and its value from every requirement or project.
 pub(super) async fn remove_field(
     State(orm): State<Orm>,
     headers: HeaderMap,
     Form(form): Form<FieldForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, requirements| {
-        let at = field_at(config, &form.field)?;
-        let name = config.requirements.fields.remove(at);
-        config.field.requirements.0.remove(&name);
-        let lists = &mut config.requirements;
-        lists.columns.retain(|other| *other != name);
-        lists.pop_up.retain(|other| *other != name);
-        for requirement in requirements.values_mut() {
-            requirement.fields.remove(&name);
-        }
-        Ok(())
-    })
+    let owner = form.owner;
+    change(
+        &orm,
+        &headers,
+        None,
+        move |config, requirements, projects| {
+            let at = field_at(config, owner, &form.field)?;
+            let [fields, columns, pop_up] = config.lists_mut(owner);
+            let name = fields.remove(at);
+            columns.retain(|other| *other != name);
+            pop_up.retain(|other| *other != name);
+            config.tables_mut(owner).0.remove(&name);
+            for values in values_mut(owner, requirements, projects) {
+                values.named_values_mut().remove(&name);
+            }
+            Ok(())
+        },
+    )
     .await
 }
 
 /// The table of a select field, to change its options.
-fn select_table<'a>(config: &'a mut Config, name: &str) -> Result<&'a mut FieldConfig, String> {
-    field_at(config, name)?;
-    match config.field.requirements.0.get_mut(name) {
+fn select_table<'a>(
+    config: &'a mut Config,
+    owner: Owner,
+    name: &str,
+) -> Result<&'a mut FieldConfig, String> {
+    field_at(config, owner, name)?;
+    match config.tables_mut(owner).0.get_mut(name) {
         Some(table) if table.format == Format::Select => Ok(table),
         _ => Err(format!("`{name}` is not a select field.")),
     }
@@ -860,6 +995,23 @@ fn option_at(options: &[String], name: &str) -> Result<usize, String> {
         .ok_or_else(|| format!("There is no option `{name}`."))
 }
 
+/// Gives every requirement or project whose value in `field` is `from` the
+/// value `to`; with `from` empty, those with no value.
+fn replace_values(
+    owner: Owner,
+    requirements: &mut Requirements,
+    projects: &mut Projects,
+    field: &str,
+    from: &str,
+    to: &str,
+) {
+    for values in values_mut(owner, requirements, projects) {
+        if values.value(field) == from {
+            values.set_value(field, to.to_string());
+        }
+    }
+}
+
 /// Adds an option at the end of a select field's options, named "new
 /// option" or the first free "new option 2"….
 pub(super) async fn add_option(
@@ -868,15 +1020,18 @@ pub(super) async fn add_option(
     Form(form): Form<FieldForm>,
 ) -> Result<Response, EditError> {
     let config = orm.config().await?;
+    let owner = form.owner;
     let taken =
-        (config.field_config(&form.field)).map_or(Vec::new(), |table| table.options.clone());
-    let rules = config.rules(&form.field);
+        (config.table(owner, &form.field)).map_or(Vec::new(), |table| table.options.clone());
+    let rules = config.rules_of(owner, &form.field);
     let name = free_name(&rules.clean("new option"), |name| {
         taken.iter().any(|option| option == name)
     });
     let added = name.clone();
-    change(&orm, &headers, Some(name), move |config, _| {
-        select_table(config, &form.field)?.options.push(added);
+    change(&orm, &headers, Some(name), move |config, _, _| {
+        select_table(config, owner, &form.field)?
+            .options
+            .push(added);
         Ok(())
     })
     .await
@@ -884,18 +1039,21 @@ pub(super) async fn add_option(
 
 #[derive(Deserialize)]
 pub(super) struct OptionNameForm {
+    #[serde(default)]
+    owner: Owner,
     field: String,
     option: String,
     name: String,
 }
 
-/// Renames an option, in every requirement that has it too.
+/// Renames an option, in every requirement or project that has it too.
 pub(super) async fn rename_option(
     State(orm): State<Orm>,
     headers: HeaderMap,
     Form(form): Form<OptionNameForm>,
 ) -> Result<Response, EditError> {
-    let rules = orm.config().await?.rules(&form.field);
+    let owner = form.owner;
+    let rules = orm.config().await?.rules_of(owner, &form.field);
     let new = rules.clean(&edit::one_line(&form.name)).trim().to_string();
     if new.is_empty() {
         return Err(EditError::Invalid("An option needs a name.".into()));
@@ -904,8 +1062,8 @@ pub(super) async fn rename_option(
         &orm,
         &headers,
         Some(new.clone()),
-        move |config, requirements| {
-            let table = select_table(config, &form.field)?;
+        move |config, requirements, projects| {
+            let table = select_table(config, owner, &form.field)?;
             let at = option_at(&table.options, &form.option)?;
             if new == form.option {
                 return Ok(());
@@ -917,11 +1075,14 @@ pub(super) async fn rename_option(
             if table.default.as_ref() == Some(&form.option) {
                 table.default = Some(new.clone());
             }
-            for requirement in requirements.values_mut() {
-                if requirement.field(&form.field) == form.option {
-                    requirement.set_field(&form.field, new.clone());
-                }
-            }
+            replace_values(
+                owner,
+                requirements,
+                projects,
+                &form.field,
+                &form.option,
+                &new,
+            );
             Ok(())
         },
     )
@@ -930,6 +1091,8 @@ pub(super) async fn rename_option(
 
 #[derive(Deserialize)]
 pub(super) struct OptionMoveForm {
+    #[serde(default)]
+    owner: Owner,
     field: String,
     option: String,
     before: Option<String>,
@@ -941,8 +1104,8 @@ pub(super) async fn move_option(
     headers: HeaderMap,
     Form(form): Form<OptionMoveForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, _| {
-        let table = select_table(config, &form.field)?;
+    change(&orm, &headers, None, move |config, _, _| {
+        let table = select_table(config, form.owner, &form.field)?;
         let options = &mut table.options;
         let option = options.remove(option_at(options, &form.option)?);
         let to = match &form.before {
@@ -960,76 +1123,115 @@ pub(super) async fn move_option(
 
 #[derive(Deserialize)]
 pub(super) struct OptionRemoveForm {
+    #[serde(default)]
+    owner: Owner,
     field: String,
     option: String,
-    /// The option the requirements that have it are given; none if empty.
+    /// The option the requirements or projects that have it are given; none
+    /// if empty.
     to: Option<String>,
 }
 
-/// Removes an option, after giving the requirements that have it another
-/// option, or none.
+/// Removes an option, after giving the requirements or projects that have
+/// it another option, or none.
 pub(super) async fn remove_option(
     State(orm): State<Orm>,
     headers: HeaderMap,
     Form(form): Form<OptionRemoveForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, requirements| {
-        let table = select_table(config, &form.field)?;
-        let at = option_at(&table.options, &form.option)?;
-        let to = form.to.unwrap_or_default();
-        if to == form.option {
-            return Err("Its requirements must be given another option.".into());
-        }
-        if !to.is_empty() && !table.options.contains(&to) {
-            return Err(format!("There is no option `{to}`."));
-        }
-        table.options.remove(at);
-        if table.default.as_ref() == Some(&form.option) {
-            table.default = None;
-        }
-        for requirement in requirements.values_mut() {
-            if requirement.field(&form.field) == form.option {
-                requirement.set_field(&form.field, to.clone());
+    let owner = form.owner;
+    change(
+        &orm,
+        &headers,
+        None,
+        move |config, requirements, projects| {
+            let table = select_table(config, owner, &form.field)?;
+            let at = option_at(&table.options, &form.option)?;
+            let to = form.to.unwrap_or_default();
+            if to == form.option {
+                return Err(format!(
+                    "Its {}s must be given another option.",
+                    noun(owner)
+                ));
             }
-        }
-        Ok(())
-    })
+            if !to.is_empty() && !table.options.contains(&to) {
+                return Err(format!("There is no option `{to}`."));
+            }
+            table.options.remove(at);
+            if table.default.as_ref() == Some(&form.option) {
+                table.default = None;
+            }
+            replace_values(
+                owner,
+                requirements,
+                projects,
+                &form.field,
+                &form.option,
+                &to,
+            );
+            Ok(())
+        },
+    )
     .await
 }
 
 #[derive(Deserialize)]
 pub(super) struct DefaultForm {
+    #[serde(default)]
+    owner: Owner,
     field: String,
     /// The new default; none if empty.
     option: Option<String>,
 }
 
 /// Makes an option the default of its field, listed first, and gives it to
-/// every requirement with no value in the field; or, with no option, leaves
-/// the field with no default.
+/// every requirement or project with no value in the field; or, with no
+/// option, leaves the field with no default.
 pub(super) async fn default_option(
     State(orm): State<Orm>,
     headers: HeaderMap,
     Form(form): Form<DefaultForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, requirements| {
-        let table = select_table(config, &form.field)?;
-        let option = form.option.unwrap_or_default();
-        if option.is_empty() {
-            table.default = None;
-            return Ok(());
-        }
-        let moved = table.options.remove(option_at(&table.options, &option)?);
-        table.options.insert(0, moved);
-        table.default = Some(option.clone());
-        for requirement in requirements.values_mut() {
-            if requirement.field(&form.field).is_empty() {
-                requirement.set_field(&form.field, option.clone());
+    let owner = form.owner;
+    change(
+        &orm,
+        &headers,
+        None,
+        move |config, requirements, projects| {
+            let table = select_table(config, owner, &form.field)?;
+            let option = form.option.unwrap_or_default();
+            if option.is_empty() {
+                table.default = None;
+                return Ok(());
             }
-        }
-        Ok(())
-    })
+            let moved = table.options.remove(option_at(&table.options, &option)?);
+            table.options.insert(0, moved);
+            table.default = Some(option.clone());
+            replace_values(owner, requirements, projects, &form.field, "", &option);
+            Ok(())
+        },
+    )
     .await
+}
+
+/// The owner and the field names of a checklist sent: `owner` once, if it
+/// is the projects', and each field as `name`, in order.
+fn checked(form: Vec<(String, String)>) -> Result<(Owner, Vec<String>), EditError> {
+    let mut owner = Owner::Requirements;
+    let mut names = Vec::new();
+    for (key, value) in form {
+        match key.as_str() {
+            "owner" => {
+                owner = match value.as_str() {
+                    "requirements" => Owner::Requirements,
+                    "projects" => Owner::Projects,
+                    _ => return Err(EditError::Invalid(format!("`{value}` has no fields."))),
+                }
+            }
+            _ => names.push(value),
+        }
+    }
+    Ok((owner, names))
 }
 
 /// Sets the columns of the lists: the fields sent, each as `name`, in order.
@@ -1038,9 +1240,10 @@ pub(super) async fn columns(
     headers: HeaderMap,
     Form(form): Form<Vec<(String, String)>>,
 ) -> Result<Response, EditError> {
-    let names: Vec<String> = form.into_iter().map(|(_, name)| name).collect();
-    change(&orm, &headers, None, move |config, _| {
-        config.requirements.columns = names;
+    let (owner, names) = checked(form)?;
+    change(&orm, &headers, None, move |config, _, _| {
+        let [_, columns, _] = config.lists_mut(owner);
+        *columns = names;
         Ok(())
     })
     .await
@@ -1052,9 +1255,10 @@ pub(super) async fn pop_up(
     headers: HeaderMap,
     Form(form): Form<Vec<(String, String)>>,
 ) -> Result<Response, EditError> {
-    let names: Vec<String> = form.into_iter().map(|(_, name)| name).collect();
-    change(&orm, &headers, None, move |config, _| {
-        config.requirements.pop_up = names;
+    let (owner, names) = checked(form)?;
+    change(&orm, &headers, None, move |config, _, _| {
+        let [_, _, pop_up] = config.lists_mut(owner);
+        *pop_up = names;
         Ok(())
     })
     .await
@@ -1064,7 +1268,7 @@ pub(super) async fn pop_up(
 #[serde(rename_all = "kebab-case")]
 pub(super) struct RulesForm {
     /// `requirements` or `projects`.
-    table: String,
+    table: Owner,
     field: String,
     case: String,
     #[serde(default)]
@@ -1085,43 +1289,31 @@ impl RulesForm {
 }
 
 /// Set the rules of a field. The rules of `type` rename the types, and
-/// those of a select field its options, along with the requirements that
-/// have them; the ORM puts the other values in line.
+/// those of a select field its options, along with the requirements or
+/// projects that have them; the ORM puts the other values in line.
 fn set_rules(
     config: &mut Config,
     requirements: &mut Requirements,
+    projects: &mut Projects,
     form: &RulesForm,
 ) -> Result<(), String> {
     let rules = form.rules()?;
-    let name = &form.field;
-    match form.table.as_str() {
-        "projects" if name == PROJECT_NAME => {
-            config.field.projects.insert(name.clone(), rules);
-            config.field.projects.retain(|_, rules| !rules.is_none());
-        }
-        "projects" => return Err(format!("Projects have no field named `{name}`.")),
-        "requirements" => {
-            if !config.requirements.fields.contains(name) {
-                return Err(format!("There is no field named `{name}`."));
-            }
-            if !config.can_have_rules(name) {
-                return Err(format!("`{name}` cannot have formatting rules."));
-            }
-            let tables = &mut config.field.requirements.0;
-            tables.entry(name.clone()).or_default().set_rules(rules);
-            if is_fixed_field(name) && rules.is_none() {
-                tables.remove(name);
-            }
-            if name == "type" {
-                rename_types(config, requirements, rules)?;
-            } else if config
-                .field_config(name)
-                .is_some_and(|t| t.format == Format::Select)
-            {
-                rename_options(config, requirements, name, rules)?;
-            }
-        }
-        table => return Err(format!("There are no `{table}` fields.")),
+    let (owner, name) = (form.table, &form.field);
+    if !config.fields_of(owner).contains(name) {
+        return Err(format!("There is no field named `{name}`."));
+    }
+    if !config.can_have_rules_of(owner, name) {
+        return Err(format!("`{name}` cannot have formatting rules."));
+    }
+    let tables = &mut config.tables_mut(owner).0;
+    tables.entry(name.clone()).or_default().set_rules(rules);
+    if owner.is_fixed(name) && rules.is_none() {
+        tables.remove(name);
+    }
+    if owner == Owner::Requirements && name == "type" {
+        rename_types(config, requirements, rules)?;
+    } else if config.is_select(owner, name) {
+        rename_options(config, owner, requirements, projects, name, rules)?;
     }
     Ok(())
 }
@@ -1163,14 +1355,17 @@ fn rename_types(
 }
 
 /// Put the options of a select field in line with `rules`, in its default
-/// and the requirements too. Refused if two options would become the same.
+/// and the requirements or projects too. Refused if two options would
+/// become the same.
 fn rename_options(
     config: &mut Config,
+    owner: Owner,
     requirements: &mut Requirements,
+    projects: &mut Projects,
     field: &str,
     rules: Rules,
 ) -> Result<(), String> {
-    let table = select_table(config, field)?;
+    let table = select_table(config, owner, field)?;
     let old = table.options.clone();
     let new: Vec<String> = (old.iter())
         .map(|option| rules.clean(option).trim().to_string())
@@ -1194,11 +1389,7 @@ fn rename_options(
     }
     table.options = new.clone();
     for (old, new) in old.iter().zip(&new).filter(|(old, new)| old != new) {
-        for requirement in requirements.values_mut() {
-            if requirement.field(field) == old {
-                requirement.set_field(field, new.clone());
-            }
-        }
+        replace_values(owner, requirements, projects, field, old, new);
     }
     Ok(())
 }
@@ -1210,9 +1401,12 @@ pub(super) async fn formatting(
     headers: HeaderMap,
     Form(form): Form<RulesForm>,
 ) -> Result<Response, EditError> {
-    change(&orm, &headers, None, move |config, requirements| {
-        set_rules(config, requirements, &form)
-    })
+    change(
+        &orm,
+        &headers,
+        None,
+        move |config, requirements, projects| set_rules(config, requirements, projects, &form),
+    )
     .await
 }
 
@@ -1225,44 +1419,48 @@ struct RuleChanges {
 }
 
 /// Lists the values that the given rules would change, each as "old →
-/// new", noting the labels that would become the same label.
+/// new", noting the values that would become the same value.
 pub(super) async fn formatting_preview(
     State(orm): State<Orm>,
     Query(form): Query<RulesForm>,
 ) -> Result<Response, PageError> {
     let config = orm.config().await?;
-    let mut requirements = orm.requirements().await?;
+    let requirements = orm.requirements().await?;
+    let projects = orm.projects().await?;
     let refused = |reason| {
         Json(RuleChanges {
             changes: Vec::new(),
             refused: Some(reason),
         })
     };
-    if let Err(reason) = set_rules(&mut config.clone(), &mut requirements.clone(), &form) {
+    let tried = set_rules(
+        &mut config.clone(),
+        &mut requirements.clone(),
+        &mut projects.clone(),
+        &form,
+    );
+    if let Err(reason) = tried {
         return Ok(refused(reason).into_response());
     }
     let rules = form.rules().unwrap_or_default();
-    let name = form.field.as_str();
-    let in_use: BTreeSet<String> = match (form.table.as_str(), name) {
-        ("projects", _) => (orm.projects().await?.into_values())
-            .map(|project| project.config.name)
+    let (owner, name) = (form.table, form.field.as_str());
+    let in_use: BTreeSet<String> = match (owner, name) {
+        (Owner::Requirements, "type") => config.requirements.types.iter().cloned().collect(),
+        (Owner::Requirements, "labels") => (requirements.values())
+            .flat_map(|requirement| requirement.labels.iter().cloned())
             .collect(),
-        (_, "type") => config.requirements.types.iter().cloned().collect(),
-        (_, "labels") => (std::mem::take(&mut requirements).into_values())
-            .flat_map(|requirement| requirement.labels)
-            .collect(),
-        _ => match config.field_config(name) {
+        _ => match config.table(owner, name) {
             Some(table) if table.format == Format::Select => {
                 table.options.iter().cloned().collect()
             }
-            _ => (requirements.values())
-                .map(|requirement| requirement.field(name).to_string())
+            _ => (values(owner, &requirements, &projects).iter())
+                .map(|values| values.value(name).to_string())
                 .filter(|value| !value.is_empty())
                 .collect(),
         },
     };
-    let clean = |value: &str| match name {
-        "type" => tidy_type_name(&rules.clean(value)),
+    let clean = |value: &str| match (owner, name) {
+        (Owner::Requirements, "type") => tidy_type_name(&rules.clean(value)),
         _ => rules.clean(value),
     };
     let mut becomes: BTreeMap<String, Vec<&String>> = BTreeMap::new();
@@ -1300,7 +1498,7 @@ pub(super) async fn keyword(
             "The keyword is one word, such as shall.".into(),
         ));
     }
-    change(&orm, &headers, None, move |config, _| {
+    change(&orm, &headers, None, move |config, _, _| {
         config.requirements.keyword = keyword;
         Ok(())
     })
@@ -1324,7 +1522,7 @@ pub(super) async fn port(
             "The port must be a number from {LOWEST_PORT} to 65535."
         )));
     }
-    change(&orm, &headers, None, move |config, _| {
+    change(&orm, &headers, None, move |config, _, _| {
         config.server.port = port;
         Ok(())
     })
@@ -1344,7 +1542,7 @@ pub(super) async fn code_path(
     Form(form): Form<CodePathForm>,
 ) -> Result<Response, EditError> {
     let path = PathBuf::from(edit::one_line(&form.path));
-    change(&orm, &headers, None, move |config, _| {
+    change(&orm, &headers, None, move |config, _, _| {
         config.directories.code_path = path;
         Ok(())
     })

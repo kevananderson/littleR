@@ -10,17 +10,21 @@
   <thead>
     <tr>
       <th scope="col">Index</th>
-      <th scope="col">Name</th>
+      {% for column in columns %}<th scope="col">{{ column }}</th>{% endfor %}
     </tr>
   </thead>
   <tbody>
-    {% for (p, name) in projects %}
+    {% for (p, cells) in projects %}
     <tr>
       <td><a href="/project/{{ p }}" class="badge index-badge p-index-badge">{{ p }}</a></td>
-      <td>{{ name|safe }}</td>
+      {% for cell in cells %}<td class="project-cell">{{ cell|safe }}</td>{% endfor %}
     </tr>
     {% endfor %}
   </tbody>
 </table>
+<style>
+  /* Long text keeps its lines. */
+  .project-cell { white-space: pre-wrap; }
+</style>
 {% endif %}
 {% endblock %}

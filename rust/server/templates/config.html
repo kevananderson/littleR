@@ -7,10 +7,11 @@
     <li class="nav-item submenu-name">Config</li>
     <li class="vr my-2" aria-hidden="true"></li>
     <li class="nav-item"><a class="nav-link" href="#requirements">Requirements</a></li>
+    <li class="nav-item"><a class="nav-link" href="#projects">Projects</a></li>
     <li class="nav-item"><a class="nav-link" href="#formatting">Formatting</a></li>
     <li class="nav-item"><a class="nav-link" href="#server">Server</a></li>
     <li class="nav-item"><a class="nav-link" href="#directories">Directories</a></li>
-    <li class="nav-item"><a class="nav-link" href="#indexes">Indexes</a></li>
+    <li class="nav-item"><a class="nav-link" href="#indices">Indices</a></li>
   </ul>
 </nav>
 {% endblock %}
@@ -29,8 +30,8 @@
     <span class="field-format ps-2">Format</span>
     <span class="field-required">Required</span>
   </div>
-  <div id="field-list" data-add="/config/fields/add" data-rename="/config/fields/rename" data-format="/config/fields/format" data-format-preview="/config/fields/format/preview" data-required="/config/fields/required" data-required-preview="/config/fields/required/preview" data-move="/config/fields/move" data-remove="/config/fields/remove">{{ fields|safe }}</div>
-  <button type="button" class="btn btn-sm btn-outline-success mt-2" id="add-field">+ Add field</button>
+  <div id="field-list" class="field-list" data-owner="requirements" data-add="/config/fields/add" data-rename="/config/fields/rename" data-format="/config/fields/format" data-format-preview="/config/fields/format/preview" data-required="/config/fields/required" data-required-preview="/config/fields/required/preview" data-move="/config/fields/move" data-remove="/config/fields/remove">{{ shown.fields|safe }}</div>
+  <button type="button" class="btn btn-sm btn-outline-success mt-2 add-field" id="add-field" data-list="field-list">+ Add field</button>
 
   <h3 class="h5 mt-4" id="types">Type</h3>
   <p class="text-body-secondary">Each type has its own file of requirements. Renaming a type renames it in its requirements and its file too. The order is the order of the type lists.</p>
@@ -39,18 +40,43 @@
     <span class="header-type-name">Name</span>
     <span class="header-type-color">Color</span>
   </div>
-  <div id="type-list" data-add="/config/types/add" data-rename="/config/types/rename" data-color="/config/types/color" data-move="/config/types/move" data-remove="/config/types/remove">{{ types|safe }}</div>
+  <div id="type-list" data-add="/config/types/add" data-rename="/config/types/rename" data-color="/config/types/color" data-move="/config/types/move" data-remove="/config/types/remove">{{ shown.types|safe }}</div>
   <button type="button" class="btn btn-sm btn-outline-success mt-2" id="add-type">+ Add type</button>
 
-  <div id="option-sections" data-add="/config/fields/options/add" data-rename="/config/fields/options/rename" data-move="/config/fields/options/move" data-remove="/config/fields/options/remove" data-default="/config/fields/options/default" data-preview="/config/fields/required/preview">{{ options|safe }}</div>
+  <div id="option-sections" class="option-sections" data-owner="requirements" data-add="/config/fields/options/add" data-rename="/config/fields/options/rename" data-move="/config/fields/options/move" data-remove="/config/fields/options/remove" data-default="/config/fields/options/default" data-preview="/config/fields/required/preview">{{ shown.options|safe }}</div>
 
   <h3 class="h5 mt-4" id="lists">Lists</h3>
   <p class="text-body-secondary">The columns of the Requirements list and of the project outline, after the index. Drag to change their order.</p>
-  <div id="column-list" class="check-list" data-action="/config/columns">{{ columns|safe }}</div>
+  <div id="column-list" class="check-list" data-owner="requirements" data-action="/config/columns">{{ shown.columns|safe }}</div>
 
   <h3 class="h5 mt-4" id="pop-up">Pop-up</h3>
   <p class="text-body-secondary">The fields shown when the pointer rests on a link to a requirement. Drag to change their order.</p>
-  <div id="pop-up-list" class="check-list" data-action="/config/pop-up">{{ pop_up|safe }}</div>
+  <div id="pop-up-list" class="check-list" data-owner="requirements" data-action="/config/pop-up">{{ shown.pop_up|safe }}</div>
+</section>
+
+<section id="projects" class="config-section">
+  <h2>Projects</h2>
+
+  <h3 class="h5 mt-3" id="project-fields">Fields</h3>
+  <p class="text-body-secondary">The fields of a project, in the order of its page and its file. Name is always there; the others can be renamed and removed. Renaming a field renames it in every project. A select field's value is one of its options, which are listed in a subsection of their own after Fields.</p>
+  <div class="type-row field-row list-header field-header" aria-hidden="true">
+    <span class="type-handle invisible">&#9776;</span>
+    <span class="field-name ps-2">Name</span>
+    <span class="field-format ps-2">Format</span>
+    <span class="field-required">Required</span>
+  </div>
+  <div id="project-field-list" class="field-list" data-owner="projects" data-add="/config/fields/add" data-rename="/config/fields/rename" data-format="/config/fields/format" data-format-preview="/config/fields/format/preview" data-required="/config/fields/required" data-required-preview="/config/fields/required/preview" data-move="/config/fields/move" data-remove="/config/fields/remove">{{ shown.project_fields|safe }}</div>
+  <button type="button" class="btn btn-sm btn-outline-success mt-2 add-field" id="add-project-field" data-list="project-field-list">+ Add field</button>
+
+  <div id="project-option-sections" class="option-sections" data-owner="projects" data-add="/config/fields/options/add" data-rename="/config/fields/options/rename" data-move="/config/fields/options/move" data-remove="/config/fields/options/remove" data-default="/config/fields/options/default" data-preview="/config/fields/required/preview">{{ shown.project_options|safe }}</div>
+
+  <h3 class="h5 mt-4" id="project-lists">Lists</h3>
+  <p class="text-body-secondary">The columns of the Projects list, after the index. Drag to change their order.</p>
+  <div id="project-column-list" class="check-list" data-owner="projects" data-action="/config/columns">{{ shown.project_columns|safe }}</div>
+
+  <h3 class="h5 mt-4" id="project-pop-up">Pop-up</h3>
+  <p class="text-body-secondary">The fields shown when the pointer rests on a link to a project, before how many requirements it holds. Drag to change their order.</p>
+  <div id="project-pop-up-list" class="check-list" data-owner="projects" data-action="/config/pop-up">{{ shown.project_pop_up|safe }}</div>
 </section>
 
 <section id="formatting" class="config-section">
@@ -82,8 +108,8 @@
   <div class="form-text text-danger{% if !shown.code_path_missing %} d-none{% endif %}" id="code-path-missing">This folder does not exist.</div>
 </section>
 
-<section id="indexes" class="config-section">
-  <h2>Indexes</h2>
+<section id="indices" class="config-section">
+  <h2>Indices</h2>
   <p class="text-body-secondary">The highest indexes ever used. An index is never used again, even after its requirement or project is deleted, so these cannot be changed.</p>
   <dl class="row mb-0">
     <dt class="col-auto">Last r index</dt><dd class="col-auto" id="last-r">{{ last_r }}</dd>
@@ -116,7 +142,7 @@
   .type-swatch { flex: none; width: 1.5rem; height: 1.5rem; border: 1px solid var(--bs-border-color); border-radius: 0.25rem; }
   .type-color { flex: 0 1 14rem; }
   .type-count { flex: 1; white-space: nowrap; }
-  #type-list, #field-list, .option-list, .check-list { position: relative; }
+  #type-list, .field-list, .option-list, .check-list { position: relative; }
   .field-item { max-width: 54rem; }
   /* The tables of formatting rules. */
   .rules-table { max-width: 44rem; }

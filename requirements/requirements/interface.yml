@@ -124,8 +124,8 @@ r00000046:
 r00000047:
   type: interface
   title: Project config section.
-  requirement: The config section of a project file shall hold the parameters specific to the project. The name is required.
-  description: The name is the only parameter so far and must not be empty. Any other parameter is ignored and logged as a warning.
+  requirement: The config section of a project file shall hold the project's name and the values of its other configured fields. The name is required.
+  description: The name must not be empty. The other fields are those of the [projects] section of the config (r00000321), stored as in r00000327.
   labels:
   - configuration
   - project
@@ -282,8 +282,8 @@ r00000086:
 r00000087:
   type: interface
   title: Projects table columns.
-  requirement: The projects table shall show the index and name of each project, sorted by p index.
-  description: The index tells apart projects that have the same name.
+  requirement: The projects table shall show the index of each project, then a column for each field the [projects] columns of the config name, in their order, sorted by p index.
+  description: The index tells apart projects that have the same name. By default the only column is the name.
   labels:
   - gui
   - project
@@ -785,7 +785,7 @@ r00000186:
 r00000188:
   type: interface
   title: Formatting rules in the config.
-  requirement: A field's table, [field.requirements.<name>] for a requirement field or [field.projects.<name>] for a project field, may hold the formatting rules case, no-end-punctuation and dash-only, for the type, component and labels, for text and select fields, and for a project's name.
+  requirement: A field's table, [field.requirements.<name>] for a requirement field or [field.projects.<name>] for a project field, may hold the formatting rules case, no-end-punctuation and dash-only, for the type, component and labels, for text and select fields, and for a project's name and its text and select fields.
   description: 'case is lower, title-all or title-but-small; left out, values are kept as typed. no-end-punctuation and dash-only are true or false, and false when left out. Long text fields and the requirement field have no rules; rules in their tables are a problem, and are dropped. Example: case = "lower" in [field.requirements.labels]. The rules are set on the Config page (r00000291).'
   component: config
   labels:
@@ -1161,7 +1161,7 @@ r00000254:
   type: interface
   title: Requirement pop-up.
   requirement: Resting the cursor on a requirement's title in the Requirements list or in either list of a project, or on any boxed link to a requirement on any page, shall show a pop-up with the fields the configuration names for the pop-up; resting it on a boxed link to a project shall show the project's name and how many requirements it holds.
-  description: This covers the boxed links beside the boxes of the editing pages (r00000260), those in shown text (r00000261) and the crumbs of the breadcrumbs bar (r00000267). What a pop-up shows is asked of the server (r00000265) each time it is shown (r00000315). A box of an index that does not exist has no pop-up; it says No such requirement or No such project under the cursor. The fields are configured as in r00000305; the default ones are type, title and requirement, the type as a colored badge and the title in bold, with (no title) for an empty one; the type and select fields are shown as boxes with no names (r00000320); other fields start a little below the text above them, after their names in bold italics. The pop-up shows after half a second, below and to the right of the cursor, inside the window, at most 30rem wide, with the whole requirement text. It goes away when the cursor leaves, when the page scrolls, on a click or a key, and while a requirement is dragged. It replaces the browser's own tooltip.
+  description: This covers the boxed links beside the boxes of the editing pages (r00000260), those in shown text (r00000261) and the crumbs of the breadcrumbs bar (r00000267). What a pop-up shows is asked of the server (r00000265) each time it is shown (r00000315). A box of an index that does not exist has no pop-up; it says No such requirement or No such project under the cursor. The fields are configured as in r00000305; the default ones are type, title and requirement, the type as a colored badge and the title in bold, with (no title) for an empty one; the type and select fields are shown as boxes with no names (r00000320); other fields start a little below the text above them, after their names in bold italics. A project's pop-up is r00000330. The pop-up shows after half a second, below and to the right of the cursor, inside the window, at most 30rem wide, with the whole requirement text. It goes away when the cursor leaves, when the page scrolls, on a click or a key, and while a requirement is dragged. It replaces the browser's own tooltip.
   labels:
   - gui
 
@@ -1353,8 +1353,8 @@ r00000280:
 r00000282:
   type: interface
   title: Config page.
-  requirement: There shall be a Config page at /config that edits the configuration, with the sections Requirements, Formatting, Server, Directories and Indexes, in that order, on one page; the Requirements section shall hold the subsections Fields, Type, one for the options of each select field, Lists and Pop-up, in that order.
-  description: The subsections are not in the second menu; its Requirements link leads to them. The option subsections are r00000316. Section headings are larger than subsection headings, so the sections stand apart. The menu item is r00000283 and the second menu is r00000284. Changes are saved as they are made (r00000285). Other open pages learn of a change (r00000295).
+  requirement: There shall be a Config page at /config that edits the configuration, with the sections Requirements, Projects, Formatting, Server, Directories and Indices, in that order, on one page; the Requirements section shall hold the subsections Fields, Type, one for the options of each select field, Lists and Pop-up, in that order.
+  description: The subsections are not in the second menu; its Requirements link leads to them. The option subsections are r00000316, and the Projects section is r00000328. Section headings are larger than subsection headings, so the sections stand apart. The menu item is r00000283 and the second menu is r00000284. Changes are saved as they are made (r00000285). Other open pages learn of a change (r00000295).
   component: config page
   labels:
   - configuration
@@ -1464,9 +1464,9 @@ r00000293:
 
 r00000294:
   type: interface
-  title: Indexes on the Config page.
-  requirement: The Indexes section shall show the last r index and the last p index given, which cannot be changed.
-  description: A note says that indexes are never used again.
+  title: Indices on the Config page.
+  requirement: The Indices section shall show the last r index and the last p index given, which cannot be changed.
+  description: A note says that indices are never used again.
   labels:
   - configuration
   - index
@@ -1635,11 +1635,12 @@ r00000320:
 r00000321:
   type: interface
   title: Projects section.
-  requirement: The config file shall have a [projects] section whose fields list holds the project fields; name shall be its only field, and cannot be removed.
-  description: 'It is written fields = ["name"]. Another name in the list, or a [field.projects] table for a field not in it, is a problem, and is dropped. The formatting rules of the name are in [field.projects.name] (r00000188).'
+  requirement: The config file shall have a [projects] section that lists the project fields in fields, the columns of the Projects list in columns and the fields of a project's pop-up in pop-up; name shall always be one of the fields.
+  description: 'Each list is ["name"] when left out. The columns and the pop-up name only listed fields. The fields have tables as described in r00000326, and their values are kept as in r00000327.'
   component: config
   labels:
   - configuration
+  - project
 
 r00000324:
   type: interface
@@ -1658,3 +1659,52 @@ r00000325:
   description: These are the forms used before the formatting rules (r00000188). The default configuration is used until the file is put right by hand, as for any config file that cannot be read.
   labels:
   - configuration
+
+r00000326:
+  type: interface
+  title: Project field tables.
+  requirement: Every listed project field other than name shall have a [field.projects.<name>] table with its format, select, text or long text, its options if it is a select field, its default option if any, and whether it is required, as requirement fields have.
+  description: 'Name is always required; it can be moved in the list but not renamed or removed, and its table, if it has one, holds only formatting rules (r00000188). Any name a requirement field can have can name a project field. Example: [field.projects.phase] with format = "select" and options = ["Draft", "Active"].'
+  component: config
+  labels:
+  - configuration
+  - project
+
+r00000327:
+  type: interface
+  title: Project values stored.
+  requirement: A project's values shall be written in its file under config, after its name, in the order of the project fields, leaving out the empty ones.
+  description: 'For example config with name: littleR then owner: Kevan. A field named organization does not clash with the organization section, as the values are under config.'
+  labels:
+  - configuration
+  - project
+
+r00000328:
+  type: interface
+  title: Projects section of the Config page.
+  requirement: The Projects section of the Config page shall hold the subsections Fields, one for the options of each select field, Lists and Pop-up, in that order, edited as those of the Requirements section.
+  description: There is no Type subsection. Name is fixed, shaded and always required. The counts are of projects. Renaming a field or an option renames it in every project, and removing one removes its values, after the same confirms as for requirements. Lists are the columns of the Projects list (r00000087), and Pop-up the fields of a project's pop-up (r00000330).
+  component: config page
+  labels:
+  - configuration
+  - gui
+  - project
+
+r00000329:
+  type: interface
+  title: Project field boxes.
+  requirement: The config view of a project shall show a box for each project field, in the order of the fields, like the boxes of the requirement page.
+  description: A select field is a list of its options, text one line and long text several. A required field has a red star, and its box is red when emptied. The values are saved as they are typed, and undone with Ctrl+Z, as the name is.
+  component: project detail
+  labels:
+  - gui
+  - project
+
+r00000330:
+  type: interface
+  title: Project pop-up fields.
+  requirement: A project's pop-up shall show the fields the [projects] pop-up of the config names, in their order, then how many requirements the project holds.
+  description: By default it shows the name, in bold. Select values are boxes, as in a requirement's pop-up (r00000320); other fields follow their names in bold italics.
+  labels:
+  - gui
+  - project

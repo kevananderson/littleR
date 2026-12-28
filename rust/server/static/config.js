@@ -23,6 +23,10 @@
 // Lists and Pop-up: a check box for each field. The checked ones are shown,
 // in their order here; the handle drags one to another place.
 //
+// Projects: its fields, options, lists and pop-up work as the requirements'
+// do. Each part says whose it is in data-owner, which is sent with each
+// change.
+//
 // Formatting: changing a field's rule first lists the values it would
 // change, to confirm, or says why it cannot be set. The keyword box is sent
 // like the other text boxes.
@@ -40,10 +44,9 @@ const NOTE_MS = 3000;
 
 const page = document.getElementById("config");
 const typeList = document.getElementById("type-list");
-const fieldList = document.getElementById("field-list");
-const optionSections = document.getElementById("option-sections");
-const columnList = document.getElementById("column-list");
-const popUpList = document.getElementById("pop-up-list");
+const fieldLists = [...document.querySelectorAll(".field-list")];
+const optionParts = [...document.querySelectorAll(".option-sections")];
+const checkLists = [...document.querySelectorAll(".check-list")];
 const formatting = document.getElementById("formatting-rules");
 const requirementRules = document.getElementById("requirement-rules");
 const projectRules = document.getElementById("project-rules");
@@ -115,10 +118,22 @@ function inTurn(task) {
 function show(shown) {
   const typing = (selector) => document.activeElement?.matches?.(selector);
   if (!typing(".type-name")) typeList.innerHTML = shown.types;
-  if (!typing(".field-name")) fieldList.innerHTML = shown.fields;
-  if (!typing(".option-name")) optionSections.innerHTML = shown.options;
-  columnList.innerHTML = shown.columns;
-  popUpList.innerHTML = shown.pop_up;
+  // Each part's HTML in the answer, by the part's id.
+  const parts = {
+    "field-list": shown.fields,
+    "project-field-list": shown.project_fields,
+    "option-sections": shown.options,
+    "project-option-sections": shown.project_options,
+    "column-list": shown.columns,
+    "pop-up-list": shown.pop_up,
+    "project-column-list": shown.project_columns,
+    "project-pop-up-list": shown.project_pop_up,
+  };
+  for (const part of [...fieldLists, ...optionParts, ...checkLists]) {
+    // A list whose name box has the cursor keeps it.
+    if (part.contains(document.activeElement) && typing(".field-name, .option-name")) continue;
+    part.innerHTML = parts[part.id];
+  }
   requirementRules.innerHTML = shown.requirement_rules;
   projectRules.innerHTML = shown.project_rules;
   const keyword = document.getElementById("keyword");
@@ -157,12 +172,14 @@ function textAction(box) {
   }
   if (box.classList.contains("field-name")) {
     const item = box.closest(".field-item");
-    return { url: fieldList.dataset.rename, fields: { field: item.dataset.field, name: box.value }, rename: (name) => (item.dataset.field = name) };
+    const list = box.closest(".field-list");
+    return { url: list.dataset.rename, fields: { owner: list.dataset.owner, field: item.dataset.field, name: box.value }, rename: (name) => (item.dataset.field = name) };
   }
   if (box.classList.contains("option-name")) {
     const row = box.closest(".option-row");
+    const part = box.closest(".option-sections");
     const field = box.closest(".option-section").dataset.field;
-    return { url: optionSections.dataset.rename, fields: { field, option: row.dataset.option, name: box.value }, rename: (name) => (row.dataset.option = name) };
+    return { url: part.dataset.rename, fields: { owner: part.dataset.owner, field, option: row.dataset.option, name: box.value }, rename: (name) => (row.dataset.option = name) };
   }
   return { url: box.dataset.action, fields: { [box.name]: box.value } };
 }
@@ -298,11 +315,11 @@ dialog.addEventListener("keydown", (event) => {
 
 // Dragging a row to another place in its list: a type, a field, an option,
 // or a field of the lists or the pop-up.
-const LISTS = "#type-list, #field-list, .option-list, .check-list";
+const LISTS = "#type-list, .field-list, .option-list, .check-list";
 
 // The rows of a list that can be dragged.
 function rowsOf(list) {
-  const row = { "type-list": ".type-row", "field-list": ".field-item" }[list.id] ?? (list.matches(".option-list") ? ".option-row" : ".check-row");
+  const row = list === typeList ? ".type-row" : list.matches(".field-list") ? ".field-item" : list.matches(".option-list") ? ".option-row" : ".check-row";
   return [...list.querySelectorAll(`:scope > ${row}`)];
 }
 
@@ -342,14 +359,15 @@ function sendMove(list, row, before) {
     const fields = { type: row.dataset.type };
     if (before) fields.before = before.dataset.type;
     change(typeList.dataset.move, fields);
-  } else if (list === fieldList) {
-    const fields = { field: row.dataset.field };
+  } else if (list.matches(".field-list")) {
+    const fields = { owner: list.dataset.owner, field: row.dataset.field };
     if (before) fields.before = before.dataset.field;
-    change(fieldList.dataset.move, fields);
+    change(list.dataset.move, fields);
   } else if (list.matches(".option-list")) {
-    const fields = { field: list.dataset.field, option: row.dataset.option };
+    const part = list.closest(".option-sections");
+    const fields = { owner: part.dataset.owner, field: list.dataset.field, option: row.dataset.option };
     if (before) fields.before = before.dataset.option;
-    change(optionSections.dataset.move, fields);
+    change(part.dataset.move, fields);
   } else {
     list.insertBefore(row, before ?? null);
     sendChecked(list);
@@ -392,11 +410,26 @@ function focusName(rows, key, name, box) {
   input?.select();
 }
 
-document.getElementById("add-field").addEventListener("click", async () => {
-  sendAllText(false);
-  const answer = await change(fieldList.dataset.add);
-  if (answer) focusName(".field-item", "field", answer.name, ".field-name");
-});
+// How one of the owners of a part is called, with its count: "1
+// requirement", "2 projects".
+function counted(part, count) {
+  const noun = part.dataset.owner === "projects" ? "project" : "requirement";
+  return count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
+}
+
+// "has" or "have", for a count.
+function has(count) {
+  return count === 1 ? "has" : "have";
+}
+
+for (const button of document.querySelectorAll(".add-field")) {
+  button.addEventListener("click", async () => {
+    sendAllText(false);
+    const list = document.getElementById(button.dataset.list);
+    const answer = await change(list.dataset.add, { owner: list.dataset.owner });
+    if (answer) focusName(`#${list.id} .field-item`, "field", answer.name, ".field-name");
+  });
+}
 
 // Asks the server a question about a change, as JSON; null if it cannot.
 async function preview(url, fields) {
@@ -410,99 +443,100 @@ async function preview(url, fields) {
   return null;
 }
 
-fieldList.addEventListener("change", async (event) => {
-  const target = event.target;
-  if (target.matches(".field-format")) {
-    const field = fieldOf(target);
-    const fields = { field, format: target.value };
-    const was = [...target.options].find((option) => option.defaultSelected)?.value;
-    const answer = await preview(fieldList.dataset.formatPreview, fields);
-    const joined = answer?.joined ?? 0;
-    const what = joined === 1 ? "1 requirement has" : `${joined} requirements have`;
-    if (answer === null || (joined > 0 && !confirm(`${what} more than one line in ${field}. Their lines will be joined into one.\n\nThis can be undone.`))) {
-      target.value = was;
-      return;
-    }
-    change(fieldList.dataset.format, fields);
-  } else if (target.matches(".field-required-switch")) {
-    const field = fieldOf(target);
-    if (target.checked) {
-      const answer = await preview(fieldList.dataset.requiredPreview, { field });
-      const missing = answer?.missing ?? [];
-      const shown = missing.slice(0, 20).join("\n");
-      const more = missing.length > 20 ? `\n…and ${missing.length - 20} more` : "";
-      const what = missing.length === 1 ? "1 requirement has" : `${missing.length} requirements have`;
-      if (answer === null || (missing.length > 0 && !confirm(`${what} no value in ${field}:\n\n${shown}${more}\n\nThey are not changed, but are reported until they have one.`))) {
-        target.checked = false;
+for (const fieldList of fieldLists) {
+  const owner = fieldList.dataset.owner;
+  fieldList.addEventListener("change", async (event) => {
+    const target = event.target;
+    if (target.matches(".field-format")) {
+      const field = fieldOf(target);
+      const fields = { owner, field, format: target.value };
+      const was = [...target.options].find((option) => option.defaultSelected)?.value;
+      const answer = await preview(fieldList.dataset.formatPreview, fields);
+      const joined = answer?.joined ?? 0;
+      if (answer === null || (joined > 0 && !confirm(`${counted(fieldList, joined)} ${has(joined)} more than one line in ${field}. Their lines will be joined into one.\n\nThis can be undone.`))) {
+        target.value = was;
         return;
       }
+      change(fieldList.dataset.format, fields);
+    } else if (target.matches(".field-required-switch")) {
+      const field = fieldOf(target);
+      if (target.checked) {
+        const answer = await preview(fieldList.dataset.requiredPreview, { owner, field });
+        const missing = answer?.missing ?? [];
+        const shown = missing.slice(0, 20).join("\n");
+        const more = missing.length > 20 ? `\n…and ${missing.length - 20} more` : "";
+        if (answer === null || (missing.length > 0 && !confirm(`${counted(fieldList, missing.length)} ${has(missing.length)} no value in ${field}:\n\n${shown}${more}\n\nThey are not changed, but are reported until they have one.`))) {
+          target.checked = false;
+          return;
+        }
+      }
+      change(fieldList.dataset.required, { owner, field, required: target.checked });
     }
-    change(fieldList.dataset.required, { field, required: target.checked });
-  }
-});
+  });
 
-fieldList.addEventListener("click", (event) => {
-  const button = event.target.closest(".field-remove");
-  if (!button) return;
-  sendAllText(false);
-  const item = button.closest(".field-item");
-  const field = item.dataset.field;
-  const count = Number(item.dataset.count);
-  const what = count === 1 ? "1 requirement has" : `${count} requirements have`;
-  if (count > 0 && !confirm(`${what} a value in ${field}, which will be removed with it.\n\nThis can be undone.`)) return;
-  change(fieldList.dataset.remove, { field });
-});
+  fieldList.addEventListener("click", (event) => {
+    const button = event.target.closest(".field-remove");
+    if (!button) return;
+    sendAllText(false);
+    const item = button.closest(".field-item");
+    const field = item.dataset.field;
+    const count = Number(item.dataset.count);
+    if (count > 0 && !confirm(`${counted(fieldList, count)} ${has(count)} a value in ${field}, which will be removed with it.\n\nThis can be undone.`)) return;
+    change(fieldList.dataset.remove, { owner, field });
+  });
+}
 
 // --- Options ---
 
-optionSections.addEventListener("click", (event) => {
-  const button = event.target.closest(".option-add, .option-remove, .option-no-default");
-  if (!button) return;
-  sendAllText(false);
-  const section = button.closest(".option-section");
-  const field = section.dataset.field;
-  if (button.matches(".option-add")) {
-    change(optionSections.dataset.add, { field }).then((answer) => {
-      if (answer) focusName(`.option-section[data-field="${CSS.escape(field)}"] .option-row`, "option", answer.name, ".option-name");
-    });
-  } else if (button.matches(".option-no-default")) {
-    change(optionSections.dataset.default, { field, option: "" });
-  } else {
-    const row = button.closest(".option-row");
-    const option = row.dataset.option;
-    const count = Number(row.dataset.count);
-    if (count === 0) {
-      change(optionSections.dataset.remove, { field, option });
-      return;
+for (const optionSections of optionParts) {
+  const owner = optionSections.dataset.owner;
+  optionSections.addEventListener("click", (event) => {
+    const button = event.target.closest(".option-add, .option-remove, .option-no-default");
+    if (!button) return;
+    sendAllText(false);
+    const section = button.closest(".option-section");
+    const field = section.dataset.field;
+    if (button.matches(".option-add")) {
+      change(optionSections.dataset.add, { owner, field }).then((answer) => {
+        if (answer) focusName(`#${optionSections.id} .option-section[data-field="${CSS.escape(field)}"] .option-row`, "option", answer.name, ".option-name");
+      });
+    } else if (button.matches(".option-no-default")) {
+      change(optionSections.dataset.default, { owner, field, option: "" });
+    } else {
+      const row = button.closest(".option-row");
+      const option = row.dataset.option;
+      const count = Number(row.dataset.count);
+      if (count === 0) {
+        change(optionSections.dataset.remove, { owner, field, option });
+        return;
+      }
+      const others = [...section.querySelectorAll(".option-row")]
+        .map((other) => other.dataset.option)
+        .filter((other) => other !== option)
+        .map((other) => new Option(other, other));
+      openDialog(`${counted(optionSections, count)} ${has(count)} ${option} in ${field}. Give them another option, or none, then remove ${option}.`, [...others, new Option("(none)", "")], optionSections.dataset.remove, { owner, field, option });
     }
-    const what = count === 1 ? "1 requirement has" : `${count} requirements have`;
-    const others = [...section.querySelectorAll(".option-row")]
-      .map((other) => other.dataset.option)
-      .filter((other) => other !== option)
-      .map((other) => new Option(other, other));
-    openDialog(`${what} ${option} in ${field}. Give them another option, or none, then remove ${option}.`, [...others, new Option("(none)", "")], optionSections.dataset.remove, { field, option });
-  }
-});
+  });
 
-// Choosing a default: the requirements with no value are given it, after a
-// confirm.
-optionSections.addEventListener("change", async (event) => {
-  const radio = event.target;
-  if (!radio.matches(".option-default-radio")) return;
-  sendAllText(false);
-  const section = radio.closest(".option-section");
-  const field = section.dataset.field;
-  const option = radio.closest(".option-row").dataset.option;
-  const undo = () => {
-    for (const other of section.querySelectorAll(".option-default-radio")) other.checked = other.defaultChecked;
-  };
-  const answer = await preview(optionSections.dataset.preview, { field });
-  if (answer === null) return undo();
-  const missing = answer.missing.length;
-  const what = missing === 1 ? "1 requirement has" : `${missing} requirements have`;
-  if (missing > 0 && !confirm(`${what} no value in ${field}. They will be given ${option}.\n\nThis can be undone.`)) return undo();
-  change(optionSections.dataset.default, { field, option });
-});
+  // Choosing a default: the requirements or projects with no value are
+  // given it, after a confirm.
+  optionSections.addEventListener("change", async (event) => {
+    const radio = event.target;
+    if (!radio.matches(".option-default-radio")) return;
+    sendAllText(false);
+    const section = radio.closest(".option-section");
+    const field = section.dataset.field;
+    const option = radio.closest(".option-row").dataset.option;
+    const undo = () => {
+      for (const other of section.querySelectorAll(".option-default-radio")) other.checked = other.defaultChecked;
+    };
+    const answer = await preview(optionSections.dataset.preview, { owner, field });
+    if (answer === null) return undo();
+    const missing = answer.missing.length;
+    if (missing > 0 && !confirm(`${counted(optionSections, missing)} ${has(missing)} no value in ${field}. They will be given ${option}.\n\nThis can be undone.`)) return undo();
+    change(optionSections.dataset.default, { owner, field, option });
+  });
+}
 
 // --- Lists and pop-up ---
 
@@ -511,10 +545,10 @@ function sendChecked(list) {
   const names = rowsOf(list)
     .filter((row) => row.querySelector(".check-field").checked)
     .map((row) => ["name", row.dataset.field]);
-  change(list.dataset.action, names);
+  change(list.dataset.action, [["owner", list.dataset.owner], ...names]);
 }
 
-for (const list of [columnList, popUpList]) {
+for (const list of checkLists) {
   list.addEventListener("change", (event) => {
     if (event.target.matches(".check-field")) sendChecked(list);
   });

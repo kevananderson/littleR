@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use data_files::project::{load_all, read_file, write_file, Node, ProjectConfig};
-use data_files::{Error, PIndex, Project, RIndex, Requirement, Requirements, Severity};
+use data_files::{Config, Error, PIndex, Project, RIndex, Requirement, Requirements, Severity};
 
 /// A fresh, empty folder in the system temp folder for one test.
 fn temp_dir(name: &str) -> PathBuf {
@@ -42,6 +42,7 @@ fn project(organization: Vec<Node>) -> Project {
     Project {
         config: ProjectConfig {
             name: "Test".into(),
+            ..Default::default()
         },
         organization,
     }
@@ -53,7 +54,7 @@ fn read_tree(test: &str, organization: &str) -> Vec<Node> {
     let path = dir.join("p000001.yml");
     let text = format!("config:\n  name: Test\norganization:\n{organization}");
     std::fs::write(&path, text).unwrap();
-    let project = read_file(&path, &requirements(), &mut Vec::new()).unwrap();
+    let project = read_file(&path, &Config::default(), &requirements(), &mut Vec::new()).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     project.organization
 }
@@ -66,16 +67,16 @@ fn write_then_read_round_trips() {
         leaf(3),
         node(1, vec![node(5, vec![leaf(4)]), leaf(2)]),
     ]);
-    write_file(&path, &written).unwrap();
+    write_file(&path, &written, &[]).unwrap();
     assert_eq!(
-        read_file(&path, &requirements(), &mut Vec::new()),
+        read_file(&path, &Config::default(), &requirements(), &mut Vec::new()),
         Some(written)
     );
 
     // A project without requirements is valid too.
-    write_file(&path, &project(vec![])).unwrap();
+    write_file(&path, &project(vec![]), &[]).unwrap();
     assert_eq!(
-        read_file(&path, &requirements(), &mut Vec::new()),
+        read_file(&path, &Config::default(), &requirements(), &mut Vec::new()),
         Some(project(vec![]))
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -86,35 +87,82 @@ fn writing_an_empty_name_fails_and_keeps_the_file() {
     let dir = temp_dir("project-empty-name");
     let path = dir.join("p000001.yml");
     let good = project(vec![leaf(1)]);
-    write_file(&path, &good).unwrap();
+    write_file(&path, &good, &[]).unwrap();
 
     let mut unnamed = good.clone();
     unnamed.config.name.clear();
     assert!(matches!(
-        write_file(&path, &unnamed),
+        write_file(&path, &unnamed, &[]),
         Err(Error::Yaml { .. })
     ));
     assert_eq!(
-        read_file(&path, &requirements(), &mut Vec::new()),
+        read_file(&path, &Config::default(), &requirements(), &mut Vec::new()),
         Some(good)
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A field the config does not name is an error, and the project skipped.
 #[test]
-fn unknown_config_parameters_are_ignored_with_a_warning() {
+fn unknown_project_fields_are_errors() {
     let dir = temp_dir("project-unknown-config");
     let path = dir.join("p000001.yml");
-    let text = "config:\n  owner: someone\n  name: Test\n  5: x\norganization:\n- r00000001\n";
+    let text = "config:\n  owner: someone\n  name: Test\norganization:\n- r00000001\n";
     std::fs::write(&path, text).unwrap();
     let mut problems = Vec::new();
     assert_eq!(
-        read_file(&path, &requirements(), &mut problems),
-        Some(project(vec![leaf(1)]))
+        read_file(&path, &Config::default(), &requirements(), &mut problems),
+        None
     );
-    assert_eq!(problems.len(), 2, "{problems:?}");
-    assert!(problems.iter().all(|p| p.severity == Severity::Warning));
-    assert!(problems[0].title.contains("`owner`"));
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].severity, Severity::Error);
+    assert_eq!(problems[0].title, "unknown project field `owner`");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The configured project fields are read, checked and written in their
+/// order, after the name.
+#[test]
+fn project_fields_are_read_checked_and_written_in_order() {
+    let dir = temp_dir("project-fields");
+    let path = dir.join("p000001.yml");
+    let config: Config = toml::from_str(
+        "[projects]\nfields = [\"phase\", \"name\", \"owner\", \"organization\"]\n\n\
+         [field.projects.phase]\nformat = \"select\"\noptions = [\"Draft\", \"Active\"]\nrequired = true\n\n\
+         [field.projects.owner]\nformat = \"text\"\n\n\
+         [field.projects.organization]\nformat = \"long text\"\n",
+    )
+    .unwrap();
+    let text = "config:\n  organization: A team.\n  name: Test\n  phase: Done\norganization:\n- r00000001\n";
+    std::fs::write(&path, text).unwrap();
+    let mut problems = Vec::new();
+    let read = read_file(&path, &config, &requirements(), &mut problems).unwrap();
+    let titles: Vec<_> = problems
+        .iter()
+        .map(|p| (p.severity, p.title.as_str()))
+        .collect();
+    assert_eq!(
+        titles,
+        [(
+            Severity::Warning,
+            "the project's `phase` is `Done`, which is not one of its options"
+        )]
+    );
+    assert_eq!(read.config.fields["organization"], "A team.");
+    let mut written = read.clone();
+    written.config.fields.insert("owner".into(), "Kevan".into());
+    written.config.fields.remove("phase");
+    write_file(&path, &written, &config.projects.fields).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "config:\n  name: Test\n  owner: Kevan\n  organization: A team.\n\norganization:\n- r00000001\n"
+    );
+    problems.clear();
+    read_file(&path, &config, &requirements(), &mut problems).unwrap();
+    assert_eq!(
+        problems[0].title,
+        "the project has no value in the required field `phase`"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -180,7 +228,7 @@ fn load_all_shares_requirements_and_skips_bad_files() {
         std::fs::write(dir.join(name), text).unwrap();
     }
 
-    let projects = load_all(&dir, &requirements(), &mut Vec::new());
+    let projects = load_all(&dir, &Config::default(), &requirements(), &mut Vec::new());
     let keys: BTreeSet<PIndex> = projects.keys().copied().collect();
     assert_eq!(
         keys,
@@ -194,6 +242,7 @@ fn load_all_shares_requirements_and_skips_bad_files() {
 fn missing_folder_loads_nothing() {
     assert!(load_all(
         Path::new("this/folder/does/not/exist"),
+        &Config::default(),
         &requirements(),
         &mut Vec::new()
     )

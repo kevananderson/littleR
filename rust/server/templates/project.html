@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "field_box.html" as boxes %}
 {% block title %}{{ project.config.name }} - littleR{% endblock %}
 {% block projects_active %} active{% endblock %}
 {% block body_class %}{% if mode == "add-remove" %} class="fixed-top-page"{% endif %}{% endblock %}
@@ -29,14 +30,9 @@
 Ctrl+Z undoes a change made on this project's views, and Ctrl+Shift+Z redoes it (⌘Z and ⌘⇧Z on a Mac).</p>
 
 {% if mode == "config" %}
-<form data-part="config" action="/project/{{ p }}/config" method="post" class="mb-4" style="max-width: 55rem">
-  <div class="mb-3">
-    <label for="name" class="form-label">Name</label>
-    <div class="d-flex gap-3">
-      <input id="name" name="name" class="form-control" value="{{ project.config.name }}" data-indexes="rp">
-      <div class="index-links" data-for="name"></div>
-    </div>
-  </div>
+<form id="config-form" data-part="config" action="/project/{{ p }}/config" method="post" class="mb-4" style="max-width: 55rem">
+  {% for field in fields %}{% call boxes::field_box(field, "config-form") %}{% endcall %}
+  {% endfor %}
 </form>
 <div id="known-indexes" data-r="{{ known_r }}" data-p="{{ known_p }}" hidden></div>
 {% endif %}

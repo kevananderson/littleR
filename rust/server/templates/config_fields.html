@@ -6,8 +6,8 @@
     {% if row.fixed %}<span class="field-format-fixed text-body-secondary">{{ row.format }}</span>{% else %}<select class="form-select form-select-sm field-format" aria-label="Format of the field {{ row.name }}">
       {% for format in formats %}<option value="{{ format }}"{% if *format == row.format %} selected{% endif %}>{{ format }}</option>{% endfor %}
     </select>{% endif %}
-    <span class="field-required">{% if row.name == "type" || row.name == "requirement" %}<span class="text-body-secondary">always</span>{% else if !row.fixed %}<span class="form-check form-switch mb-0"><input class="form-check-input field-required-switch" type="checkbox" role="switch" id="required-{{ row.id }}" aria-label="The field {{ row.name }} is required"{% if row.required %} checked{% endif %}></span>{% endif %}</span>
-    <span class="type-count text-body-secondary">{{ row.count }} requirement{% if row.count != 1 %}s{% endif %}</span>
+    <span class="field-required">{% if row.always %}<span class="text-body-secondary">always</span>{% else if !row.fixed %}<span class="form-check form-switch mb-0"><input class="form-check-input field-required-switch" type="checkbox" role="switch" id="{{ prefix }}required-{{ row.id }}" aria-label="The field {{ row.name }} is required"{% if row.required %} checked{% endif %}></span>{% endif %}</span>
+    <span class="type-count text-body-secondary">{{ row.count }} {{ noun }}{% if row.count != 1 %}s{% endif %}</span>
     {% if row.fixed %}<span class="field-remove-space"></span>{% else %}<button type="button" class="btn btn-sm delete-button field-remove">Remove</button>{% endif %}
   </div>
 </div>

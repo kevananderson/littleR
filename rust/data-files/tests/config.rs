@@ -61,6 +61,8 @@ pop-up = [\"type\", \"title\", \"requirement\"]
 
 [projects]
 fields = [\"name\"]
+columns = [\"name\"]
+pop-up = [\"name\"]
 
 [server]
 port = 3000

@@ -216,7 +216,12 @@ async fn actor_changes_a_requirement() {
 async fn actor_returns_projects_from_files() {
     let orm = Orm::open_from(crate_dir()).unwrap();
     let dir = crate_dir().join("../../requirements/projects");
-    let expected = project::load_all(&dir, &project_requirements(), &mut Vec::new());
+    let expected = project::load_all(
+        &dir,
+        &Config::default(),
+        &project_requirements(),
+        &mut Vec::new(),
+    );
     assert!(!expected.is_empty());
     assert_eq!(orm.projects().await.unwrap(), expected);
 
@@ -414,6 +419,71 @@ async fn projects_are_changed_written_and_undone() {
         orm.project(p1()).await.unwrap().unwrap().config.name,
         "Renamed"
     );
+}
+
+/// A project field added with its values is written in the project file;
+/// renaming it renames the values, and undoing that puts them back.
+#[tokio::test]
+async fn project_fields_change_with_the_config() {
+    use data_files::config::{FieldConfig, FieldValues};
+    let folder = TempFolder::new("project-fields");
+    let orm = folder.orm();
+    let rename = |from: &'static str, to: &'static str| {
+        move |config: &mut Config, _: &mut Requirements, projects: &mut data_files::Projects| {
+            let fields = &mut config.projects.fields;
+            let at = fields.iter().position(|name| name == from).unwrap();
+            fields[at] = to.into();
+            let table = config.field.projects.0.remove(from).unwrap();
+            config.field.projects.0.insert(to.into(), table);
+            for project in projects.values_mut() {
+                if let Some(value) = project.config.fields.remove(from) {
+                    project.config.fields.insert(to.into(), value);
+                }
+            }
+            Ok(())
+        }
+    };
+    orm.change_config("config", |config, _, projects| {
+        config.projects.fields.push("phase".into());
+        (config.field.projects.0).insert("phase".into(), FieldConfig::default());
+        projects
+            .get_mut(&p1())
+            .unwrap()
+            .set_value("phase", "Design".into());
+        Ok(())
+    })
+    .await
+    .unwrap();
+    orm.write_changes().await.unwrap();
+    assert_eq!(
+        folder.read_project(),
+        "config:\n  name: Test\n  phase: Design\n\norganization:\n- r00000001\n"
+    );
+    // A value in a field the config does not have is refused.
+    let refused = orm
+        .change_config("config", |_, _, projects| {
+            let project = projects.get_mut(&p1()).unwrap();
+            project.set_value("nope", "x".into());
+            Ok(())
+        })
+        .await
+        .unwrap_err();
+    assert!(refused.to_string().contains("nope"), "{refused}");
+
+    orm.change_config("config", rename("phase", "stage"))
+        .await
+        .unwrap();
+    orm.write_changes().await.unwrap();
+    assert_eq!(
+        folder.read_project(),
+        "config:\n  name: Test\n  stage: Design\n\norganization:\n- r00000001\n"
+    );
+    orm.undo("config").await.unwrap();
+    let project = orm.project(p1()).await.unwrap().unwrap();
+    assert_eq!(project.value("phase"), "Design");
+    assert_eq!(project.value("stage"), "");
+    orm.write_changes().await.unwrap();
+    assert!(folder.read_project().contains("  phase: Design\n"));
 }
 
 #[tokio::test]
@@ -686,7 +756,7 @@ async fn a_type_is_renamed_with_its_requirements_and_file() {
     let folder = TempFolder::new("rename-type");
     let orm = folder.orm();
     let last_r = orm.config().await.unwrap().index.last_r;
-    orm.change_config("config", |config, requirements| {
+    orm.change_config("config", |config, requirements, _| {
         let types = &mut config.requirements.types;
         let at = types.iter().position(|kind| kind == "service").unwrap();
         types[at] = "Business need".into();
@@ -731,7 +801,7 @@ async fn a_type_in_use_is_not_removed() {
     let folder = TempFolder::new("remove-type");
     let orm = folder.orm();
     let remove = |kind: &'static str| {
-        move |config: &mut Config, _: &mut Requirements| {
+        move |config: &mut Config, _: &mut Requirements, _: &mut data_files::Projects| {
             config.requirements.types.retain(|other| other != kind);
             Ok(())
         }
@@ -764,7 +834,7 @@ async fn label_rules_rewrite_the_labels() {
     })
     .await
     .unwrap();
-    orm.change_config("config", |config, _| {
+    orm.change_config("config", |config, _, _| {
         let labels = config
             .field
             .requirements
@@ -819,13 +889,13 @@ async fn formatting_rules_rewrite_values_and_project_names() {
     })
     .await
     .unwrap();
-    orm.change_config("config", |config, _| {
+    orm.change_config("config", |config, _, _| {
         let title = config.field.requirements.0.get_mut("title").unwrap();
         title.case = data_files::config::Case::TitleAll;
         title.no_end_punctuation = true;
-        config.field.projects.insert(
+        config.field.projects.0.insert(
             "name".into(),
-            data_files::config::Rules {
+            data_files::config::FieldConfig {
                 case: data_files::config::Case::TitleAll,
                 ..Default::default()
             },
@@ -854,7 +924,7 @@ async fn a_config_changed_elsewhere_is_not_undone() {
     let folder = TempFolder::new("config-elsewhere");
     let orm = folder.orm();
     let port = |port: u16| {
-        move |config: &mut Config, _: &mut Requirements| {
+        move |config: &mut Config, _: &mut Requirements, _: &mut data_files::Projects| {
             config.server.port = port;
             Ok(())
         }
@@ -876,7 +946,7 @@ async fn a_config_changed_elsewhere_is_not_undone() {
 async fn required_and_select_fields_are_checked() {
     let folder = TempFolder::new("required-field");
     let orm = folder.orm();
-    orm.change_config("config", |config, _| {
+    orm.change_config("config", |config, _, _| {
         config.requirements.fields.push("priority".into());
         config.field.requirements.0.insert(
             "priority".into(),
@@ -948,7 +1018,7 @@ async fn files_follow_the_order_of_the_fields() {
     assert!(folder
         .read("service")
         .starts_with("r00000001:\n  type: service\n  title: T\n  requirement: One.\n"));
-    orm.change_config("config", |config, _| {
+    orm.change_config("config", |config, _, _| {
         let fields = &mut config.requirements.fields;
         fields.retain(|name| name != "title");
         fields.push("title".into());

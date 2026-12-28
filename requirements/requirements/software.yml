@@ -528,8 +528,8 @@ r00000156:
 r00000172:
   type: software
   title: Project changes checked.
-  requirement: The ORM shall refuse a change to a project that would leave its name empty, or list a requirement that does not exist or a requirement already in the project.
-  description: A refused change leaves the project as it was. The page shows the reason in its floating box.
+  requirement: The ORM shall refuse a change to a project that would leave its name or another required field empty, give a select field a value that is not one of its options, give it a field that is not configured, or list a requirement that does not exist or a requirement already in the project.
+  description: A refused change leaves the project as it was. The page shows the reason in its floating box. A field that was already empty may stay empty, as for requirements (r00000331).
   labels:
   - errors
   - orm
@@ -583,7 +583,7 @@ r00000190:
 r00000191:
   type: software
   title: Values against the rules reported.
-  requirement: A value in the requirement files, or a project name in the project files, that does not follow its field's formatting rules shall be a lint warning, and shall be loaded as it is.
+  requirement: A value in the requirement files, or a project value in the project files, that does not follow its field's formatting rules shall be a lint warning, and shall be loaded as it is.
   description: The warning says what the value becomes.
   labels:
   - configuration
@@ -592,7 +592,7 @@ r00000191:
 r00000192:
   type: software
   title: Values fixed when the problems are accepted.
-  requirement: When the user accepts the problems in the server, every value of a requirement and every project name shall be made to follow the formatting rules, and the files that change shall be written.
+  requirement: When the user accepts the problems in the server, every value of a requirement and of a project shall be made to follow the formatting rules, and the files that change shall be written.
   description: Values are only changed after the user has seen the warnings. These changes are not undone with Ctrl+Z. Labels may become the same after the rules.
   labels:
   - configuration
@@ -805,7 +805,7 @@ r00000296:
   type: software
   title: Config edit addresses.
   requirement: The Config page shall send its changes to addresses under /config, which answer with what the page shows.
-  description: 'The addresses are /config/types/add, /config/types/rename, /config/types/color, /config/types/move, /config/types/remove, /config/formatting, /config/keyword, /config/port, /config/code-path, /config/undo and /config/redo. The changes a formatting rule would make are asked of /config/formatting/preview. Like every edit, they send the edit header (r00000099).'
+  description: 'The addresses are /config/types/add, /config/types/rename, /config/types/color, /config/types/move, /config/types/remove, /config/formatting, /config/keyword, /config/port, /config/code-path, /config/undo and /config/redo. The changes a formatting rule would make are asked of /config/formatting/preview. The field, option, column and pop-up addresses change the project fields when sent owner=projects. Like every edit, they send the edit header (r00000099).'
   labels:
   - configuration
   - server
@@ -814,7 +814,7 @@ r00000297:
   type: software
   title: Configuration changed through the ORM.
   requirement: The ORM shall change the configuration, and the requirements the change touches, in a single request, refuse a change that would leave the configuration invalid, write the config file, and keep the change so it can be undone.
-  description: A change is refused when it would leave no type, a type name that is not allowed or used twice ignoring case, a requirement of a type that is not listed, a color that is not a color, a field list or field table that is not right (r00000300), or a requirement value in a field that is not configured or that is not one of its options. The values and project names a formatting rule changes are rewritten when it is turned on, and kept with the change. An undo or redo is refused if the configuration was changed elsewhere since.
+  description: A change is refused when it would leave no type, a type name that is not allowed or used twice ignoring case, a requirement of a type that is not listed, a color that is not a color, a field list or field table that is not right (r00000300), or a requirement value in a field that is not configured or that is not one of its options. The values of requirements and projects that a formatting rule, or a change to a field or an option, changes are rewritten, and kept with the change. An undo or redo is refused if the configuration was changed elsewhere since.
   labels:
   - configuration
   - orm
@@ -892,3 +892,12 @@ r00000323:
   description: Setting a rule renames the types or options it changes, and the requirements that have them. The refusal names the two that would be the same.
   labels:
   - configuration
+
+r00000331:
+  type: software
+  title: Project values checked.
+  requirement: A project file field that is not configured shall be an error, and the project skipped; a required field with no value, or a select value that is not one of its options, shall be a warning, and the project loaded.
+  description: These match the checks of requirement values. The value of a field must be text. An error project is not written over until it is put right by hand.
+  labels:
+  - lint
+  - project

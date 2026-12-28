@@ -13,7 +13,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
-use crate::config::{same_type_name, Config};
+use crate::config::{same_type_name, Config, FieldValues, Owner, PROJECT_NAME};
 use crate::error::{Error, Result};
 use crate::history::{self, ChangedProjects, History, Item};
 use crate::problem::{self, Problem, Severity};
@@ -104,19 +104,31 @@ impl Orm {
             &config,
             &mut problems,
         );
-        let projects =
-            project::load_all(&root.join(PROJECT_FILES_DIR), &requirements, &mut problems);
+        let projects = project::load_all(
+            &root.join(PROJECT_FILES_DIR),
+            &config,
+            &requirements,
+            &mut problems,
+        );
         for (p, project) in &projects {
-            let name = &project.config.name;
-            let clean = config.clean_project_name(name);
-            if clean != *name {
+            let mut clean = project.clone();
+            config.clean_project(&mut clean);
+            for name in config.fields_of(Owner::Projects) {
+                let (value, becomes) = (project.value(name), clean.value(name));
+                if value == becomes {
+                    continue;
+                }
+                let what = match name.as_str() {
+                    PROJECT_NAME => "the name".to_string(),
+                    _ => format!("the `{name}`"),
+                };
                 problems.push(Problem {
                     severity: Severity::Warning,
-                    title: format!("the name of {p} does not follow the formatting rules"),
+                    title: format!("{what} of {p} does not follow the formatting rules"),
                     note: format!(
-                        "it becomes `{clean}` when the problems are accepted in the server; the \
+                        "it becomes `{becomes}` when the problems are accepted in the server; the \
                          config asks for {}",
-                        config.project_rules(crate::config::PROJECT_NAME).describe()
+                        config.project_rules(name).describe()
                     ),
                     path: yml::file_path(&root.join(PROJECT_FILES_DIR), &p.to_string()),
                     location: None,
@@ -265,8 +277,9 @@ impl Orm {
     }
 
     /// Change the config, and get the changed copy. `change` may change the
-    /// requirements too, as renaming or removing a type does; every label
-    /// is then made to follow the formatting rules of the changed config.
+    /// requirements and the projects too, as renaming or removing a type or
+    /// a field does; every value is then made to follow the formatting rules
+    /// of the changed config.
     ///
     /// The change is kept so it can be undone, under `scope`, as for
     /// [`Orm::change_requirement`]. The highest indexes ever used are never
@@ -279,7 +292,7 @@ impl Orm {
     /// is not valid with the changed requirements (see [`Config::problem`]).
     pub async fn change_config<F>(&self, scope: impl Into<String>, change: F) -> Result<Config>
     where
-        F: FnOnce(&mut Config, &mut Requirements) -> std::result::Result<(), String>
+        F: FnOnce(&mut Config, &mut Requirements, &mut Projects) -> std::result::Result<(), String>
             + Send
             + 'static,
     {
@@ -410,8 +423,10 @@ type Change = Box<dyn FnOnce(&mut Requirement) -> std::result::Result<(), String
 type ProjectChange = Box<dyn FnOnce(&mut Project) -> std::result::Result<(), String> + Send>;
 /// A change to the config, and to the requirements with it. Returns why it
 /// is refused, if it is.
-type ConfigChange =
-    Box<dyn FnOnce(&mut Config, &mut Requirements) -> std::result::Result<(), String> + Send>;
+type ConfigChange = Box<
+    dyn FnOnce(&mut Config, &mut Requirements, &mut Projects) -> std::result::Result<(), String>
+        + Send,
+>;
 
 /// A file the actor writes.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -650,8 +665,11 @@ impl OrmActor {
         let refused = |reason: String| Error::InvalidProject { p, reason };
         change(&mut changed).map_err(refused)?;
         changed.expand_indexes();
-        changed.config.name = self.config.clean_project_name(&changed.config.name);
+        self.config.clean_project(&mut changed);
         if let Some(reason) = changed.problem(&self.requirements) {
+            return Err(refused(reason));
+        }
+        if let Some(reason) = self.config.project_problem(Some(current), &changed) {
             return Err(refused(reason));
         }
         if changed == *current {
@@ -668,27 +686,25 @@ impl OrmActor {
         // Change copies, so that a refused change leaves no trace.
         let mut config = self.config.clone();
         let mut requirements = self.requirements.clone();
+        let mut projects = self.projects.clone();
         let refused = |reason: String| Error::InvalidConfig { reason };
-        change(&mut config, &mut requirements).map_err(refused)?;
+        change(&mut config, &mut requirements, &mut projects).map_err(refused)?;
         config.index = self.config.index.clone();
         for requirement in requirements.values_mut() {
             config.clean_requirement(requirement);
         }
-        if let Some(reason) = config.problem(&requirements) {
+        for project in projects.values_mut() {
+            config.clean_project(project);
+        }
+        if let Some(reason) = config.problem(&requirements, &projects) {
             return Err(refused(reason));
         }
         let changed: Requirements = (requirements.into_iter())
             .filter(|(r, requirement)| self.requirements.get(r) != Some(requirement))
             .collect();
-        let changed_projects: ChangedProjects = (self.projects.iter())
-            .filter_map(|(p, project)| {
-                let name = config.clean_project_name(&project.config.name);
-                (name != project.config.name).then(|| {
-                    let mut project = project.clone();
-                    project.config.name = name;
-                    (*p, project)
-                })
-            })
+        // A change to a config does not add or take away projects.
+        let changed_projects: ChangedProjects = (projects.into_iter())
+            .filter(|(p, project)| self.projects.get(p).is_some_and(|before| before != project))
             .collect();
         if config == self.config && changed.is_empty() && changed_projects.is_empty() {
             return Ok(config);
@@ -742,6 +758,12 @@ impl OrmActor {
         for (p, project) in projects {
             self.projects.insert(p, project);
             self.mark_changed(File::Project(p));
+        }
+        // So are the project fields.
+        if old.projects.fields != self.config.projects.fields {
+            let all: Vec<PIndex> = self.projects.keys().copied().collect();
+            all.into_iter()
+                .for_each(|p| self.mark_changed(File::Project(p)));
         }
         self.mark_changed(File::Config);
         kinds
@@ -904,9 +926,10 @@ impl OrmActor {
             }
         }
         for (p, project) in self.projects.iter_mut() {
-            let name = self.config.clean_project_name(&project.config.name);
-            if name != project.config.name {
-                project.config.name = name;
+            let mut clean = project.clone();
+            self.config.clean_project(&mut clean);
+            if clean != *project {
+                *project = clean;
                 files.push(File::Project(*p));
             }
         }
@@ -949,7 +972,7 @@ impl OrmActor {
             return Ok(());
         };
         let path = project::file_path(&self.root.join(PROJECT_FILES_DIR), p);
-        project::write_file(&path, project)?;
+        project::write_file(&path, project, &self.config.projects.fields)?;
         log::debug!("wrote {}", path.display());
         Ok(())
     }

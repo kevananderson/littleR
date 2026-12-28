@@ -300,7 +300,7 @@ organization:
     assert_eq!(
         brief(&problems),
         [
-            (Warning, 2, "unknown config parameter `owner`"),
+            (Error, 2, "unknown project field `owner`"),
             (Error, 6, "invalid r index `r1`"),
             (Error, 7, "requirement r00000099 does not exist"),
             (Error, 8, "r00000001 is already in this project"),

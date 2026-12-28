@@ -62,7 +62,7 @@ use crate::color::is_color;
 use crate::error::{Error, Result};
 use crate::file::read_text;
 use crate::problem::{Location, Problem, Severity};
-use crate::project::PIndex;
+use crate::project::{PIndex, Project, Projects};
 use crate::requirement::{RIndex, Requirement, Requirements};
 
 /// The colors a new requirement type is given, in turn: the first one no
@@ -212,20 +212,142 @@ impl Format {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct ProjectsConfig {
-    /// The fields of a project. `name` is the only one.
+    /// The fields of a project, in the order of its page and its file.
     pub fields: Vec<String>,
+    /// The fields shown as columns of the Projects list, after the index.
+    pub columns: Vec<String>,
+    /// The fields the pop-up of a project shows, in order, before how many
+    /// requirements it holds.
+    pub pop_up: Vec<String>,
 }
 
 impl Default for ProjectsConfig {
     fn default() -> Self {
+        let name = || vec![PROJECT_NAME.to_string()];
         Self {
-            fields: vec![PROJECT_NAME.into()],
+            fields: name(),
+            columns: name(),
+            pop_up: name(),
         }
     }
 }
 
-/// The one field of a project.
+/// The fixed field of a project: always there, and always required.
 pub const PROJECT_NAME: &str = "name";
+
+/// Whose fields: the requirements' or the projects'.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Owner {
+    #[default]
+    Requirements,
+    Projects,
+}
+
+impl Owner {
+    /// The fields that cannot be renamed or removed.
+    pub fn fixed(self) -> &'static [&'static str] {
+        match self {
+            Self::Requirements => &FIXED_FIELDS,
+            Self::Projects => &[PROJECT_NAME],
+        }
+    }
+
+    /// Whether `name` is one of the fixed fields.
+    pub fn is_fixed(self, name: &str) -> bool {
+        self.fixed().contains(&name)
+    }
+
+    /// How one of its fields is called in a message.
+    fn field_word(self) -> &'static str {
+        match self {
+            Self::Requirements => "field",
+            Self::Projects => "project field",
+        }
+    }
+
+    /// How its tables are called in a message.
+    fn section(self) -> &'static str {
+        match self {
+            Self::Requirements => "[field]",
+            Self::Projects => "[field.projects]",
+        }
+    }
+
+    /// How its columns and pop-up are called in a message.
+    fn lists_word(self) -> [&'static str; 2] {
+        match self {
+            Self::Requirements => ["columns", "pop-up"],
+            Self::Projects => ["project columns", "project pop-up"],
+        }
+    }
+}
+
+/// The values of a requirement or a project, by field name.
+pub trait FieldValues {
+    /// The value of a field; empty if it has none.
+    fn value(&self, name: &str) -> &str;
+    /// Set the value of a field; an empty one is not kept.
+    fn set_value(&mut self, name: &str, value: String);
+    /// The values of the fields that are not fixed, by name.
+    fn named_values(&self) -> &BTreeMap<String, String>;
+    fn named_values_mut(&mut self) -> &mut BTreeMap<String, String>;
+}
+
+impl FieldValues for Requirement {
+    fn value(&self, name: &str) -> &str {
+        self.field(name)
+    }
+    fn set_value(&mut self, name: &str, value: String) {
+        self.set_field(name, value);
+    }
+    fn named_values(&self) -> &BTreeMap<String, String> {
+        &self.fields
+    }
+    fn named_values_mut(&mut self) -> &mut BTreeMap<String, String> {
+        &mut self.fields
+    }
+}
+
+impl FieldValues for Project {
+    fn value(&self, name: &str) -> &str {
+        match name {
+            PROJECT_NAME => &self.config.name,
+            _ => self.config.fields.get(name).map_or("", String::as_str),
+        }
+    }
+    fn set_value(&mut self, name: &str, value: String) {
+        match name {
+            PROJECT_NAME => self.config.name = value,
+            _ if value.is_empty() => {
+                self.config.fields.remove(name);
+            }
+            _ => {
+                self.config.fields.insert(name.to_string(), value);
+            }
+        }
+    }
+    fn named_values(&self) -> &BTreeMap<String, String> {
+        &self.config.fields
+    }
+    fn named_values_mut(&mut self) -> &mut BTreeMap<String, String> {
+        &mut self.config.fields
+    }
+}
+
+/// Put the values of `names` in line with the rules each has.
+fn clean_values(values: &mut dyn FieldValues, names: &[String], rules: impl Fn(&str) -> Rules) {
+    for name in names {
+        let value = values.value(name);
+        if value.is_empty() {
+            continue;
+        }
+        let clean = rules(name).clean(value);
+        if clean != value {
+            values.set_value(name, clean);
+        }
+    }
+}
 
 /// How a formatting rule writes the letters of a value.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -428,21 +550,35 @@ impl FieldConfig {
 
 /// The `[field]` section: the tables of the requirement fields and of the
 /// project fields.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FieldSections {
     /// The `[field.requirements.<name>]` tables.
     pub requirements: FieldTables,
-    /// The `[field.projects.<name>]` tables: the formatting rules of each
-    /// project field.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub projects: BTreeMap<String, Rules>,
+    /// The `[field.projects.<name>]` tables, the same kind of table.
+    #[serde(skip_serializing_if = "FieldTables::is_empty")]
+    pub projects: FieldTables,
+}
+
+impl Default for FieldSections {
+    fn default() -> Self {
+        Self {
+            requirements: FieldTables::default(),
+            projects: FieldTables(BTreeMap::new()),
+        }
+    }
 }
 
 /// The `[field.requirements.<name>]` tables, by field name.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct FieldTables(pub BTreeMap<String, FieldConfig>);
+
+impl FieldTables {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
 
 impl Default for FieldTables {
     fn default() -> Self {
@@ -602,33 +738,119 @@ impl Config {
         config
     }
 
-    /// The table of a field that is not fixed, if it has one.
+    /// The table of a requirement field that is not fixed, if it has one.
     pub fn field_config(&self, name: &str) -> Option<&FieldConfig> {
-        (!is_fixed_field(name))
-            .then(|| self.field.requirements.0.get(name))
+        self.table(Owner::Requirements, name)
+    }
+
+    /// The table of a field of `owner` that is not fixed, if it has one.
+    pub fn table(&self, owner: Owner, name: &str) -> Option<&FieldConfig> {
+        (!owner.is_fixed(name))
+            .then(|| self.tables(owner).0.get(name))
             .flatten()
+    }
+
+    /// The `[field.requirements]` or `[field.projects]` tables.
+    pub fn tables(&self, owner: Owner) -> &FieldTables {
+        match owner {
+            Owner::Requirements => &self.field.requirements,
+            Owner::Projects => &self.field.projects,
+        }
+    }
+
+    pub fn tables_mut(&mut self, owner: Owner) -> &mut FieldTables {
+        match owner {
+            Owner::Requirements => &mut self.field.requirements,
+            Owner::Projects => &mut self.field.projects,
+        }
+    }
+
+    /// The fields of `owner`, in order.
+    pub fn fields_of(&self, owner: Owner) -> &Vec<String> {
+        match owner {
+            Owner::Requirements => &self.requirements.fields,
+            Owner::Projects => &self.projects.fields,
+        }
+    }
+
+    /// The fields, the columns and the pop-up of `owner`, to change.
+    pub fn lists_mut(&mut self, owner: Owner) -> [&mut Vec<String>; 3] {
+        match owner {
+            Owner::Requirements => {
+                let lists = &mut self.requirements;
+                [&mut lists.fields, &mut lists.columns, &mut lists.pop_up]
+            }
+            Owner::Projects => {
+                let lists = &mut self.projects;
+                [&mut lists.fields, &mut lists.columns, &mut lists.pop_up]
+            }
+        }
+    }
+
+    /// The columns of `owner`'s list, in order.
+    pub fn columns_of(&self, owner: Owner) -> &Vec<String> {
+        match owner {
+            Owner::Requirements => &self.requirements.columns,
+            Owner::Projects => &self.projects.columns,
+        }
+    }
+
+    /// The fields of `owner`'s pop-up, in order.
+    pub fn pop_up_of(&self, owner: Owner) -> &Vec<String> {
+        match owner {
+            Owner::Requirements => &self.requirements.pop_up,
+            Owner::Projects => &self.projects.pop_up,
+        }
     }
 
     /// The formatting rules of a requirement field.
     pub fn rules(&self, name: &str) -> Rules {
-        (self.field.requirements.0.get(name)).map_or_else(Rules::default, FieldConfig::rules)
+        self.rules_of(Owner::Requirements, name)
     }
 
     /// The formatting rules of a project field.
     pub fn project_rules(&self, name: &str) -> Rules {
-        self.field.projects.get(name).copied().unwrap_or_default()
+        self.rules_of(Owner::Projects, name)
+    }
+
+    /// The formatting rules of a field of `owner`.
+    pub fn rules_of(&self, owner: Owner, name: &str) -> Rules {
+        (self.tables(owner).0.get(name)).map_or_else(Rules::default, FieldConfig::rules)
     }
 
     /// Whether a requirement field can have formatting rules: every field
     /// but `requirement` and the long text ones.
     pub fn can_have_rules(&self, name: &str) -> bool {
-        match name {
-            "requirement" => false,
-            _ if is_fixed_field(name) => true,
+        self.can_have_rules_of(Owner::Requirements, name)
+    }
+
+    /// Whether a field of `owner` can have formatting rules: every field but
+    /// a requirement's `requirement` and the long text ones.
+    pub fn can_have_rules_of(&self, owner: Owner, name: &str) -> bool {
+        match (owner, name) {
+            (Owner::Requirements, "requirement") => false,
+            _ if owner.is_fixed(name) => true,
             _ => self
-                .field_config(name)
+                .table(owner, name)
                 .is_some_and(|table| table.format != Format::LongText),
         }
+    }
+
+    /// Whether a field of `owner` is a select field, other than `type`.
+    pub fn is_select(&self, owner: Owner, name: &str) -> bool {
+        self.table(owner, name)
+            .is_some_and(|table| table.format == Format::Select)
+    }
+
+    /// The fields of `owner` that are not fixed and are one line of text.
+    fn text_fields(&self, owner: Owner) -> Vec<String> {
+        (self.named_fields_of(owner))
+            .filter(|name| {
+                self.table(owner, name)
+                    .is_some_and(|t| t.format == Format::Text)
+            })
+            .cloned()
+            .collect()
     }
 
     /// Put a requirement's values in line with the formatting rules: its
@@ -637,29 +859,16 @@ impl Config {
     pub fn clean_requirement(&self, requirement: &mut Requirement) {
         requirement.labels = self.rules("labels").clean_all(&requirement.labels);
         let mut names = vec!["component".to_string()];
-        names.extend(
-            (self.named_fields())
-                .filter(|name| {
-                    self.field_config(name)
-                        .is_some_and(|t| t.format == Format::Text)
-                })
-                .cloned(),
-        );
-        for name in names {
-            let value = requirement.field(&name);
-            if value.is_empty() {
-                continue;
-            }
-            let clean = self.rules(&name).clean(value);
-            if clean != value {
-                requirement.set_field(&name, clean);
-            }
-        }
+        names.extend(self.text_fields(Owner::Requirements));
+        clean_values(requirement, &names, |name| self.rules(name));
     }
 
-    /// A project name in line with its formatting rules.
-    pub fn clean_project_name(&self, name: &str) -> String {
-        self.project_rules(PROJECT_NAME).clean(name)
+    /// Put a project's values in line with the formatting rules: its name
+    /// and its text fields.
+    pub fn clean_project(&self, project: &mut Project) {
+        let mut names = vec![PROJECT_NAME.to_string()];
+        names.extend(self.text_fields(Owner::Projects));
+        clean_values(project, &names, |name| self.project_rules(name));
     }
 
     /// Whether a requirement field has the keyword, if there is one: as a
@@ -672,123 +881,44 @@ impl Config {
                 .any(|word| word == keyword)
     }
 
-    /// Whether a field must have a value: always for `type` and
-    /// `requirement`, never for `component` and `labels`, and for the others
-    /// as their table says.
+    /// Whether a requirement field must have a value.
     pub fn is_required(&self, name: &str) -> bool {
-        match name {
-            "type" | "requirement" => true,
-            "component" | "labels" => false,
-            _ => self.field_config(name).is_some_and(|field| field.required),
+        self.is_required_of(Owner::Requirements, name)
+    }
+
+    /// Whether a field must have a value: always for `type`, `requirement`
+    /// and a project's `name`, never for `component` and `labels`, and for
+    /// the others as their table says.
+    pub fn is_required_of(&self, owner: Owner, name: &str) -> bool {
+        match (owner, name) {
+            (Owner::Requirements, "type" | "requirement") | (Owner::Projects, PROJECT_NAME) => true,
+            (Owner::Requirements, "component" | "labels") => false,
+            _ => self.table(owner, name).is_some_and(|field| field.required),
         }
     }
 
-    /// The fields that are neither fixed nor `type`, in order: those whose
+    /// The requirement fields that are not fixed, in order: those whose
     /// values a requirement keeps by name.
     pub fn named_fields(&self) -> impl Iterator<Item = &String> {
-        (self.requirements.fields.iter()).filter(|name| !is_fixed_field(name))
+        self.named_fields_of(Owner::Requirements)
+    }
+
+    /// The fields of `owner` that are not fixed, in order: those whose values
+    /// are kept by name.
+    pub fn named_fields_of(&self, owner: Owner) -> impl Iterator<Item = &String> {
+        (self.fields_of(owner).iter()).filter(move |name| !owner.is_fixed(name))
     }
 
     /// Put the fields right, returning why each change was needed: field
     /// names are like type names and used once ignoring case, the fixed
     /// fields are listed, every other listed field has a table and no other
     /// field has one, only select fields have options, each once, and the
-    /// columns and pop-up name listed fields, each once.
+    /// columns and pop-up name listed fields, each once. So for the project
+    /// fields too, and the keyword is one word.
     pub fn tidy_fields(&mut self) -> Vec<String> {
         let mut reasons = Vec::new();
-        let listed = std::mem::take(&mut self.requirements.fields);
-        for name in listed {
-            if name == OLD_LABELS_KEY {
-                reasons.push(format!(
-                    "`{name}` cannot name a field: older files keep their labels under it."
-                ));
-            } else if !is_type_name(&name) {
-                reasons.push(format!(
-                    "`{name}` is not a field name: use letters, digits, dashes and single spaces."
-                ));
-            } else if (self.requirements.fields.iter()).any(|other| same_type_name(other, &name)) {
-                reasons.push(format!("There is already a field named `{name}`."));
-            } else {
-                self.requirements.fields.push(name);
-            }
-        }
-        for fixed in FIXED_FIELDS {
-            if !self.requirements.fields.iter().any(|name| name == fixed) {
-                reasons.push(format!(
-                    "The field `{fixed}` must be in the list of fields."
-                ));
-                self.requirements.fields.push(fixed.to_string());
-            }
-        }
-        let fields = self.requirements.fields.clone();
-        let tables = &mut self.field.requirements.0;
-        tables.retain(|name, table| {
-            if is_fixed_field(name) {
-                let mut only_rules = FieldConfig::default();
-                only_rules.set_rules(table.rules());
-                if *table != only_rules {
-                    reasons.push(format!(
-                        "The field `{name}` is fixed, so its table holds only formatting rules."
-                    ));
-                    *table = only_rules;
-                }
-                true
-            } else if !fields.contains(name) {
-                reasons.push(format!(
-                    "`{name}` has a [field] table, but is not in the list of fields."
-                ));
-                false
-            } else {
-                true
-            }
-        });
-        for name in fields.iter().filter(|name| !is_fixed_field(name)) {
-            if !tables.contains_key(name) {
-                reasons.push(format!("The field `{name}` has no [field] table."));
-                tables.insert(name.clone(), FieldConfig::default());
-            }
-        }
-        for (name, field) in tables.iter_mut() {
-            let no_rules = name == "requirement" || field.format == Format::LongText;
-            if no_rules && !field.rules().is_none() {
-                reasons.push(format!(
-                    "`{name}` cannot have formatting rules: long text and the requirement are kept as written."
-                ));
-                field.set_rules(Rules::default());
-            }
-            if field.format != Format::Select && !field.options.is_empty() {
-                reasons.push(format!(
-                    "Only select fields have options, and `{name}` is not one."
-                ));
-                field.options.clear();
-            }
-            let options = std::mem::take(&mut field.options);
-            for option in options {
-                if !is_option(&option) {
-                    reasons.push(format!(
-                        "`{option}` is not an option of `{name}`: an option is one line of text."
-                    ));
-                } else if field.options.contains(&option) {
-                    reasons.push(format!(
-                        "`{name}` has the option `{option}` more than once."
-                    ));
-                } else {
-                    field.options.push(option);
-                }
-            }
-            if let Some(default) = field.default.take() {
-                match field.options.iter().position(|option| *option == default) {
-                    Some(at) => {
-                        // The default is always listed first.
-                        let option = field.options.remove(at);
-                        field.options.insert(0, option);
-                        field.default = Some(default);
-                    }
-                    None => reasons.push(format!(
-                        "The default of `{name}`, `{default}`, is not one of its options."
-                    )),
-                }
-            }
+        for owner in [Owner::Requirements, Owner::Projects] {
+            self.tidy_fields_of(owner, &mut reasons);
         }
         let keyword = self.requirements.keyword.trim().to_string();
         if !keyword.is_empty() && !is_keyword(&keyword) {
@@ -797,31 +927,118 @@ impl Config {
         } else {
             self.requirements.keyword = keyword;
         }
-        if self.projects.fields != [PROJECT_NAME] {
-            reasons.push(format!(
-                "Projects have one field, `{PROJECT_NAME}`, so the [projects] fields are [\"{PROJECT_NAME}\"]."
-            ));
-            self.projects.fields = vec![PROJECT_NAME.into()];
-        }
-        self.field.projects.retain(|name, _| {
-            let known = name == PROJECT_NAME;
-            if !known {
+        reasons
+    }
+
+    fn tidy_fields_of(&mut self, owner: Owner, reasons: &mut Vec<String>) {
+        // How a field of the owner is named in a reason.
+        let field = owner.field_word();
+        let section = owner.section();
+        let [list, _, _] = self.lists_mut(owner);
+        let listed = std::mem::take(list);
+        for name in listed {
+            if owner == Owner::Requirements && name == OLD_LABELS_KEY {
                 reasons.push(format!(
-                    "`{name}` has a [field.projects] table, but is not a project field."
+                    "`{name}` cannot name a field: older files keep their labels under it."
                 ));
+            } else if !is_type_name(&name) {
+                reasons.push(format!(
+                    "`{name}` is not a {field} name: use letters, digits, dashes and single spaces."
+                ));
+            } else if list.iter().any(|other| same_type_name(other, &name)) {
+                reasons.push(format!("There is already a {field} named `{name}`."));
+            } else {
+                list.push(name);
             }
-            known
+        }
+        for fixed in owner.fixed() {
+            if !list.iter().any(|name| name == fixed) {
+                reasons.push(format!(
+                    "The {field} `{fixed}` must be in the list of {field}s."
+                ));
+                list.push(fixed.to_string());
+            }
+        }
+        let fields = list.clone();
+        let tables = &mut self.tables_mut(owner).0;
+        tables.retain(|name, table| {
+            if owner.is_fixed(name) {
+                let mut only_rules = FieldConfig::default();
+                only_rules.set_rules(table.rules());
+                if *table != only_rules {
+                    reasons.push(format!(
+                        "The {field} `{name}` is fixed, so its table holds only formatting rules."
+                    ));
+                    *table = only_rules;
+                }
+                true
+            } else if !fields.contains(name) {
+                reasons.push(format!(
+                    "`{name}` has a {section} table, but is not in the list of {field}s."
+                ));
+                false
+            } else {
+                true
+            }
         });
-        // A table with no rules says nothing.
-        self.field.projects.retain(|_, rules| !rules.is_none());
-        for (list, what) in [
-            (&mut self.requirements.columns, "columns"),
-            (&mut self.requirements.pop_up, "pop-up"),
-        ] {
+        for name in fields.iter().filter(|name| !owner.is_fixed(name)) {
+            if !tables.contains_key(name) {
+                reasons.push(format!("The {field} `{name}` has no {section} table."));
+                tables.insert(name.clone(), FieldConfig::default());
+            }
+        }
+        for (name, table) in tables.iter_mut() {
+            let no_rules = (owner == Owner::Requirements && name == "requirement")
+                || table.format == Format::LongText;
+            if no_rules && !table.rules().is_none() {
+                reasons.push(format!(
+                    "`{name}` cannot have formatting rules: long text and the requirement are kept as written."
+                ));
+                table.set_rules(Rules::default());
+            }
+            if table.format != Format::Select && !table.options.is_empty() {
+                reasons.push(format!(
+                    "Only select fields have options, and `{name}` is not one."
+                ));
+                table.options.clear();
+            }
+            let options = std::mem::take(&mut table.options);
+            for option in options {
+                if !is_option(&option) {
+                    reasons.push(format!(
+                        "`{option}` is not an option of `{name}`: an option is one line of text."
+                    ));
+                } else if table.options.contains(&option) {
+                    reasons.push(format!(
+                        "`{name}` has the option `{option}` more than once."
+                    ));
+                } else {
+                    table.options.push(option);
+                }
+            }
+            if let Some(default) = table.default.take() {
+                match table.options.iter().position(|option| *option == default) {
+                    Some(at) => {
+                        // The default is always listed first.
+                        let option = table.options.remove(at);
+                        table.options.insert(0, option);
+                        table.default = Some(default);
+                    }
+                    None => reasons.push(format!(
+                        "The default of `{name}`, `{default}`, is not one of its options."
+                    )),
+                }
+            }
+        }
+        // A fixed field's table with no rules says nothing.
+        tables.retain(|name, table| !owner.is_fixed(name) || !table.rules().is_none());
+        let [_, columns, pop_up] = self.lists_mut(owner);
+        let what = owner.lists_word();
+        for (list, what) in [(columns, what[0]), (pop_up, what[1])] {
             let names = std::mem::take(list);
             for name in names {
                 if !fields.contains(&name) {
-                    reasons.push(format!("The {what} name `{name}`, which is not a field."));
+                    reasons.push(format!("The {what} name `{name}`, which is not a {field}."));
                 } else if list.contains(&name) {
                     reasons.push(format!("The {what} name `{name}` more than once."));
                 } else {
@@ -829,9 +1046,6 @@ impl Config {
                 }
             }
         }
-        (self.field.requirements.0)
-            .retain(|name, table| !is_fixed_field(name) || !table.rules().is_none());
-        reasons
     }
 
     /// Remove the type colors that are not colors, reporting each.
@@ -898,11 +1112,16 @@ impl Config {
     /// type in the list and every color a color. The port is not checked
     /// here, so a port set by hand below [`LOWEST_PORT`] does not stop other
     /// changes.
-    pub fn problem(&self, requirements: &Requirements) -> Option<String> {
+    pub fn problem(&self, requirements: &Requirements, projects: &Projects) -> Option<String> {
         if let Some(reason) = self.clone().tidy_fields().into_iter().next() {
             return Some(reason);
         }
-        if let Some(reason) = self.values_problem(requirements) {
+        let requirements_values = requirements.values().map(|r| r as &dyn FieldValues);
+        if let Some(reason) = self.values_problem(Owner::Requirements, requirements_values) {
+            return Some(reason);
+        }
+        let projects = projects.values().map(|p| p as &dyn FieldValues);
+        if let Some(reason) = self.values_problem(Owner::Projects, projects) {
             return Some(reason);
         }
         let types = &self.requirements.types;
@@ -950,24 +1169,43 @@ impl Config {
         before: Option<&Requirement>,
         after: &Requirement,
     ) -> Option<String> {
-        if let Some(name) = (after.fields.keys()).find(|name| self.field_config(name).is_none()) {
-            return Some(format!("There is no field named `{name}`."));
+        let before = before.map(|b| b as &dyn FieldValues);
+        self.change_problem(Owner::Requirements, before, after)
+    }
+
+    /// Why a project, as a change makes it from `before`, does not fit the
+    /// project fields, if it does not; as for a requirement.
+    pub fn project_problem(&self, before: Option<&Project>, after: &Project) -> Option<String> {
+        let before = before.map(|b| b as &dyn FieldValues);
+        self.change_problem(Owner::Projects, before, after)
+    }
+
+    fn change_problem(
+        &self,
+        owner: Owner,
+        before: Option<&dyn FieldValues>,
+        after: &dyn FieldValues,
+    ) -> Option<String> {
+        let field = owner.field_word();
+        let unknown = (after.named_values().keys()).find(|name| self.table(owner, name).is_none());
+        if let Some(name) = unknown {
+            return Some(format!("There is no {field} named `{name}`."));
         }
-        for name in self.named_fields() {
-            let value = after.field(name);
-            let had = before.map(|before| before.field(name));
+        for name in self.named_fields_of(owner) {
+            let value = after.value(name);
+            let had = before.map(|before| before.value(name));
             if value.is_empty() {
-                if self.is_required(name) && had != Some("") {
-                    return Some(format!("The field `{name}` is required."));
+                if self.is_required_of(owner, name) && had != Some("") {
+                    return Some(format!("The {field} `{name}` is required."));
                 }
                 continue;
             }
-            let Some(field) = self.field_config(name) else {
+            let Some(table) = self.table(owner, name) else {
                 continue;
             };
-            if field.format == Format::Select
+            if table.format == Format::Select
                 && had != Some(value)
-                && !field.options.iter().any(|option| option == value)
+                && !table.options.iter().any(|option| option == value)
             {
                 return Some(format!("`{value}` is not one of the options of `{name}`."));
             }
@@ -975,15 +1213,19 @@ impl Config {
         None
     }
 
-    /// Why the values of the requirements do not fit the fields, if they do
-    /// not: every value is in a listed field, and every value of a select
-    /// field is one of its options.
-    fn values_problem(&self, requirements: &Requirements) -> Option<String> {
+    /// Why the values of the requirements or the projects do not fit the
+    /// fields, if they do not: every value is in a listed field, and every
+    /// value of a select field is one of its options.
+    fn values_problem<'a>(
+        &self,
+        owner: Owner,
+        all: impl Iterator<Item = &'a dyn FieldValues>,
+    ) -> Option<String> {
         let mut unlisted: BTreeMap<&str, usize> = BTreeMap::new();
         let mut not_options: BTreeMap<&str, usize> = BTreeMap::new();
-        for requirement in requirements.values() {
-            for (name, value) in &requirement.fields {
-                match self.field_config(name) {
+        for values in all {
+            for (name, value) in values.named_values() {
+                match self.table(owner, name) {
                     None => *unlisted.entry(name).or_default() += 1,
                     Some(field) if field.format == Format::Select => {
                         if !field.options.contains(value) {
@@ -994,16 +1236,21 @@ impl Config {
                 }
             }
         }
+        let thing = match owner {
+            Owner::Requirements => "requirement",
+            Owner::Projects => "project",
+        };
         let some = |count: usize| {
             if count == 1 {
-                "1 requirement has".to_string()
+                format!("1 {thing} has")
             } else {
-                format!("{count} requirements have")
+                format!("{count} {thing}s have")
             }
         };
+        let field = owner.field_word();
         if let Some((name, count)) = unlisted.into_iter().next() {
             return Some(format!(
-                "{} a value in `{name}`, which would not be a field.",
+                "{} a value in `{name}`, which would not be a {field}.",
                 some(count)
             ));
         }
@@ -1042,17 +1289,23 @@ impl Config {
             source,
         };
         let mut table = toml::Table::try_from(self).map_err(to_toml)?;
-        let tables = (table
-            .get_mut("field")
-            .and_then(|field| field.as_table_mut()))
-        .and_then(|field| field.get_mut("requirements"))
-        .and_then(|tables| tables.as_table_mut());
-        if let Some(tables) = tables {
+        for (owner, key) in [
+            (Owner::Requirements, "requirements"),
+            (Owner::Projects, "projects"),
+        ] {
+            let tables = (table
+                .get_mut("field")
+                .and_then(|field| field.as_table_mut()))
+            .and_then(|field| field.get_mut(key))
+            .and_then(|tables| tables.as_table_mut());
+            let Some(tables) = tables else {
+                continue;
+            };
             let mut ordered = toml::Table::new();
-            for name in &self.requirements.fields {
+            for name in self.fields_of(owner) {
                 if let Some(mut value) = tables.remove(name) {
                     // A fixed field's table holds only its rules.
-                    if let (true, Some(rules)) = (is_fixed_field(name), value.as_table_mut()) {
+                    if let (true, Some(rules)) = (owner.is_fixed(name), value.as_table_mut()) {
                         rules.remove("format");
                     }
                     ordered.insert(name.clone(), value);
@@ -1247,10 +1500,10 @@ mod tests {
         assert_eq!(requirement.component, "a-b");
         assert_eq!(requirement.labels, ["gui".to_string()].into());
         assert_eq!(requirement.requirement, "It Shall go.");
-        assert_eq!(
-            config.clean_project_name("the tool of a team"),
-            "The Tool of a Team"
-        );
+        let mut project = Project::default();
+        project.set_value(PROJECT_NAME, "the tool of a team".into());
+        config.clean_project(&mut project);
+        assert_eq!(project.config.name, "The Tool of a Team");
         assert!(config.has_keyword("It Shall go.") && !config.has_keyword("It shallow."));
         config.requirements.keyword.clear();
         assert!(config.has_keyword("anything"));
@@ -1272,20 +1525,21 @@ mod tests {
             .required = true;
         config.requirements.keyword = "must not".into();
         config.projects.fields.push("owner".into());
-        config
-            .field
-            .projects
-            .insert("owner".into(), Rules::default());
+        config.projects.columns.push("nope".into());
+        (config.field.projects.0).insert("gone".into(), FieldConfig::default());
         assert_eq!(
             config.tidy_fields(),
             [
                 "The field `labels` is fixed, so its table holds only formatting rules.",
                 "`description` cannot have formatting rules: long text and the requirement are kept as written.",
+                "`gone` has a [field.projects] table, but is not in the list of project fields.",
+                "The project field `owner` has no [field.projects] table.",
+                "The project columns name `nope`, which is not a project field.",
                 "The keyword `must not` is not one word.",
-                "Projects have one field, `name`, so the [projects] fields are [\"name\"].",
-                "`owner` has a [field.projects] table, but is not a project field.",
             ]
         );
+        assert!(config.is_required_of(Owner::Projects, "name"));
+        assert!(!config.is_required_of(Owner::Projects, "owner"));
         assert!(config.can_have_rules("labels") && config.can_have_rules("title"));
         assert!(!config.can_have_rules("requirement") && !config.can_have_rules("description"));
     }
@@ -1407,33 +1661,35 @@ mod tests {
         ]
         .into();
         let mut config = Config::default();
-        assert_eq!(config.problem(&requirements), None);
+        assert_eq!(config.problem(&requirements, &Projects::new()), None);
         config.requirements.types.retain(|kind| kind != "service");
         assert_eq!(
-            config.problem(&requirements).unwrap(),
+            config.problem(&requirements, &Projects::new()).unwrap(),
             "2 requirements are of the type `service`, which would not be in the list."
         );
         let mut config = Config::default();
         config.requirements.types.push("Service".into());
         assert_eq!(
-            config.problem(&requirements).unwrap(),
+            config.problem(&requirements, &Projects::new()).unwrap(),
             "There is already a type named `Service`."
         );
         let mut config = Config::default();
         config.requirements.types.push("a/b".into());
         assert!(config
-            .problem(&requirements)
+            .problem(&requirements, &Projects::new())
             .unwrap()
             .starts_with("`a/b` is not a type name"));
         let mut config = Config::default();
         config.requirements.types.clear();
-        assert!(config.problem(&Requirements::new()).is_some());
+        assert!(config
+            .problem(&Requirements::new(), &Projects::new())
+            .is_some());
         let mut config = Config::default();
         config.server.port = 0;
-        assert_eq!(config.problem(&requirements), None);
+        assert_eq!(config.problem(&requirements, &Projects::new()), None);
         let mut config = Config::default();
         config.color.kind.insert("service".into(), "nope".into());
-        assert!(config.problem(&requirements).is_some());
+        assert!(config.problem(&requirements, &Projects::new()).is_some());
     }
 
     #[test]
@@ -1642,7 +1898,7 @@ mod tests {
         requirement.set_field("description", "d".into());
         let requirements: Requirements = [(RIndex::new(1).unwrap(), requirement)].into();
         let mut config = Config::default();
-        assert_eq!(config.problem(&requirements), None);
+        assert_eq!(config.problem(&requirements, &Projects::new()), None);
         config
             .field
             .requirements
@@ -1651,7 +1907,7 @@ mod tests {
             .unwrap()
             .format = Format::Select;
         assert_eq!(
-            config.problem(&requirements).unwrap(),
+            config.problem(&requirements, &Projects::new()).unwrap(),
             "1 requirement has a value in `description` that would not be one of its options."
         );
         config
@@ -1660,7 +1916,7 @@ mod tests {
             .retain(|name| name != "description");
         config.field.requirements.0.remove("description");
         assert_eq!(
-            config.problem(&requirements).unwrap(),
+            config.problem(&requirements, &Projects::new()).unwrap(),
             "1 requirement has a value in `description`, which would not be a field."
         );
     }

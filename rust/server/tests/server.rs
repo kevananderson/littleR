@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use axum::body::{to_bytes, Body};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
-use data_files::{Orm, RIndex};
+use data_files::{Config, Orm, RIndex};
 use server::{router, Error, Server};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower::ServiceExt;
@@ -77,7 +77,7 @@ fn orm_with_problems(test: &str) -> Orm {
         "",
         &[(
             "projects/p000001.yml",
-            "config:\n  name: Test\n  owner: me\norganization:\n- r00000099\n",
+            "config:\n  name: Test\n  name: Again\norganization:\n- r00000099\n",
         )],
     )
 }
@@ -368,10 +368,11 @@ async fn projects_are_listed_in_index_order() {
             r#"<td><a href="/project/{p}" class="badge index-badge p-index-badge">{p}</a></td>"#
         )
     };
-    assert!(place(&link("p000001")) < place("<td>Gamma</td>"));
-    assert!(place("<td>Gamma</td>") < place(&link("p000002")));
+    let gamma = r#"<td class="project-cell">Gamma</td>"#;
+    assert!(place(&link("p000001")) < place(gamma));
+    assert!(place(gamma) < place(&link("p000002")));
     assert!(place(&link("p000002")) < place(&link("p000010")));
-    assert!(place(&link("p000010")) < place("<td>Beta</td>"));
+    assert!(place(&link("p000010")) < place(r#"<td class="project-cell">Beta</td>"#));
     assert!(!page.contains("There are no projects."));
     // The p indexes are boxed like the r indexes, in a lighter gray.
     assert!(page.contains(".p-index-badge, .p-index-badge:visited, .p-index-badge:hover, .p-index-badge:focus { background-color: gainsboro; }"));
@@ -740,7 +741,10 @@ async fn pages_lead_to_the_problems_until_they_are_acknowledged() {
         page.contains("error: requirement r00000099 does not exist"),
         "{page}"
     );
-    assert!(page.contains("warning: unknown config parameter `owner`"));
+    assert!(
+        page.contains("warning: more than one `name` parameter"),
+        "{page}"
+    );
     assert!(page.contains("1 error and 1 warning found."));
     assert!(page.contains(r#"<a href="vscode://file/"#));
     assert!(page.contains("p000001.yml:5:3</a>"), "{page}");
@@ -979,7 +983,7 @@ async fn project_views_are_chosen_in_a_submenu() {
             "{path}"
         );
         let editing = page.contains(
-            r#"<input id="name" name="name" class="form-control" value="Small" data-indexes="rp">"#,
+            r#"<input id="config-name" name="name" form="config-form" class="form-control" value="Small" data-indexes="rp" data-required data-refuse="empty">"#,
         );
         assert_eq!(editing, label == "Config", "{path}");
         let adding = page.contains(r#"<div id="available""#);
@@ -1940,8 +1944,8 @@ async fn editing_pages_list_indexes_beside_the_boxes() {
         );
     }
     let (_, _, page) = get_from(orm_with_a_branch("name-column"), "/project/p000004/config").await;
-    assert!(page.contains(r#"data-indexes="rp">"#));
-    assert!(page.contains(r#"<div class="index-links" data-for="name"></div>"#));
+    assert!(page.contains(r#"data-indexes="rp""#));
+    assert!(page.contains(r#"<div class="index-links" data-for="config-name"></div>"#));
     let (status, content_type, script) = get("indexes-js", "/static/indexes.js").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(content_type, "text/javascript; charset=utf-8");
@@ -1994,7 +1998,7 @@ async fn shown_text_boxes_its_indexes() {
         "{answer}"
     );
     let (_, _, page) = get_from(orm.clone(), "/projects").await;
-    assert!(page.contains(r#"<td>Branch <a href="/project/p000004" class="badge index-badge p-index-badge">p000004</a> <a href="/requirement/r00000001" class="badge index-badge">r00000001</a></td>"#), "{page}");
+    assert!(page.contains(r#"<td class="project-cell">Branch <a href="/project/p000004" class="badge index-badge p-index-badge">p000004</a> <a href="/requirement/r00000001" class="badge index-badge">r00000001</a></td>"#), "{page}");
     let (_, _, page) = get_from(orm, "/project/p000004").await;
     assert!(page.contains(r#"<span id="project-name">Branch <a href="/project/p000004""#));
 }
@@ -2013,7 +2017,10 @@ async fn boxed_links_have_a_pop_up_everywhere() {
         r#"{"style":"background-color: lightgoldenrodyellow","fields":[{"kind":"type","label":"Type","text":"service","html":"service"},{"kind":"title","label":"Title","text":"<b>Second</b>","html":"&#60;b&#62;Second&#60;/b&#62;"},{"kind":"requirement","label":"Requirement","text":"The second.","html":"The second."}]}"#
     );
     let (_, _, answer) = get_from(orm.clone(), "/project/p000004/summary").await;
-    assert_eq!(answer, r#"{"name":"Branch","count":3}"#);
+    assert_eq!(
+        answer,
+        r#"{"fields":[{"kind":"title","label":"Name","text":"Branch","html":"Branch"}],"count":3}"#
+    );
     for path in [
         "/requirement/r00000099/summary",
         "/project/p000099/summary",
@@ -2325,10 +2332,11 @@ async fn the_config_page_has_its_sections() {
     let mut last = 0;
     for (id, label) in [
         ("requirements", "Requirements"),
+        ("projects", "Projects"),
         ("formatting", "Formatting"),
         ("server", "Server"),
         ("directories", "Directories"),
-        ("indexes", "Indexes"),
+        ("indices", "Indices"),
     ] {
         assert!(page.contains(&format!(
             r##"<a class="nav-link" href="#{id}">{label}</a>"##
@@ -2699,7 +2707,7 @@ format = \"long text\"
 /// An ORM with [`FIELDS_CONFIG`], with priority made required.
 async fn fields_orm(test: &str) -> Orm {
     let orm = orm(test, FIELDS_CONFIG);
-    orm.change_config("test", |config, _| {
+    orm.change_config("test", |config, _, _| {
         config
             .field
             .requirements
@@ -3146,4 +3154,174 @@ async fn fields_are_edited_on_the_config_page() {
         orm.requirement(r).await.unwrap().unwrap().field("priority"),
         "low"
     );
+}
+
+/// The project fields are edited on the Config page like the requirement
+/// fields, and their values on the project's config view, in the Projects
+/// list and in the pop-up.
+#[tokio::test]
+async fn project_fields_are_edited_and_shown() {
+    let orm = orm_with_a_branch("project-fields");
+    let p = "p000004".parse().unwrap();
+    let ok = |(status, answer): (StatusCode, String)| {
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        json(&answer)
+    };
+    let refused = |(status, answer): (StatusCode, String)| {
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
+        answer
+    };
+    let value = |orm: Orm, name: &'static str| async move {
+        let project = orm.project(p).await.unwrap().unwrap();
+        project.config.fields.get(name).cloned().unwrap_or_default()
+    };
+
+    // Added, renamed and filled in.
+    let answer = ok(post(&orm, "/config/fields/add", "owner=projects", true).await);
+    assert_eq!(answer["name"], "new field");
+    assert!(answer["project_fields"]
+        .as_str()
+        .unwrap()
+        .contains(r#"data-field="new field""#));
+    assert!(!answer["fields"]
+        .as_str()
+        .unwrap()
+        .contains(r#"data-field="new field""#));
+    ok(post(
+        &orm,
+        "/config/fields/rename",
+        "owner=projects&field=new+field&name=phase",
+        true,
+    )
+    .await);
+    assert_eq!(
+        orm.config().await.unwrap().projects.fields,
+        ["name", "phase"]
+    );
+    assert_eq!(
+        refused(
+            post(
+                &orm,
+                "/config/fields/rename",
+                "owner=projects&field=name&name=title",
+                true
+            )
+            .await
+        ),
+        "The field `name` is fixed."
+    );
+    let (status, _) = post(&orm, "/project/p000004/config", "phase=Design+", true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(value(orm.clone(), "phase").await, "Design");
+    let (status, answer) = post(&orm, "/project/p000004/config", "nope=x", true).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
+    let (_, _, page) = get_from(orm.clone(), "/project/p000004/config").await;
+    assert!(
+        page.contains(r#"<input id="config-phase" name="phase" form="config-form" class="form-control" value="Design" data-indexes="rp">"#),
+        "{page}"
+    );
+
+    // Made a select field, whose options are edited with the values.
+    ok(post(
+        &orm,
+        "/config/fields/format",
+        "owner=projects&field=phase&format=select",
+        true,
+    )
+    .await);
+    let config = orm.config().await.unwrap();
+    assert_eq!(config.field.projects.0["phase"].options, ["Design"]);
+    let answer = ok(post(
+        &orm,
+        "/config/fields/options/rename",
+        "owner=projects&field=phase&option=Design&name=Build",
+        true,
+    )
+    .await);
+    assert!(answer["project_options"]
+        .as_str()
+        .unwrap()
+        .contains(r#"id="project-options-phase""#));
+    assert!(answer["project_options"]
+        .as_str()
+        .unwrap()
+        .contains("1 project<"));
+    assert_eq!(value(orm.clone(), "phase").await, "Build");
+    let (_, _, missing) = get_from(
+        orm.clone(),
+        "/config/fields/required/preview?owner=projects&field=phase",
+    )
+    .await;
+    assert_eq!(json(&missing)["missing"], serde_json::json!([]));
+
+    // Shown in the Projects list and the pop-up.
+    ok(post(
+        &orm,
+        "/config/columns",
+        "owner=projects&name=name&name=phase",
+        true,
+    )
+    .await);
+    ok(post(&orm, "/config/pop-up", "owner=projects&name=phase", true).await);
+    let config = orm.config().await.unwrap();
+    assert_eq!(config.projects.columns, ["name", "phase"]);
+    assert_eq!(config.projects.pop_up, ["phase"]);
+    assert_eq!(
+        config.requirements.pop_up,
+        Config::default().requirements.pop_up
+    );
+    let (_, _, page) = get_from(orm.clone(), "/projects").await;
+    assert!(page.contains(r#"<th scope="col">Phase</th>"#), "{page}");
+    assert!(
+        page.contains(r#"<td class="project-cell">Build</td>"#),
+        "{page}"
+    );
+    let (_, _, answer) = get_from(orm.clone(), "/project/p000004/summary").await;
+    assert_eq!(
+        answer,
+        r#"{"fields":[{"kind":"select","label":"Phase","text":"Build","html":"Build"}],"count":3}"#
+    );
+
+    // A rule renames the options and the values.
+    let (_, _, preview) = get_from(
+        orm.clone(),
+        "/config/formatting/preview?table=projects&field=phase&case=lower",
+    )
+    .await;
+    assert_eq!(
+        json(&preview)["changes"],
+        serde_json::json!(["Build → build"])
+    );
+    let answer = ok(post(
+        &orm,
+        "/config/formatting",
+        "table=projects&field=phase&case=lower",
+        true,
+    )
+    .await);
+    assert!(answer["project_rules"]
+        .as_str()
+        .unwrap()
+        .contains(r#"data-table="projects" data-field="phase""#));
+    assert_eq!(value(orm.clone(), "phase").await, "build");
+    orm.write_changes().await.unwrap();
+    assert!(
+        project_file("project-fields").contains("config:\n  name: Branch\n  phase: build\n"),
+        "{}",
+        project_file("project-fields")
+    );
+
+    // Removed with its values, and put back by an undo.
+    ok(post(
+        &orm,
+        "/config/fields/remove",
+        "owner=projects&field=phase",
+        true,
+    )
+    .await);
+    assert_eq!(value(orm.clone(), "phase").await, "");
+    assert_eq!(orm.config().await.unwrap().projects.columns, ["name"]);
+    let answer = ok(post(&orm, "/config/undo", "", true).await);
+    assert_eq!(answer["note"], "Undone.");
+    assert_eq!(value(orm.clone(), "phase").await, "build");
 }

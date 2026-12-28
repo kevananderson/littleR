@@ -1,9 +1,11 @@
 // Sends the changes made on the project page in the background, without
 // reloading the page.
 //
-// Config view: the first change to the name starts a one-second timer. When
-// it runs out, or when the cursor leaves the box, the name is sent. If the
-// server refuses it, a message explains why.
+// Config view: a box for each of the project's fields. The first change
+// starts a one-second timer. When it runs out, or when the cursor leaves the
+// box, each field that changed is sent on its own, so each is a change that
+// can be undone on its own. If the server refuses one, a message explains
+// why, and the field is sent again with the next change.
 //
 // Add/remove view: the minus of a requirement in the project takes it out,
 // and those below it take its place; the plus of a requirement not in the
@@ -116,52 +118,74 @@ function showParts(parts) {
   if (filterBar) filterBar.apply();
 }
 
-// --- Config view: the name ---
+// --- Config view: the fields ---
 
-let nameChanged = false;
-let nameTimer = null;
+const changed = new Set(); // fields changed since the last send
+const refused = new Set(); // fields the server refused, sent again next time
+let fieldTimer = null;
 
-function sendName(leaving) {
-  clearTimeout(nameTimer);
-  nameTimer = null;
-  if (!configForm || !nameChanged) return;
-  nameChanged = false;
-  // Short indexes are written in full before the name is sent.
-  window.littlerExpandNow?.(configForm.elements.name);
-  const name = configForm.elements.name.value;
-  const body = new URLSearchParams({ name });
-  const task = async () => {
-    const answer = await send(configForm.action, body, leaving);
-    if (answer === null) return;
-    shownName.innerHTML = JSON.parse(answer).html;
-    hideProblem();
-  };
-  // The page is going away, so the request cannot wait for others.
-  if (leaving) task();
-  else inTurn(task);
+function sendFields(leaving) {
+  clearTimeout(fieldTimer);
+  fieldTimer = null;
+  if (!configForm || changed.size === 0) return;
+  const names = new Set([...changed, ...refused]);
+  changed.clear();
+  for (const name of names) {
+    const box = configForm.elements[name];
+    // Short indexes are written in full before the field is sent.
+    window.littlerExpandNow?.(box);
+    const body = new URLSearchParams({ [name]: box.value });
+    const task = async () => {
+      const answer = await send(configForm.action, body, leaving);
+      if (answer === null) {
+        refused.add(name);
+        return;
+      }
+      refused.delete(name);
+      shownName.innerHTML = JSON.parse(answer).html;
+      hideProblem();
+    };
+    // The page is going away, so the request cannot wait for others.
+    if (leaving) task();
+    else inTurn(task);
+  }
+}
+
+// Puts the values of the project's fields in their boxes.
+function showValues(values) {
+  if (!configForm) return;
+  for (const [name, value] of values) {
+    const box = configForm.elements[name];
+    if (box) box.value = value;
+  }
 }
 
 if (configForm) {
-  configForm.addEventListener("input", () => {
-    nameChanged = true;
-    if (nameTimer === null) nameTimer = setTimeout(sendName, DELAY_MS, false);
+  configForm.addEventListener("input", (event) => {
+    if (!event.target.name) return;
+    changed.add(event.target.name);
+    if (fieldTimer === null) fieldTimer = setTimeout(sendFields, DELAY_MS, false);
   });
-  // The cursor left the box: send now rather than wait.
-  configForm.addEventListener("focusout", () => sendName(false));
-  // The name is only sent by the timer and when leaving the box, so pressing
-  // Enter does nothing.
+  // A choice is sent at once.
+  configForm.addEventListener("change", (event) => {
+    if (event.target.tagName === "SELECT") sendFields(false);
+  });
+  // The cursor left a box: send now rather than wait.
+  configForm.addEventListener("focusout", () => sendFields(false));
+  // The fields are only sent by the timer and when leaving a box, so
+  // pressing Enter does nothing.
   configForm.addEventListener("submit", (event) => event.preventDefault());
-  // Leaving the page: send the name, and tell the next page if changes are
-  // still on their way.
+  // Leaving the page: send the fields, and tell the next page if changes
+  // are still on their way.
   window.addEventListener("pagehide", () => {
-    sendName(true);
+    sendFields(true);
     if (unanswered > 0) window.littlerLeftWithChanges?.();
   });
 }
 
-// The Exit button sends the name not sent yet before the server stops.
+// The Exit button sends the fields not sent yet before the server stops.
 window.littlerFlush = () => {
-  sendName(false);
+  sendFields(false);
   return sending;
 };
 
@@ -214,15 +238,16 @@ document.addEventListener("keydown", (event) => {
 });
 
 function step(url) {
-  // A name not sent yet is a change too: send it first, so it can be undone.
-  sendName(false);
+  // Fields not sent yet are a change too: send them first, so they can be
+  // undone.
+  sendFields(false);
   inTurn(async () => {
     const answer = await send(url, null, false);
     if (answer === null) return;
     const { note, name, parts } = JSON.parse(answer);
     if (name !== null) {
       shownName.innerHTML = name.html;
-      if (configForm) configForm.elements.name.value = name.name;
+      showValues(name.values);
       window.littlerShowLinks?.();
     }
     if (parts !== null) showParts(parts);

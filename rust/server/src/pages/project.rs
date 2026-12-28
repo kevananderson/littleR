@@ -18,12 +18,14 @@ use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
+use data_files::config::{FieldValues, Format, Owner};
 use data_files::project::{Node, Place};
 use data_files::{Config, Item, Orm, PIndex, Project, RIndex, Requirements};
 use serde::{Deserialize, Serialize};
 
 use super::columns::{self, Cell, Column, FilterColumn};
-use super::edit::{self, one_line, EditError};
+use super::edit::{self, one_line, text, EditError};
+use super::fields::{self, FieldBox};
 use super::linked::Known;
 use super::{not_found, render, PageError};
 
@@ -43,6 +45,9 @@ struct ProjectPage {
     /// lists the indexes typed in the name.
     known_r: String,
     known_p: String,
+    /// In the config view, a box for each of the project's fields;
+    /// otherwise empty.
+    fields: Vec<FieldBox>,
     /// The view shown: [`ORGANIZE`], [`CONFIG`] or [`ADD_REMOVE`].
     mode: &'static str,
     /// The columns after the index, as the config names them.
@@ -133,8 +138,14 @@ async fn show(
     } else {
         (Vec::new(), Vec::new())
     };
+    let fields = if mode == CONFIG {
+        fields::project_boxes(&config, &project)
+    } else {
+        Vec::new()
+    };
     render(&ProjectPage {
         p,
+        fields,
         name: known.html(&project.config.name, true),
         known_r: known.r_list(),
         known_p: known.p_list(),
@@ -211,43 +222,57 @@ fn page_of(p: PIndex) -> String {
     format!("/project/{p}")
 }
 
-/// The configuration, as the config view sends it.
-#[derive(Deserialize)]
-pub(super) struct ConfigForm {
-    name: Option<String>,
-}
-
-/// Changes the parameters of the configuration that were sent. Answers with
-/// the name as it is then, written and as HTML (see [`NameAnswer`]).
+/// Changes the fields that were sent, each named as in the config: only
+/// those that changed. Long text keeps its lines; the others are one line.
+/// Answers with the project's name and values as they are then (see
+/// [`NameAnswer`]).
 pub(super) async fn edit_config(
     State(orm): State<Orm>,
     Path(p): Path<String>,
     headers: HeaderMap,
-    Form(form): Form<ConfigForm>,
+    Form(form): Form<Vec<(String, String)>>,
 ) -> Result<Response, EditError> {
     let p = start_edit(&p, &headers)?;
+    let config = orm.config().await?;
+    let sent: Vec<(String, String)> = (form.into_iter())
+        .map(|(name, value)| {
+            let long = (config.table(Owner::Projects, &name))
+                .is_some_and(|table| table.format == Format::LongText);
+            let value = if long { text(&value) } else { one_line(&value) };
+            (name, value)
+        })
+        .collect();
     let project = orm
         .change_project(p, page_of(p), move |project| {
-            if let Some(name) = form.name {
-                project.config.name = one_line(&name);
+            for (name, value) in sent {
+                project.set_value(&name, value);
             }
             Ok(())
         })
         .await?;
     let known = Known::load(&orm).await?;
-    Ok(Json(NameAnswer {
-        name: project.config.name.clone(),
-        html: known.html(&project.config.name, true),
-    })
-    .into_response())
+    Ok(Json(NameAnswer::new(&config, &project, &known)).into_response())
 }
 
 /// The project's name after a change, as written and as HTML with its
-/// indexes boxed.
+/// indexes boxed, and the values of its fields as written, by name.
 #[derive(Serialize)]
 struct NameAnswer {
     name: String,
     html: String,
+    values: Vec<(String, String)>,
+}
+
+impl NameAnswer {
+    fn new(config: &Config, project: &Project, known: &Known) -> Self {
+        Self {
+            name: project.config.name.clone(),
+            html: known.html(&project.config.name, true),
+            values: (config.projects.fields.iter())
+                .map(|name| (name.clone(), project.value(name).to_string()))
+                .collect(),
+        }
+    }
 }
 
 /// The requirement to add, as the add/remove view sends it, and where it
@@ -433,12 +458,10 @@ async fn step_answer(
         .into_response());
     };
     let known = Known::load(orm).await?;
+    let config = orm.config().await?;
     let answer = StepAnswer {
         note: done,
-        name: Some(NameAnswer {
-            name: project.config.name.clone(),
-            html: known.html(&project.config.name, true),
-        }),
+        name: Some(NameAnswer::new(&config, &project, &known)),
         parts: Some(parts(orm, p, &project).await?),
     };
     Ok(Json(answer).into_response())
@@ -489,6 +512,7 @@ mod tests {
         let project = Project {
             config: data_files::project::ProjectConfig {
                 name: "Test".into(),
+                ..Default::default()
             },
             organization: vec![node(3, vec![node(1, vec![])])],
         };

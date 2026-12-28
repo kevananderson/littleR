@@ -51,7 +51,7 @@
     return found ? `/${found[1]}/summary` : null;
   }
 
-  // Fill the pop-up with a requirement's fields, each as the server made
+  // Fill the pop-up with a requirement's or a project's fields, each as the server made
   // its HTML: the type and select fields as boxes with no names, those next
   // to each other on one line, the title in bold, the requirement as it is,
   // the labels as theirs, and any other field after its name.
@@ -104,17 +104,14 @@
 
   // Fill the pop-up from what a summary address answered.
   function fillFromSummary(summary) {
-    if ("count" in summary) {
-      popup.replaceChildren();
-      const heading = document.createElement("div");
-      heading.className = "fw-bold";
-      heading.innerHTML = summary.name;
-      const count = document.createElement("div");
-      count.textContent = `${summary.count} requirement${summary.count === 1 ? "" : "s"}`;
-      popup.append(heading, count);
-      return;
-    }
     fillRequirement(summary);
+    // A project's: its fields, then how many requirements it holds.
+    if ("count" in summary) {
+      const count = document.createElement("div");
+      if (popup.childElementCount) count.className = "mt-1";
+      count.textContent = `${summary.count} requirement${summary.count === 1 ? "" : "s"}`;
+      popup.append(count);
+    }
   }
 
   // What the pop-up shows, asked of the server every time, never kept, so

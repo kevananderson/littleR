@@ -298,17 +298,47 @@ fn shown_title(requirement: &Requirement) -> String {
 #[derive(Template)]
 #[template(path = "projects.html")]
 struct ProjectsPage {
-    /// Sorted by p index, each with its name as HTML, its indexes boxed.
-    projects: Vec<(PIndex, String)>,
+    /// The names of the columns after the index, as shown.
+    columns: Vec<String>,
+    /// Sorted by p index, each with its values in the columns as HTML, their
+    /// indexes boxed.
+    projects: Vec<(PIndex, Vec<String>)>,
+}
+
+/// A project's value in a field as HTML: a select field's as it is, the
+/// others with their indexes boxed.
+fn project_value_html(
+    config: &data_files::Config,
+    project: &data_files::Project,
+    name: &str,
+    known: &linked::Known,
+) -> String {
+    use data_files::config::{FieldValues, Owner};
+    let text = project.value(name);
+    if config.is_select(Owner::Projects, name) {
+        linked::escape(text)
+    } else {
+        known.html(text, true)
+    }
 }
 
 async fn projects(State(orm): State<Orm>) -> Result<Response, PageError> {
     let known = linked::Known::load(&orm).await?;
+    let config = orm.config().await?;
+    let names = &config.projects.columns;
     let mut projects: Vec<_> = (orm.projects().await?.into_iter())
-        .map(|(p, project)| (p, known.html(&project.config.name, true)))
+        .map(|(p, project)| {
+            let cells = (names.iter())
+                .map(|name| project_value_html(&config, &project, name, &known))
+                .collect();
+            (p, cells)
+        })
         .collect();
     projects.sort_by_key(|(p, _)| *p);
-    render(&ProjectsPage { projects })
+    render(&ProjectsPage {
+        columns: names.iter().map(|name| fields::shown_name(name)).collect(),
+        projects,
+    })
 }
 
 /// What the pop-up of a requirement shows: the fields the config's pop-up
@@ -400,11 +430,12 @@ async fn requirement_summary(
     .into_response())
 }
 
-/// What the pop-up over a boxed p index shows of its project.
+/// What the pop-up over a boxed p index shows of its project: the fields
+/// the config's project pop-up names, in its order, then how many
+/// requirements it holds.
 #[derive(serde::Serialize)]
 struct ProjectSummary {
-    /// Its name as HTML, with its indexes boxed.
-    name: String,
+    fields: Vec<SummaryField>,
     /// How many requirements it holds.
     count: usize,
 }
@@ -422,9 +453,23 @@ async fn project_summary(
     let Some(project) = project else {
         return Ok((StatusCode::NOT_FOUND, "No such project.").into_response());
     };
+    use data_files::config::{FieldValues, Owner, PROJECT_NAME};
     let known = linked::Known::load(&orm).await?;
+    let config = orm.config().await?;
+    let fields = (config.projects.pop_up.iter())
+        .map(|name| SummaryField {
+            kind: match name.as_str() {
+                PROJECT_NAME => "title",
+                _ if config.is_select(Owner::Projects, name) => "select",
+                _ => "text",
+            },
+            label: fields::shown_name(name),
+            text: project.value(name).to_string(),
+            html: project_value_html(&config, &project, name, &known),
+        })
+        .collect();
     Ok(axum::Json(ProjectSummary {
-        name: known.html(&project.config.name, true),
+        fields,
         count: project.indexes().len(),
     })
     .into_response())

@@ -1,7 +1,8 @@
 //! The boxes of a requirement's fields, in the order of the config, shared
-//! by the requirement page and the New Requirement page.
-use data_files::config::{is_fixed_field, Format};
-use data_files::{Config, Requirement};
+//! by the requirement page and the New Requirement page; and the boxes of a
+//! project's fields, for the config view of its page.
+use data_files::config::{is_fixed_field, FieldValues, Format, Owner, PROJECT_NAME};
+use data_files::{Config, Project, Requirement};
 
 use super::type_style;
 
@@ -22,8 +23,10 @@ pub(super) struct FieldBox {
     pub(super) style: String,
     /// Whether it is marked with a red * and must be filled in.
     pub(super) required: bool,
-    /// Whether short r indexes are written in full and listed beside it.
+    /// Whether short indexes are written in full and listed beside it.
     pub(super) indexes: bool,
+    /// The kinds of index written in full, for `data-indexes`: `r`, or `rp`.
+    pub(super) index_kinds: &'static str,
     /// What makes its text refused, for `data-refuse`: see indexes.js.
     pub(super) refuse: String,
     /// The word its text should contain, for `data-keyword`; empty for none.
@@ -49,6 +52,7 @@ pub(super) fn boxes(config: &Config, requirement: Option<&Requirement>) -> Vec<F
                 style: String::new(),
                 required: config.is_required(name),
                 indexes: true,
+                index_kinds: "r",
                 refuse: "p".into(),
                 keyword: String::new(),
             };
@@ -111,6 +115,54 @@ pub(super) fn boxes(config: &Config, requirement: Option<&Requirement>) -> Vec<F
             }
             debug_assert!(is_fixed_field(name) || config.field_config(name).is_some());
             field
+        })
+        .collect()
+}
+
+/// The boxes of a project's fields, in the order of the config, holding its
+/// values. Its name and its text fields can name requirements and projects.
+pub(super) fn project_boxes(config: &Config, project: &Project) -> Vec<FieldBox> {
+    (config.projects.fields.iter())
+        .map(|name| {
+            let value = project.value(name).to_string();
+            let table = (config.table(Owner::Projects, name).cloned()).unwrap_or_default();
+            let required = config.is_required_of(Owner::Projects, name);
+            let select = name != PROJECT_NAME && table.format == Format::Select;
+            let options = if select {
+                let mut options = table.options;
+                if !value.is_empty() && !options.contains(&value) {
+                    options.push(value.clone());
+                }
+                std::iter::once(String::new())
+                    .chain(options)
+                    .map(|option| (option, String::new()))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            FieldBox {
+                name: name.clone(),
+                id: format!("config-{}", field_id(name)),
+                label: shown_name(name),
+                kind: match name.as_str() {
+                    PROJECT_NAME => "text",
+                    _ => table.format.name(),
+                },
+                // Emptying a required field that is empty already is no
+                // change, so only a filled one is red once emptied.
+                refuse: if required && !value.is_empty() {
+                    "empty".into()
+                } else {
+                    String::new()
+                },
+                value,
+                options,
+                style: String::new(),
+                required,
+                indexes: !select,
+                index_kinds: "rp",
+                keyword: String::new(),
+            }
         })
         .collect()
 }
